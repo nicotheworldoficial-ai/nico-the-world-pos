@@ -30,7 +30,11 @@ async function mutate(payload) {
   return postAction({ ...payload, token: getToken() });
 }
 function activeTab(name) {
-  document.querySelectorAll('.admin-tab').forEach(button => button.classList.toggle('active', button.dataset.tab === name));
+  document.querySelectorAll('.admin-tab').forEach(button => {
+    const active = button.dataset.tab === name;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
   document.querySelectorAll('.admin-section').forEach(section => section.classList.toggle('active', section.id === `tab-${name}`));
   if (name === 'pos') renderPosProducts();
 }
@@ -150,6 +154,7 @@ function renderHistory() {
   const shown = movements.filter(item => (!filter.value || item.type === filter.value) && `${item.sku} ${item.product} ${item.detail} ${item.type}`.toLocaleLowerCase('es').includes(query));
   $('#movement-rows').innerHTML = shown.map(item => `<tr><td>${fmtDate(item.date)}</td><td>${esc(item.type)}</td><td>${esc(item.sku)}</td><td>${esc(item.product)}</td><td>${Number(item.quantity) < 0 ? '' : '+'}${Number(item.quantity)}</td><td>${esc(item.detail)}</td></tr>`).join('') || '<tr><td colspan="6">Sin movimientos para este filtro.</td></tr>';
   $('#sales-rows').innerHTML = currentData().sales.map(sale => `<tr><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.method)} · ${esc(sale.paymentStatus)}</td><td>${money(sale.total)}</td><td>${money(sale.profit)}</td><td><button class="small-action" data-receipt="${esc(sale.id)}">Recibo</button></td></tr>`).join('') || '<tr><td colspan="7">Sin ventas.</td></tr>';
+  $('#cash-session-rows').innerHTML = (currentData().cashSessions || []).map(session => `<tr><td><span class="status-pill ${session.status === 'open' ? '' : 'hidden-status'}">${session.status === 'open' ? 'Abierta' : 'Cerrada'}</span></td><td>${money(session.openingCash)}</td><td>${session.closingCash == null ? '—' : money(session.closingCash)}</td><td>${session.expectedCash == null ? '—' : money(session.expectedCash)}</td><td>${session.difference == null ? '—' : money(session.difference)}</td><td>${fmtDate(session.openedAt)}</td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay sesiones de caja.</td></tr>';
 }
 function renderCreditSelect() {
   const clients = currentData().clients;
@@ -195,8 +200,8 @@ function renderSettings() {
   form.elements.footer.value = config.footer || '';
   form.elements.theme.value = config.theme || 'oscuro';
   form.elements.catalogLayout.value = config.catalogLayout || 'tarjetas-ntw';
-  form.elements.primaryColor.value = config.primaryColor || '#111310';
-  form.elements.accentColor.value = config.accentColor || '#c8f169';
+  form.elements.primaryColor.value = config.primaryColor || '#334155';
+  form.elements.accentColor.value = config.accentColor || '#C8F169';
   form.elements.paymentProvider.value = config.paymentProvider || 'manual';
   form.elements.paymentAccount.value = config.paymentAccount || '';
   form.elements.paymentInstructions.value = config.paymentInstructions || '';
@@ -204,9 +209,31 @@ function renderSettings() {
   form.elements.paymentStripeAccountId.value = config.paymentStripeAccountId || '';
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
-  document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#111310');
-  document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#c8f169');
-  document.documentElement.dataset.theme = config.theme || 'oscuro';
+  document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
+  document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
+  document.documentElement.dataset.theme = config.theme || 'minimal';
+  renderChannelLinks();
+}
+function renderChannelLinks() {
+  const config = currentData().config || {};
+  const slug = String(config.slug || new URLSearchParams(location.search).get('tienda') || new URLSearchParams(location.search).get('store') || 'nico-the-world').trim().toLowerCase();
+  const base = new URL('../', location.href);
+  const storefront = new URL('./', base);
+  const catalog = new URL('catalogo/', base);
+  storefront.searchParams.set('tienda', slug);
+  catalog.searchParams.set('tienda', slug);
+  $('#channel-slug').textContent = slug;
+  $('#storefront-url').textContent = storefront.href;
+  $('#catalog-url').textContent = catalog.href;
+  $('#storefront-preview').href = storefront.href;
+  $('#catalog-preview').href = catalog.href;
+}
+function shareChannel(kind) {
+  const url = kind === 'catalog' ? $('#catalog-url').textContent : $('#storefront-url').textContent;
+  const label = kind === 'catalog' ? 'el catálogo' : 'la tienda en línea';
+  const message = `Conoce ${currentData().config.storeName || 'nuestra tienda'}: ${label} ${url}`;
+  const phone = String(currentData().config.whatsapp || '').replace(/\D/g, '');
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
 }
 async function refreshData() {
   state.data = await getAdminData(state.token);
@@ -409,8 +436,8 @@ function init() {
       form.elements.currency.value = 'COP';
       form.elements.theme.value = 'oscuro';
       form.elements.catalogLayout.value = 'tarjetas-ntw';
-      form.elements.primaryColor.value = '#111310';
-      form.elements.accentColor.value = '#c8f169';
+      form.elements.primaryColor.value = '#334155';
+      form.elements.accentColor.value = '#C8F169';
       $('#onboarding-note').textContent = '';
       await refreshData();
       showAdmin();
@@ -630,6 +657,19 @@ function init() {
   });
   $('#movement-filter').addEventListener('change', renderHistory);
   $('#movement-search').addEventListener('input', renderHistory);
+  $('#channel-links').addEventListener('click', async event => {
+    const copy = event.target.closest('[data-copy-channel]');
+    const share = event.target.closest('[data-share-channel]');
+    if (copy) {
+      const url = copy.dataset.copyChannel === 'catalog' ? $('#catalog-url').textContent : $('#storefront-url').textContent;
+      try {
+        await navigator.clipboard.writeText(url);
+        toast('Enlace copiado.');
+      } catch {
+        toast('No se pudo copiar. Selecciona y copia el enlace.');
+      }
+    } else if (share) shareChannel(share.dataset.shareChannel);
+  });
   $('#settings-form').addEventListener('submit', async event => {
     event.preventDefault();
     await withBusy(event.currentTarget.querySelector('button'), async () => {

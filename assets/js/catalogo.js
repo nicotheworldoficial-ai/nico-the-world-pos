@@ -18,9 +18,16 @@ function render() {
   const title = mode === 'wholesale' ? 'MAYORISTA + PRECIO SUGERIDO' : mode === 'retail' ? 'PRECIOS AL DETAL' : 'DISPONIBILIDAD · SIN PRECIOS';
   $('#catalog-subtitle').textContent = title;
   const items = $('#catalog-items');
+  items.classList.add('is-transitioning');
   items.classList.toggle('layout-print', layout === 'impresion');
   items.classList.toggle('layout-table', layout === 'tabla-mayorista');
-  document.querySelectorAll('[data-layout]').forEach(button => button.classList.toggle('selected', button.dataset.layout === layout));
+  document.querySelectorAll('[data-layout]').forEach(button => {
+    const selected = button.dataset.layout === layout;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  document.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
+  document.documentElement.dataset.catalogLayout = layout;
   if (layout === 'tabla-mayorista') {
     const priceHeaders = mode === 'wholesale' ? '<th>Mayorista</th><th>Sugerido</th>' : mode === 'retail' ? '<th>Detal</th>' : '<th>Disponibilidad</th>';
     items.innerHTML = products.length ? `<div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>Producto</th><th>Marca</th><th>Sabores / variantes</th><th>Stock</th>${priceHeaders}</tr></thead><tbody>${products.map(product => {
@@ -38,6 +45,7 @@ function render() {
   }
   $('#catalog-footer').textContent = config.footer || 'Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.';
   $('#catalog-date').textContent = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date());
+  requestAnimationFrame(() => items.classList.remove('is-transitioning'));
 }
 function shareUrl() {
   const url = new URL(location.href);
@@ -55,6 +63,15 @@ function whatsappShare() {
   const message = `${config.storeName || 'Nico the World'} · Catálogo ${$('#catalog-subtitle').textContent}\n${shareUrl()}`;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
 }
+function applyCatalogBrand() {
+  document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
+  document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
+  document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
+  document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
+  document.documentElement.dataset.theme = config.theme || 'minimal';
+  if (config.logo) $('#print-logo').innerHTML = `<img src="${esc(config.logo)}" alt="Logo ${esc(config.storeName || 'de la tienda')}">`;
+  else $('#print-logo').textContent = config.initials || 'NTW';
+}
 function init() {
   $('#year').textContent = new Date().getFullYear();
   const params = new URLSearchParams(location.search);
@@ -62,7 +79,11 @@ function init() {
   if (['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout'))) layout = params.get('layout');
   document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
     mode = button.dataset.mode;
-    document.querySelectorAll('[data-mode]').forEach(item => item.classList.toggle('selected', item === button));
+    document.querySelectorAll('[data-mode]').forEach(item => {
+      const selected = item === button;
+      item.classList.toggle('selected', selected);
+      item.setAttribute('aria-pressed', String(selected));
+    });
     render();
   }));
   document.querySelectorAll('[data-layout]').forEach(button => button.addEventListener('click', () => {
@@ -78,14 +99,7 @@ function init() {
     config = data.config;
     if (!['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout')) && ['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(config.catalogLayout)) layout = config.catalogLayout;
     money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
-    document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
-    document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
-    document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#111310');
-    document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#c8f169');
-    document.documentElement.dataset.theme = config.theme || 'oscuro';
-    $('#catalog-footer').textContent = config.footer || '';
-    if (config.logo) $('#print-logo').innerHTML = `<img src="${esc(config.logo)}" alt="Logo NTW">`;
-    else $('#print-logo').textContent = config.initials || 'NTW';
+    applyCatalogBrand();
     render();
     if (data.demo) toast('Catálogo de demostración');
   }).catch(error => { $('#catalog-items').textContent = error.message; toast(error.message); });
@@ -95,13 +109,7 @@ function init() {
       products = data.products;
       config = data.config;
       if (!['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout')) && ['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(config.catalogLayout)) layout = config.catalogLayout;
-      document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
-      document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
-      if (config.logo) $('#print-logo').innerHTML = `<img src="${esc(config.logo)}" alt="Logo NTW">`;
-      else $('#print-logo').textContent = config.initials || 'NTW';
-      document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#111310');
-      document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#c8f169');
-      document.documentElement.dataset.theme = config.theme || 'oscuro';
+      applyCatalogBrand();
       render();
     } catch (error) {
       console.warn('No se pudo actualizar el catálogo automáticamente.', error);

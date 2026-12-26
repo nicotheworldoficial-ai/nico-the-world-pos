@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101110">
+  <meta name="theme-color" content="#F5F7FA">
   <title>Catálogo | Nico the World</title>
-  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="../assets/css/styles.css">
   <script type="module" src="../assets/js/catalogo.js"></script>
 </head>
@@ -17,13 +16,13 @@
     <a class="cart-button" href="../">Volver a tienda <b>↗</b></a>
   </header>
   <main class="catalog-main">
-    <div class="page-title"><div class="eyebrow">LISTA DE PRECIOS · COLOMBIA</div><h1>Catálogo<span class="lime-period">.</span></h1><p>Inventario sincronizado con nuestra hoja de productos.</p></div>
+    <div class="page-title"><div class="eyebrow">LISTA DE PRECIOS · COLOMBIA</div><h1>Catálogo<span class="lime-period">.</span></h1><p>Productos y disponibilidad sincronizados con la tienda.</p></div>
     <section class="catalog-controls">
       <div class="price-modes" role="group" aria-label="Modo de precios">
-        <button data-mode="wholesale" class="selected">Mayorista + sugerido</button><button data-mode="retail">Solo detal</button><button data-mode="availability">Solo disponibilidad</button>
+        <button data-mode="wholesale" class="selected" aria-pressed="true">Mayorista + sugerido</button><button data-mode="retail" aria-pressed="false">Solo detal</button><button data-mode="availability" aria-pressed="false">Solo disponibilidad</button>
       </div>
       <div class="layout-modes" role="group" aria-label="Diseño del catálogo">
-        <button data-layout="tarjetas-ntw">Tarjetas NTW</button><button data-layout="tabla-mayorista">Tabla mayorista</button><button data-layout="impresion">Impresión / PDF</button>
+        <button data-layout="tarjetas-ntw" aria-pressed="true">Tarjetas NTW</button><button data-layout="tabla-mayorista" aria-pressed="false">Tabla mayorista</button><button data-layout="impresion" aria-pressed="false">Impresión / PDF</button>
       </div>
       <div class="control-actions"><button class="button button-outline" id="copy-link">Copiar enlace</button><button class="button button-outline" id="share-whatsapp">Compartir por WhatsApp</button><button class="button button-lime" id="print-catalog">Descargar PDF / Imprimir ↓</button></div>
     </section>

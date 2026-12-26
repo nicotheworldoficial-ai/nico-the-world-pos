@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101110">
+  <meta name="theme-color" content="#F5F7FA">
   <title>Administración POS | Nico the World</title>
-  <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="../assets/css/styles.css">
   <script type="module" src="../assets/js/admin.js"></script>
@@ -39,8 +38,8 @@
         <label>Pie del catálogo<textarea name="footer">Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.</textarea></label>
         <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
         <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
-        <label>Color principal<input name="primaryColor" type="color" value="#111310"></label>
-        <label>Color de acento<input name="accentColor" type="color" value="#c8f169"></label>
+        <label>Color principal<input name="primaryColor" type="color" value="#334155"></label>
+        <label>Color de acento<input name="accentColor" type="color" value="#C8F169"></label>
         <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="stripe">Stripe (preparado)</option></select></label>
         <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
         <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions" placeholder="Indica dónde transferir y qué comprobante enviar."></textarea></label>
@@ -51,22 +50,22 @@
       </form>
     </section>
     <div class="admin-layout hidden" id="admin-layout">
-      <aside class="admin-sidebar">
+      <nav class="admin-sidebar" aria-label="Navegación principal del panel">
         <div class="eyebrow">GESTIÓN</div>
-        <button class="admin-tab active" data-tab="dashboard">Resumen</button>
-        <button class="admin-tab" data-tab="inventory">Inventario</button>
-        <button class="admin-tab" data-tab="pos">Caja / POS</button>
-        <button class="admin-tab" data-tab="credit">Créditos y cartera</button>
-        <button class="admin-tab" data-tab="history">Movimientos</button>
-        <button class="admin-tab" data-tab="settings">Configuración</button>
-      </aside>
+        <button class="admin-tab active" data-tab="dashboard" data-short="Inicio" aria-label="Resumen" aria-controls="tab-dashboard" aria-pressed="true"><span class="nav-number">01</span><span>Resumen</span></button>
+        <button class="admin-tab" data-tab="pos" data-short="Vender" aria-label="Punto de Venta" aria-controls="tab-pos" aria-pressed="false"><span class="nav-number">02</span><span>Punto de Venta</span></button>
+        <button class="admin-tab" data-tab="inventory" data-short="Stock" aria-label="Inventario" aria-controls="tab-inventory" aria-pressed="false"><span class="nav-number">03</span><span>Inventario</span></button>
+        <button class="admin-tab" data-tab="credit" data-short="Clientes" aria-label="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false"><span class="nav-number">04</span><span>Clientes / CRM</span></button>
+        <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">05</span><span>Caja y Cierres</span></button>
+        <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">06</span><span>Canales y Configuración</span></button>
+      </nav>
       <div class="admin-content">
         <div class="demo-alert hidden" id="demo-alert">Modo de demostración no disponible: esta aplicación usa Supabase.</div>
         <section class="admin-section active" id="tab-dashboard">
           <div class="section-heading"><div><div class="eyebrow">HOY · COLOMBIA</div><h1>Resumen<span class="lime-period">.</span></h1></div><button class="button button-outline" id="refresh">Actualizar ↻</button></div>
           <div class="metric-grid" id="metrics"></div>
           <div class="panel-card"><div class="panel-title"><div><div class="eyebrow">ATENCIÓN</div><h2>Alertas de inventario</h2></div></div><div id="low-stock"></div></div>
-          <div class="panel-card"><div class="panel-title"><div><div class="eyebrow">ACTIVIDAD RECIENTE</div><h2>Últimas ventas</h2></div><button class="text-button" data-open-tab="history">Ver movimientos →</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Tipo</th><th>Total</th><th>Estado</th></tr></thead><tbody id="recent-sales"></tbody></table></div></div>
+          <div class="panel-card"><div class="panel-title"><div><div class="eyebrow">ACTIVIDAD RECIENTE</div><h2>Últimas ventas</h2></div><button class="text-button" data-open-tab="cash">Ver caja y cierres →</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Tipo</th><th>Total</th><th>Estado</th></tr></thead><tbody id="recent-sales"></tbody></table></div></div>
         </section>
         <section class="admin-section" id="tab-inventory">
           <div class="section-heading"><div><div class="eyebrow">PRODUCTOS, PRECIOS Y EXISTENCIAS</div><h1>Inventario<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-product">+ Nuevo producto</button></div>
@@ -75,25 +74,35 @@
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Producto / SKU</th><th>Stock</th><th>Proveedor</th><th>Mayorista</th><th>Ganancia</th><th>Margen</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="inventory-rows"></tbody></table></div>
         </section>
         <section class="admin-section" id="tab-pos">
-          <div class="section-heading"><div><div class="eyebrow">REGISTRO DE VENTAS</div><h1>Caja / POS<span class="lime-period">.</span></h1></div></div>
-          <div class="panel-card cash-panel"><div><div class="eyebrow">CONTROL DE CAJA</div><h2 id="cash-status">Caja cerrada</h2></div><label>Apertura<input id="cash-opening" type="number" min="0" value="0"></label><button class="button button-outline" id="cash-open">Abrir caja</button><label>Arqueo<input id="cash-closing" type="number" min="0" value="0"></label><div class="cash-totals"><span>Esperado <b id="cash-expected">$0</b></span><span>Diferencia <b id="cash-difference">$0</b></span></div><button class="button button-lime" id="cash-close">Cerrar caja</button></div>
+          <div class="section-heading"><div><div class="eyebrow">REGISTRO DE VENTAS</div><h1>Punto de Venta<span class="lime-period">.</span></h1></div></div>
           <div class="pos-layout"><div class="panel-card"><h2>Agregar productos</h2><div class="pos-add-row"><select id="pos-product"><option value="">Selecciona un producto</option></select><button class="button button-outline" id="pos-add">Añadir +</button></div><div id="pos-lines"></div></div>
             <form class="panel-card pos-checkout" id="pos-form"><h2>Detalle de la venta</h2><label>Tipo de venta<select id="pos-type"><option>Detal</option><option>Mayorista</option></select></label><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador"></label><label>Teléfono<input id="pos-phone" inputmode="tel" placeholder="Opcional"></label><label>Método de pago<select id="pos-method"><option>Efectivo</option><option>Nequi</option><option>Bancolombia</option><option>Crédito</option></select></label><label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label><div class="pos-total"><span>Total</span><strong id="pos-total">$0</strong></div><button class="button button-lime full-button">Confirmar venta</button></form>
           </div><div id="receipt" class="receipt hidden"></div>
         </section>
         <section class="admin-section" id="tab-credit">
-          <div class="section-heading"><div><div class="eyebrow">CUENTAS POR COBRAR</div><h1>Créditos y cartera<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-client">+ Nuevo cliente</button></div>
+          <div class="section-heading"><div><div class="eyebrow">RELACIÓN CON TUS CLIENTES</div><h1>Clientes / CRM<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-client">+ Nuevo cliente</button></div>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Cliente</th><th>Teléfono</th><th>Cupo</th><th>Saldo</th><th>Fecha límite</th><th>Acciones</th></tr></thead><tbody id="credit-rows"></tbody></table></div>
           <div class="panel-card table-scroll"><div class="panel-title"><h2>Abonos recientes</h2></div><table class="data-table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Método</th><th>Saldo restante</th></tr></thead><tbody id="payment-rows"></tbody></table></div>
         </section>
-        <section class="admin-section" id="tab-history">
-          <div class="section-heading"><div><div class="eyebrow">TRAZABILIDAD DE INVENTARIO Y CAJA</div><h1>Movimientos<span class="lime-period">.</span></h1></div></div>
+        <section class="admin-section" id="tab-cash">
+          <div class="section-heading"><div><div class="eyebrow">CONTROL DIARIO Y ARQUEO</div><h1>Caja y Cierres<span class="lime-period">.</span></h1></div></div>
+          <div class="panel-card cash-panel"><div><div class="eyebrow">SESIÓN DE CAJA</div><h2 id="cash-status">Caja cerrada</h2></div><label>Base de apertura<input id="cash-opening" type="number" min="0" value="0"></label><button class="button button-outline" id="cash-open">Abrir caja</button><label>Efectivo contado<input id="cash-closing" type="number" min="0" value="0"></label><div class="cash-totals"><span>Esperado <b id="cash-expected">$0</b></span><span>Diferencia <b id="cash-difference">$0</b></span></div><button class="button button-lime" id="cash-close">Cerrar caja</button></div>
+          <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">ARQUEOS</div><h2>Sesiones recientes</h2></div></div><table class="data-table"><thead><tr><th>Estado</th><th>Apertura</th><th>Cierre</th><th>Esperado</th><th>Diferencia</th><th>Abierta</th></tr></thead><tbody id="cash-session-rows"></tbody></table></div>
+          <div class="section-heading"><div><div class="eyebrow">TRAZABILIDAD DE INVENTARIO</div><h2>Movimientos</h2></div></div>
           <div class="inventory-tools"><select id="movement-filter"><option value="">Todos los tipos</option></select><input id="movement-search" placeholder="Buscar movimiento"></div>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>SKU</th><th>Producto / Cliente</th><th>Cantidad / Monto</th><th>Detalle</th></tr></thead><tbody id="movement-rows"></tbody></table></div>
           <div class="panel-card table-scroll"><div class="panel-title"><h2>Historial de ventas</h2></div><table class="data-table"><thead><tr><th>Fecha</th><th>ID</th><th>Cliente</th><th>Pago</th><th>Total</th><th>Ganancia</th><th>Recibo</th></tr></thead><tbody id="sales-rows"></tbody></table></div>
         </section>
         <section class="admin-section" id="tab-settings">
-          <div class="section-heading"><div><div class="eyebrow">DATOS GUARDADOS EN CONFIGURACION</div><h1>Configuración<span class="lime-period">.</span></h1></div></div>
+          <div class="section-heading"><div><div class="eyebrow">PUBLICA TU NEGOCIO Y AJUSTA TU MARCA</div><h1>Canales y Configuración<span class="lime-period">.</span></h1></div></div>
+          <section class="panel-card channel-panel" id="channel-links" aria-labelledby="channel-title">
+            <div class="panel-title"><div><div class="eyebrow">TU TIENDA EN LÍNEA</div><h2 id="channel-title">Canales públicos</h2></div><span class="channel-slug" id="channel-slug"></span></div>
+            <p class="form-note">Enlaces directos generados con el identificador de esta tienda.</p>
+            <div class="channel-link-list">
+              <article class="channel-link-card"><div><span class="channel-kind">TIENDA</span><strong>Vitrina y pedidos</strong><code id="storefront-url"></code></div><div class="channel-actions"><button class="small-action" type="button" data-copy-channel="storefront">Copiar enlace</button><a class="small-action" id="storefront-preview" target="_blank" rel="noopener">Abrir vista previa ↗</a><button class="small-action" type="button" data-share-channel="storefront">WhatsApp ↗</button></div></article>
+              <article class="channel-link-card"><div><span class="channel-kind">CATÁLOGO</span><strong>Precios y disponibilidad</strong><code id="catalog-url"></code></div><div class="channel-actions"><button class="small-action" type="button" data-copy-channel="catalog">Copiar enlace</button><a class="small-action" id="catalog-preview" target="_blank" rel="noopener">Abrir vista previa ↗</a><button class="small-action" type="button" data-share-channel="catalog">WhatsApp ↗</button></div></article>
+            </div>
+          </section>
           <form id="settings-form" class="panel-card settings-form">
             <label>Nombre del negocio<input name="storeName" maxlength="100" required></label><label>Siglas<input name="initials" maxlength="12" required></label>
             <label>Correo administrador autorizado<input name="adminEmail" type="email" required></label><label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
