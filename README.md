@@ -4,6 +4,14 @@ Sistema estático en español para venta al detal y por mayor en Colombia. El fr
 
 ## Accesos de operación NTW
 
+Sitio público publicado en GitHub Pages:
+
+- **Tienda:** https://nicotheworldoficial-ai.github.io/nico-the-world-pos/
+- **Admin:** https://nicotheworldoficial-ai.github.io/nico-the-world-pos/admin/
+- **Catálogo:** https://nicotheworldoficial-ai.github.io/nico-the-world-pos/catalogo/
+- **Privacidad:** https://nicotheworldoficial-ai.github.io/nico-the-world-pos/privacidad.html
+- **Términos:** https://nicotheworldoficial-ai.github.io/nico-the-world-pos/terminos.html
+
 La raíz del proyecto operativo es `C:\Users\-\Desktop\catalogo`; los accesos directos `NTW - 01` a `NTW - 05` están allí.
 
 - **Base de datos activa:** [copia nueva LISTA DE PRECIOS NTW](https://docs.google.com/spreadsheets/d/1gv2BpdNTB3j26A3tW7P2q_nnV_90fWf389EueZt_jQQ/edit). El libro anterior no es la fuente conectada.
