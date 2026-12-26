@@ -1,289 +1,593 @@
-import { CONFIG } from './config.js';
+import { SUPABASE_CONFIG } from './supabase-config.js';
 
-const STORAGE_KEY = 'vapornorte-demo-db-v1';
-const seed = {
-  config: { storeName: 'Nico the World', initials: 'NTW', adminEmail: '', whatsapp: '', currency: 'COP', footer: 'Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.', logo: '', theme: 'oscuro', catalogLayout: 'tarjetas-ntw', primaryColor: '#111310', accentColor: '#c8f169', googleClientId: '', onboardingComplete: false },
-  products: [
-    { sku: 'NTW-001', name: 'Nova Pulse 15K', brand: 'Nova', category: 'Desechables', variants: 'Mango Ice, Blueberry Mint, Sandía', stock: 24, minStock: 5, image: '', cost: 26000, wholesale: 38000, retail: 52000, resale: 55000, status: 'Activo' },
-    { sku: 'NTW-002', name: 'Cloudbar Pro', brand: 'Cloudbar', category: 'Desechables', variants: 'Grape Ice, Strawberry Kiwi, Peach', stock: 4, minStock: 5, image: '', cost: 30000, wholesale: 43000, retail: 59000, resale: 62000, status: 'Activo' },
-    { sku: 'NTW-003', name: 'Pod Refill 2 ml', brand: 'Vaporesso', category: 'Pods', variants: 'Black, Silver', stock: 18, minStock: 4, image: '', cost: 15000, wholesale: 23000, retail: 32000, resale: 35000, status: 'Activo' },
-    { sku: 'NTW-004', name: 'Líquido 30 ml', brand: 'Nasty', category: 'Líquidos', variants: 'Lemon Tart, Cush Man, Slow Blow', stock: 13, minStock: 4, image: '', cost: 22000, wholesale: 32000, retail: 45000, resale: 48000, status: 'Activo' },
-    { sku: 'NTW-005', name: 'Resistencia GTX', brand: 'Vaporesso', category: 'Accesorios', variants: '0.6 Ω, 0.8 Ω', stock: 0, minStock: 3, image: '', cost: 9000, wholesale: 14000, retail: 20000, resale: 22000, status: 'Agotado' },
-    { sku: 'NTW-006', name: 'Air Max 20K', brand: 'Air', category: 'Desechables', variants: 'Mint, Lychee Ice, Cola', stock: 30, minStock: 6, image: '', cost: 34000, wholesale: 48000, retail: 66000, resale: 70000, status: 'Activo' }
-  ],
-  sales: [
-    { id: 'V-DEMO-01', date: new Date().toISOString(), customer: 'Venta mostrador', phone: '', type: 'Detal', method: 'Efectivo', products: [], total: 104000, cost: 52000, profit: 52000, paymentStatus: 'Pagado' },
-    { id: 'V-DEMO-02', date: new Date(Date.now() - 86400000).toISOString(), customer: 'Tienda El Centro', phone: '', type: 'Mayorista', method: 'Nequi', products: [], total: 152000, cost: 104000, profit: 48000, paymentStatus: 'Pagado' }
-  ],
-  clients: [
-    { id: 'C-001', name: 'Tienda El Centro', phone: '573001112233', limit: 500000, balance: 152000, dueDate: '', notes: 'Cliente mayorista' },
-    { id: 'C-002', name: 'Vape Shop Norte', phone: '573004445566', limit: 300000, balance: 78000, dueDate: '', notes: '' }
-  ],
-  payments: [],
-  movements: [
-    { date: new Date().toISOString(), type: 'Entrada proveedor', sku: 'NTW-001', product: 'Nova Pulse 15K', quantity: 24, detail: 'Inventario inicial de prueba' },
-    { date: new Date().toISOString(), type: 'Venta POS', sku: 'NTW-001', product: 'Nova Pulse 15K', quantity: -2, detail: 'V-DEMO-01 · Detal' }
-  ]
-};
-
-function freshDemo() {
-  return JSON.parse(JSON.stringify(seed));
-}
-
-async function demoPasswordHash(password, salt) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const derived = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(salt), iterations: 100000, hash: 'SHA-256' }, key, 256);
-  return Array.from(new Uint8Array(derived), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function demoDB() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const db = JSON.parse(saved);
-      if (db.config?.storeName === 'Vapor Norte') db.config.storeName = 'Nico the World';
-      db.config = { ...seed.config, ...db.config, initials: db.config?.initials || 'NTW' };
-      delete db.config.pin;
-      delete db.config.password;
-      delete db.config.newPassword;
-      delete db.config.setupKey;
-      db.config.onboardingComplete = Boolean(db.config.adminEmail && db.config.adminPasswordSalt && db.config.adminPasswordHash);
-      return db;
-    }
-  } catch (error) {
-    console.warn('Se reinició el almacenamiento de demostración.', error);
+function ensureSupabase() {
+  if (!SUPABASE_CONFIG.enabled || !SUPABASE_CONFIG.url || !SUPABASE_CONFIG.anonKey) {
+    throw new Error('Supabase no está configurado.');
   }
-  const initial = freshDemo();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
-  return initial;
 }
 
-function saveDemo(db) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+function supabaseHeaders(token) {
+  return {
+    apikey: SUPABASE_CONFIG.anonKey,
+    Authorization: `Bearer ${token || SUPABASE_CONFIG.anonKey}`,
+    'Content-Type': 'application/json'
+  };
 }
 
-function publicConfig(config) {
-  const { pin, adminEmail, password, newPassword, setupKey, adminPasswordSalt, adminPasswordHash, ...safe } = config;
-  return safe;
-}
-
-function publicProduct(product) {
-  const { cost, ...safe } = product;
-  return safe;
-}
-
-function demoPublic() {
-  const db = demoDB();
-  return { products: db.products.filter(item => item.status === 'Activo').map(publicProduct), config: publicConfig(db.config), demo: true };
-}
-
-function jsonp(params) {
-  return new Promise((resolve, reject) => {
-    const callback = `__vaporJsonp_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const url = new URL(CONFIG.apiUrl);
-    Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
-    url.searchParams.set('callback', callback);
-    const script = document.createElement('script');
-    const timeout = setTimeout(() => finish(new Error('Tiempo agotado al consultar Apps Script.')), 15000);
-    function finish(error, result) {
-      clearTimeout(timeout);
-      delete window[callback];
-      script.remove();
-      error ? reject(error) : resolve(result);
-    }
-    window[callback] = result => finish(null, result);
-    script.onerror = () => finish(new Error('No se pudo leer Google Sheets. Revisa la URL y el despliegue de Apps Script.'));
-    script.src = url.toString();
-    document.head.appendChild(script);
+async function supabaseRequest(path, options = {}) {
+  ensureSupabase();
+  const response = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${path}`, {
+    method: options.method || 'GET',
+    headers: { ...supabaseHeaders(options.token), ...(options.headersExtra || {}) },
+    body: options.body === undefined ? undefined : JSON.stringify(options.body)
   });
-}
-
-export async function getPublicData() {
-  if (!CONFIG.apiUrl.trim()) return demoPublic();
-  const result = await jsonp({ action: 'publicData' });
-  if (!result.ok) throw new Error(result.error || 'Error al leer el catálogo.');
-  return { ...result, demo: false };
-}
-
-export async function getAdminData(token) {
-  if (!CONFIG.apiUrl.trim()) {
-    if (!token) throw new Error('Sesión de demostración no válida.');
-    const db = demoDB();
-    const config = { ...db.config };
-    delete config.pin;
-    delete config.password;
-    delete config.newPassword;
-    delete config.setupKey;
-    delete config.adminPasswordSalt;
-    delete config.adminPasswordHash;
-    return { ...db, config, demo: true };
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(detail || `Error Supabase (${response.status}).`);
   }
-  const result = await jsonp({ action: 'adminData', token });
-  if (!result.ok) throw new Error(result.error || 'No se pudo cargar el panel.');
-  return { ...result.data, demo: false };
+  if (response.status === 204) return null;
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
 }
 
-export async function postAction(payload) {
-  if (!CONFIG.apiUrl.trim()) return demoAction(payload);
-  const requestId = crypto.randomUUID();
-  const request = { ...payload, requestId };
-  try {
-    await fetch(CONFIG.apiUrl, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(request)
+async function supabaseAuth(path, body) {
+  ensureSupabase();
+  const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/${path}`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${SUPABASE_CONFIG.anonKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.error_description || detail.msg || detail.error || `Error de autenticación (${response.status}).`);
+  }
+  return response.json();
+}
+
+async function supabaseUser(token) {
+  ensureSupabase();
+  const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/user`, {
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${token}`
+    }
+  });
+  if (!response.ok) throw new Error('Sesión de Supabase vencida o no autorizada.');
+  return response.json();
+}
+
+async function supabaseStoreContext(token) {
+  const user = await supabaseUser(token);
+  const memberships = await supabaseRequest(
+    `store_members?select=store_id,role&user_id=eq.${encodeURIComponent(user.id)}&order=created_at.asc`,
+    { token }
+  );
+  if (!memberships?.length) throw new Error('Este usuario no pertenece a ninguna tienda.');
+  const membership = memberships[0];
+  const stores = await supabaseRequest(
+    `stores?select=id,slug,name,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,onboarding_complete,plan,active_until,payment_provider,payment_config&id=eq.${membership.store_id}`,
+    { token }
+  );
+  if (!stores?.length) throw new Error('No se encontró la tienda vinculada.');
+  return { user, membership, store: stores[0] };
+}
+
+function publicTenantSlug() {
+  const params = new URLSearchParams(location.search);
+  const requested = params.get('tienda') || params.get('store');
+  return String(requested || SUPABASE_CONFIG.tenantSlug || 'nico-the-world').trim().toLowerCase();
+}
+
+function parsePaymentConfig(value) {
+  if (!value) return {};
+  if (typeof value === 'object') return value;
+  try { return JSON.parse(value); } catch { return {}; }
+}
+
+function publicConfig(store) {
+  const payment = parsePaymentConfig(store.payment_config);
+  return {
+    slug: store.store_slug || store.slug || SUPABASE_CONFIG.tenantSlug,
+    storeName: store.store_name || store.name || 'Nico the World',
+    initials: 'NTW',
+    whatsapp: store.whatsapp || '',
+    currency: store.currency || 'COP',
+    footer: store.footer || '',
+    logo: store.logo_url || '',
+    theme: store.theme || 'oscuro',
+    catalogLayout: store.catalog_layout || 'tarjetas-ntw',
+    primaryColor: store.primary_color || '#111310',
+    accentColor: store.accent_color || '#c8f169',
+    onboardingComplete: store.onboarding_complete !== false,
+    paymentProvider: store.payment_provider || 'manual',
+    paymentAccount: payment.account || '',
+    paymentInstructions: payment.instructions || '',
+    paymentReceiptWhatsapp: payment.receipt_whatsapp !== false
+  };
+}
+
+async function supabasePublicData(tenantSlug) {
+  const slug = String(tenantSlug || publicTenantSlug()).trim().toLowerCase();
+  const rows = await supabaseRequest('rpc/get_public_catalog', {
+    method: 'POST',
+    body: { p_store_slug: slug }
+  });
+  const first = rows?.[0];
+  if (!first) throw new Error('La tienda solicitada no existe o está inactiva.');
+  const products = (rows || []).filter(row => row.sku).map(row => ({
+    sku: row.sku,
+    name: row.name,
+    brand: row.brand || '',
+    category: row.category || '',
+    variants: row.variants || '',
+    description: row.description || '',
+    stock: Number(row.stock) || 0,
+    minStock: Number(row.min_stock) || 0,
+    image: row.image_url || '',
+    wholesale: Number(row.wholesale_price) || 0,
+    retail: Number(row.retail_price) || 0,
+    resale: Number(row.suggested_resale_price) || 0,
+    status: row.status || 'Activo'
+  }));
+  return { ok: true, products, config: publicConfig(first), demo: false };
+}
+
+async function supabaseAdminData(token) {
+  const context = await supabaseStoreContext(token);
+  const storeId = context.store.id;
+  const [products, sales, saleItems, customers, payments, movements, cashSessions] = await Promise.all([
+    supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
+    supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
+    supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
+    supabaseRequest(`customers?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
+    supabaseRequest(`payments?select=*,customer:customer_id(name,phone)&store_id=eq.${storeId}&order=created_at.desc`, { token }),
+    supabaseRequest(`inventory_movements?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
+    supabaseRequest(`cash_sessions?select=*&store_id=eq.${storeId}&order=opened_at.desc`, { token })
+  ]);
+
+  const mappedProducts = (products || []).map(row => ({
+    sku: row.sku,
+    name: row.name,
+    brand: row.brand || '',
+    category: row.category || '',
+    variants: row.variants || '',
+    description: row.description || '',
+    stock: Number(row.stock) || 0,
+    minStock: Number(row.min_stock) || 0,
+    image: row.image_url || '',
+    cost: Number(row.supplier_cost) || 0,
+    wholesale: Number(row.wholesale_price) || 0,
+    retail: Number(row.retail_price) || 0,
+    resale: Number(row.suggested_resale_price) || 0,
+    status: row.status || 'Activo'
+  }));
+
+  const mappedSales = (sales || []).map(row => ({
+    id: row.sale_number,
+    saleId: row.sale_number,
+    cashSessionId: row.cash_session_id,
+    date: row.created_at,
+    customer: row.customer_name || 'Venta mostrador',
+    phone: row.customer_phone || '',
+    type: row.sale_type,
+    method: row.payment_method,
+    products: (saleItems || []).filter(item => item.sale_id === row.id).map(item => ({
+      sku: item.sku,
+      name: item.name,
+      variant: item.variant || 'Estándar',
+      quantity: Number(item.quantity) || 0,
+      unitPrice: Number(item.unit_price) || 0,
+      subtotal: Number(item.subtotal) || 0
+    })),
+    total: Number(row.total) || 0,
+    cost: Number(row.supplier_cost_total) || 0,
+    profit: Number(row.gross_profit) || 0,
+    paymentStatus: row.payment_status
+  }));
+
+  const mappedCustomers = (customers || []).map(row => ({
+    id: row.id,
+    name: row.name,
+    phone: row.phone || '',
+    limit: Number(row.credit_limit) || 0,
+    balance: Number(row.balance) || 0,
+    dueDate: row.due_date || '',
+    notes: row.notes || '',
+    tags: row.tags || []
+  }));
+
+  const mappedPayments = (payments || []).map(row => ({
+    id: row.id,
+    clientId: row.customer_id,
+    client: row.customer?.name || '',
+    date: row.created_at,
+    amount: Number(row.amount) || 0,
+    method: row.method,
+    remaining: Number(row.remaining_balance) || 0
+  }));
+
+  const mappedMovements = (movements || []).map(row => ({
+    date: row.created_at,
+    type: row.movement_type,
+    sku: row.sku || '',
+    product: row.product_name || '',
+    quantity: Number(row.quantity_change) || 0,
+    detail: row.detail || ''
+  }));
+
+  const store = context.store;
+  const config = {
+    slug: store.slug,
+    storeName: store.name,
+    initials: 'NTW',
+    adminEmail: context.user.email || '',
+    whatsapp: store.whatsapp || '',
+    currency: store.currency || 'COP',
+    footer: store.footer || '',
+    logo: store.logo_url || '',
+    theme: store.theme || 'oscuro',
+    catalogLayout: store.catalog_layout || 'tarjetas-ntw',
+    primaryColor: store.primary_color || '#111310',
+    accentColor: store.accent_color || '#c8f169',
+    onboardingComplete: store.onboarding_complete !== false,
+    paymentProvider: store.payment_provider || 'manual',
+    paymentAccount: parsePaymentConfig(store.payment_config).account || '',
+    paymentInstructions: parsePaymentConfig(store.payment_config).instructions || '',
+    paymentReceiptWhatsapp: parsePaymentConfig(store.payment_config).receipt_whatsapp !== false,
+    paymentStripeAccountId: parsePaymentConfig(store.payment_config).stripe_account_id || ''
+  };
+
+  return {
+    products: mappedProducts,
+    sales: mappedSales,
+    clients: mappedCustomers,
+    payments: mappedPayments,
+    movements: mappedMovements,
+    cashSessions: (cashSessions || []).map(row => ({
+      id: row.id,
+      status: row.status,
+      openingCash: Number(row.opening_cash) || 0,
+      closingCash: row.closing_cash == null ? null : Number(row.closing_cash),
+      expectedCash: row.expected_cash == null ? null : Number(row.expected_cash),
+      difference: row.difference == null ? null : Number(row.difference),
+      openedAt: row.opened_at,
+      closedAt: row.closed_at
+    })),
+    config,
+    role: context.membership.role,
+    demo: false
+  };
+}
+
+async function supabaseUploadImage(token, storeId, image) {
+  if (!image.data || !image.type || !image.name) throw new Error('Archivo de imagen no válido.');
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(image.type)) throw new Error('Formato de imagen no permitido.');
+  const binary = atob(image.data);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  const safeName = image.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
+  const path = `${storeId}/${image.kind === 'logo' ? 'logos' : 'products'}/${Date.now()}-${safeName}`;
+  const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/product-images/${path}`, {
+    method: 'PUT',
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': image.type
+    },
+    body: bytes
+  });
+  if (!response.ok) throw new Error(await response.text() || 'No se pudo subir la imagen.');
+  return { imageUrl: `${SUPABASE_CONFIG.url}/storage/v1/object/public/product-images/${path}` };
+}
+
+async function supabasePostAction(payload) {
+  if (payload.action === 'login') {
+    const session = await supabaseAuth('token?grant_type=password', {
+      email: payload.email,
+      password: payload.password
     });
-  } catch (error) {
-    throw new Error(`No se pudo enviar la operación a Apps Script: ${error.message}`);
+    if (!session.access_token) throw new Error('Correo o contraseña incorrectos.');
+    return { token: session.access_token, email: session.user?.email || payload.email };
   }
-  const statusAction = ['onboard', 'login', 'googleLogin', 'logout'].includes(payload.action) ? 'loginStatus' : 'operationStatus';
-  const statusParams = { action: statusAction, requestId };
-  if (!['onboard', 'login', 'googleLogin', 'logout'].includes(payload.action)) statusParams.token = payload.token;
-  const status = await jsonp(statusParams);
-  if (!status.ok) throw new Error(status.error || 'No se pudo consultar el resultado.');
-  const operation = status.operation;
-  if (!operation || !operation.ok) throw new Error(operation?.error || 'La operación fue rechazada.');
-  return operation.result;
-}
 
-async function demoAction(payload) {
-  const db = demoDB();
   if (payload.action === 'onboard') {
     const config = payload.config || {};
     if (!String(config.adminEmail || '').includes('@') || String(config.password || '').length < 12) {
-      throw new Error('En la demostración, ingresa un correo válido y una contraseña de al menos 12 caracteres.');
-    }
-    const salt = crypto.randomUUID();
-    const hash = await demoPasswordHash(config.password, salt);
-    if (config.logoImage) {
-      config.logo = `data:${config.logoImage.type};base64,${config.logoImage.data}`;
-      delete config.logoImage;
-    }
-    delete config.password;
-    db.config = { ...db.config, ...config, adminPasswordSalt: salt, adminPasswordHash: hash, onboardingComplete: true };
-    saveDemo(db);
-    return { configured: true };
-  }
-  if (payload.action === 'login') {
-    if (!String(payload.email || '').includes('@') || String(payload.password || '').length < 12) {
       throw new Error('Ingresa un correo válido y una contraseña de al menos 12 caracteres.');
     }
-    const expected = db.config.adminPasswordHash;
-    const salt = db.config.adminPasswordSalt;
-    if (!expected || String(payload.email).trim().toLowerCase() !== String(db.config.adminEmail).trim().toLowerCase() ||
-        await demoPasswordHash(payload.password, salt) !== expected) {
-      throw new Error('Correo o contraseña incorrectos.');
+    const session = await supabaseAuth('signup', {
+      email: config.adminEmail,
+      password: config.password,
+      data: { store_name: config.storeName || 'Mi tienda', full_name: config.storeName || 'Mi tienda' }
+    });
+    if (!session.access_token) {
+      throw new Error('La cuenta fue creada. Confirma el correo y después inicia sesión.');
     }
-    return { token: 'demo-session' };
+    const context = await supabaseStoreContext(session.access_token);
+    const logoUrl = config.logoImage
+      ? (await supabaseUploadImage(session.access_token, context.store.id, config.logoImage)).imageUrl
+      : (config.logo || null);
+    await supabaseRequest(`stores?id=eq.${context.store.id}`, {
+      method: 'PATCH',
+      token: session.access_token,
+      headersExtra: { Prefer: 'return=minimal' },
+      body: {
+        name: config.storeName || 'Mi tienda',
+        whatsapp: config.whatsapp || '3212325713',
+        currency: config.currency || 'COP',
+        logo_url: logoUrl,
+        theme: config.theme || 'oscuro',
+        catalog_layout: config.catalogLayout || 'tarjetas-ntw',
+        primary_color: config.primaryColor || '#111310',
+        accent_color: config.accentColor || '#c8f169',
+        footer: config.footer || '',
+        payment_provider: config.paymentProvider || 'manual',
+        payment_config: {
+          account: config.paymentAccount || '',
+          instructions: config.paymentInstructions || '',
+          receipt_whatsapp: config.paymentReceiptWhatsapp !== false,
+          stripe_account_id: config.paymentStripeAccountId || ''
+        },
+        onboarding_complete: true
+      }
+    });
+    return { configured: true, token: session.access_token };
   }
-  if (payload.action === 'googleLogin') throw new Error('Google Sign-In solo está disponible al conectar Apps Script.');
-  if (!payload.token) throw new Error('Inicia sesión para continuar.');
 
+  if (payload.action === 'logout') {
+    await fetch(`${SUPABASE_CONFIG.url}/auth/v1/logout`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${payload.token}`
+      }
+    }).catch(() => {});
+    return { loggedOut: true };
+  }
+
+  const context = await supabaseStoreContext(payload.token);
+  const storeId = context.store.id;
   switch (payload.action) {
     case 'saveProduct': {
-      const product = { ...payload.product };
-      const index = db.products.findIndex(item => item.sku === product.sku);
-      if (index >= 0) {
-        const oldStock = Number(db.products[index].stock) || 0;
-        db.products[index] = product;
-        const delta = Number(product.stock) - oldStock;
-        if (delta) db.movements.unshift({ date: new Date().toISOString(), type: 'Ajuste stock', sku: product.sku, product: product.name, quantity: delta, detail: 'Ajuste desde inventario' });
-      } else {
-        db.products.push(product);
-        if (Number(product.stock) > 0) db.movements.unshift({ date: new Date().toISOString(), type: 'Entrada proveedor', sku: product.sku, product: product.name, quantity: Number(product.stock), detail: 'Producto creado' });
-      }
-      saveDemo(db);
-      return { product };
-    }
-    case 'uploadImage':
-      return { imageUrl: `data:${payload.image.type};base64,${payload.image.data}` };
-    case 'setStatus': {
-      const product = db.products.find(item => item.sku === payload.sku);
-      if (!product) throw new Error('Producto no encontrado.');
-      product.status = payload.status;
-      saveDemo(db);
-      return { sku: product.sku, status: product.status };
-    }
-    case 'deleteProduct':
-      db.products = db.products.filter(item => item.sku !== payload.sku);
-      saveDemo(db);
-      return { sku: payload.sku };
-    case 'importProducts': {
-      let imported = 0;
-      payload.products.forEach(product => {
-        const index = db.products.findIndex(item => item.sku === product.sku);
-        if (index >= 0) db.products[index] = product;
-        else db.products.push(product);
-        db.movements.unshift({ date: new Date().toISOString(), type: 'Entrada proveedor', sku: product.sku, product: product.name, quantity: Number(product.stock) || 0, detail: 'Importación por lote' });
-        imported++;
+      const product = payload.product || {};
+      const row = {
+        store_id: storeId,
+        sku: product.sku,
+        name: product.name,
+        brand: product.brand || '',
+        category: product.category || '',
+        variants: product.variants || '',
+        description: product.description || '',
+        supplier_cost: Number(product.cost) || 0,
+        wholesale_price: Number(product.wholesale) || 0,
+        retail_price: Number(product.retail) || 0,
+        suggested_resale_price: Number(product.resale) || 0,
+        stock: Number(product.stock) || 0,
+        min_stock: Number(product.minStock) || 0,
+        image_url: product.image || null,
+        status: product.status || 'Activo'
+      };
+      const rows = await supabaseRequest('products?on_conflict=store_id,sku&select=*', {
+        method: 'POST',
+        token: payload.token,
+        headersExtra: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: [row]
       });
-      saveDemo(db);
-      return { imported };
+      return { product: rows?.[0] || row };
+    }
+    case 'setStatus':
+      await supabaseRequest(`products?store_id=eq.${storeId}&sku=eq.${encodeURIComponent(payload.sku)}`, {
+        method: 'PATCH',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=minimal' },
+        body: { status: payload.status }
+      });
+      return { sku: payload.sku, status: payload.status };
+    case 'deleteProduct':
+      await supabaseRequest(`products?store_id=eq.${storeId}&sku=eq.${encodeURIComponent(payload.sku)}`, {
+        method: 'DELETE',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=minimal' }
+      });
+      return { sku: payload.sku };
+    case 'uploadImage': {
+      const image = payload.image || {};
+      return supabaseUploadImage(payload.token, storeId, image);
     }
     case 'saveClient': {
-      const client = { ...payload.client, id: payload.client.id || `C-${Date.now()}`, balance: 0 };
-      db.clients.push(client);
-      saveDemo(db);
-      return { client };
+      const client = payload.client || {};
+      const row = {
+        store_id: storeId,
+        name: client.name,
+        phone: client.phone || '',
+        credit_limit: Number(client.limit) || 0,
+        balance: Number(client.balance) || 0,
+        due_date: client.dueDate || null,
+        notes: client.notes || '',
+        tags: []
+      };
+      const rows = client.id
+        ? await supabaseRequest(`customers?store_id=eq.${storeId}&id=eq.${client.id}&select=*`, {
+          method: 'PATCH', token: payload.token, body: row
+        })
+        : await supabaseRequest('customers?select=*', {
+          method: 'POST', token: payload.token,
+          headersExtra: { Prefer: 'return=representation' }, body: [row]
+        });
+      const saved = rows?.[0] || { ...row, id: client.id };
+      return {
+        client: {
+          id: saved.id,
+          name: saved.name,
+          phone: saved.phone || '',
+          limit: Number(saved.credit_limit) || 0,
+          balance: Number(saved.balance) || 0,
+          dueDate: saved.due_date || '',
+          notes: saved.notes || ''
+        }
+      };
     }
     case 'payment': {
-      const client = db.clients.find(item => item.id === payload.clientId);
+      const customers = await supabaseRequest(
+        `customers?select=id,name,phone,balance&store_id=eq.${storeId}&id=eq.${encodeURIComponent(payload.clientId)}`,
+        { token: payload.token }
+      );
+      const client = customers?.[0];
       if (!client) throw new Error('Cliente no encontrado.');
-      const amount = Number(payload.amount);
-      if (amount <= 0 || amount > client.balance) throw new Error('Monto de abono no válido.');
-      client.balance -= amount;
-      const payment = { id: `A-${Date.now()}`, clientId: client.id, client: client.name, date: new Date().toISOString(), amount, method: payload.method, remaining: client.balance };
-      db.payments.unshift(payment);
-      db.movements.unshift({ date: payment.date, type: 'Abono', sku: '', product: client.name, quantity: amount, detail: `${payment.id} · ${payment.method}` });
-      if (client.balance === 0) db.sales.filter(sale => sale.customer === client.name && sale.paymentStatus === 'Pendiente').forEach(sale => { sale.paymentStatus = 'Pagado'; });
-      saveDemo(db);
-      return { ...payment, phone: client.phone };
-    }
-    case 'saveConfig':
-      {
-      const config = { ...payload.config };
-      const newPassword = String(config.newPassword || '');
-      delete config.newPassword;
-      if (newPassword) {
-        if (newPassword.length < 12 || newPassword.length > 256) throw new Error('La contraseña debe tener entre 12 y 256 caracteres.');
-        const salt = crypto.randomUUID();
-        db.config.adminPasswordSalt = salt;
-        db.config.adminPasswordHash = await demoPasswordHash(newPassword, salt);
-      }
-      db.config = { ...db.config, ...config };
-      saveDemo(db);
-      return { config: publicConfig(db.config) };
-      }
-    case 'logout':
-      return { loggedOut: true };
-    case 'sale': {
-      let total = 0;
-      let cost = 0;
-      let creditClient = null;
-      const sold = payload.items.map(item => {
-        const product = db.products.find(row => row.sku === item.sku);
-        if (!product || product.status !== 'Activo') throw new Error('Producto no disponible.');
-        if (Number(item.quantity) > product.stock) throw new Error(`Stock insuficiente: ${product.name}.`);
-        product.stock -= Number(item.quantity);
-        const unitPrice = payload.saleType === 'Mayorista' ? product.wholesale : product.retail;
-        const line = { sku: product.sku, name: product.name, variant: item.variant, quantity: Number(item.quantity), unitPrice, subtotal: unitPrice * Number(item.quantity) };
-        total += line.subtotal;
-        cost += product.cost * line.quantity;
-        db.movements.unshift({ date: new Date().toISOString(), type: 'Venta POS', sku: product.sku, product: product.name, quantity: -line.quantity, detail: `${line.variant} · ${payload.saleType}` });
-        return line;
+      const amount = Number(payload.amount) || 0;
+      const remaining = Number(client.balance) - amount;
+      if (amount <= 0 || remaining < 0) throw new Error('Monto de abono no válido.');
+      await supabaseRequest(`customers?store_id=eq.${storeId}&id=eq.${client.id}`, {
+        method: 'PATCH',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=minimal' },
+        body: { balance: remaining }
       });
-      if (payload.paymentMethod === 'Crédito') {
-        const client = db.clients.find(row => row.id === payload.clientId);
-        if (!client || client.balance + total > client.limit) throw new Error('Cliente no válido o cupo de crédito insuficiente.');
-        client.balance += total;
-        creditClient = client;
-      }
-      const sale = { id: `V-${Date.now()}`, date: new Date().toISOString(), customer: creditClient?.name || payload.customer || 'Venta mostrador', phone: creditClient?.phone || payload.phone || '', type: payload.saleType, method: payload.paymentMethod, products: sold, total, cost, profit: total - cost, paymentStatus: payload.paymentMethod === 'Crédito' ? 'Pendiente' : 'Pagado' };
-      db.sales.unshift(sale);
-      saveDemo(db);
-      return sale;
+      const payments = await supabaseRequest('payments?select=*', {
+        method: 'POST',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=representation' },
+        body: [{
+          store_id: storeId,
+          customer_id: client.id,
+          amount,
+          method: payload.method,
+          remaining_balance: remaining
+        }]
+      });
+      return { id: payments?.[0]?.id, client: client.name, phone: client.phone || '', amount, remaining };
     }
-    default: throw new Error('Acción de demostración no implementada.');
+    case 'saveConfig': {
+      const config = payload.config || {};
+      await supabaseRequest(`stores?id=eq.${storeId}`, {
+        method: 'PATCH',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=minimal' },
+        body: {
+          name: config.storeName,
+          whatsapp: config.whatsapp || '',
+          currency: config.currency || 'COP',
+          logo_url: config.logo || null,
+          theme: config.theme || 'oscuro',
+          catalog_layout: config.catalogLayout || 'tarjetas-ntw',
+          primary_color: config.primaryColor || '#111310',
+          accent_color: config.accentColor || '#c8f169',
+          footer: config.footer || '',
+          payment_provider: config.paymentProvider || 'manual',
+          payment_config: {
+            account: config.paymentAccount || '',
+            instructions: config.paymentInstructions || '',
+            receipt_whatsapp: config.paymentReceiptWhatsapp !== false,
+            stripe_account_id: config.paymentStripeAccountId || ''
+          },
+          onboarding_complete: true
+        }
+      });
+      return { config: payload.config };
+    }
+    case 'importProducts': {
+      const products = Array.isArray(payload.products) ? payload.products : [];
+      if (!products.length) throw new Error('No se recibieron productos.');
+      const rows = products.map(product => ({
+        store_id: storeId,
+        sku: product.sku,
+        name: product.name,
+        brand: product.brand || '',
+        category: product.category || '',
+        variants: product.variants || '',
+        description: '',
+        supplier_cost: Number(product.cost) || 0,
+        wholesale_price: Number(product.wholesale) || 0,
+        retail_price: Number(product.retail) || 0,
+        suggested_resale_price: Number(product.resale) || 0,
+        stock: Number(product.stock) || 0,
+        min_stock: Number(product.minStock) || 0,
+        image_url: product.image || null,
+        status: product.status || 'Activo'
+      }));
+      await supabaseRequest('products?on_conflict=store_id,sku&select=*', {
+        method: 'POST',
+        token: payload.token,
+        headersExtra: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: rows
+      });
+      return { imported: rows.length };
+    }
+    case 'openCash': {
+      const userId = await supabaseUser(payload.token).then(user => user.id);
+      const rows = await supabaseRequest('cash_sessions?select=*', {
+        method: 'POST',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=representation' },
+        body: [{
+          store_id: storeId,
+          opened_by: userId,
+          opening_cash: Number(payload.openingCash) || 0,
+          status: 'open'
+        }]
+      });
+      return { cashSession: rows?.[0] };
+    }
+    case 'closeCash': {
+      const userId = await supabaseUser(payload.token).then(user => user.id);
+      await supabaseRequest(`cash_sessions?store_id=eq.${storeId}&id=eq.${payload.cashSessionId}`, {
+        method: 'PATCH',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=minimal' },
+        body: {
+          closed_by: userId,
+          closing_cash: Number(payload.closingCash) || 0,
+          expected_cash: Number(payload.expectedCash) || 0,
+          difference: Number(payload.closingCash) - Number(payload.expectedCash),
+          status: 'closed',
+          closed_at: new Date().toISOString()
+        }
+      });
+      return { closed: true };
+    }
+    case 'sale': {
+      const data = await supabaseRequest('rpc/register_sale_atomic', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_id: storeId,
+          p_customer_id: payload.clientId || null,
+          p_sale_type: payload.saleType,
+          p_payment_method: payload.paymentMethod,
+          p_items: payload.items,
+          p_cash_session_id: payload.cashSessionId || null
+        }
+      });
+      return {
+        saleId: data.sale_number || data.sale_id,
+        id: data.sale_number || data.sale_id,
+        customer: payload.customer || 'Venta mostrador',
+        phone: payload.phone || '',
+        products: payload.items,
+        total: Number(data.total) || 0,
+        cost: Number(data.supplier_cost_total) || 0,
+        profit: Number(data.gross_profit) || 0,
+        paymentStatus: data.payment_status
+      };
+    }
+    default:
+      throw new Error(`Acción Supabase no implementada: ${payload.action}`);
   }
+}
+
+export async function getPublicData(tenantSlug) {
+  return supabasePublicData(tenantSlug);
+}
+
+export async function getAdminData(token) {
+  if (!token) throw new Error('Inicia sesión para continuar.');
+  return supabaseAdminData(token);
+}
+
+export async function postAction(payload) {
+  return supabasePostAction(payload);
 }

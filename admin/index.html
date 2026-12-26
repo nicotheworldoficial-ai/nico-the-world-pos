@@ -22,11 +22,11 @@
     <section class="login-card hidden" id="login-panel">
       <div class="login-mark">NTW</div><div class="eyebrow">ACCESO RESTRINGIDO</div><h1>Panel de administración</h1><p>Ingresa con el correo autorizado para gestionar inventario, ventas y cartera.</p>
       <form id="login-form"><label>Correo administrador<input id="login-email" type="email" autocomplete="username" required></label><label>Contraseña<input id="login-password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><button class="button button-lime full-button">Ingresar →</button></form>
-      <div class="google-signin hidden" id="google-signin"></div>
-      <p class="login-note" id="login-note" role="status"></p><small class="form-note" id="demo-login-note">Modo local de demostración: no se conecta a Google Sheets.</small>
+      <button class="button button-outline full-button" id="create-store" type="button">Crear una tienda nueva</button>
+      <p class="login-note" id="login-note" role="status"></p><small class="form-note" id="demo-login-note">Autenticación exclusiva con Supabase.</small>
     </section>
     <section class="login-card hidden" id="onboarding-panel">
-      <div class="login-mark">NTW</div><div class="eyebrow">PRIMERA CONFIGURACIÓN</div><h1>Tu negocio, listo.</h1><p>Completa estos datos iniciales. La contraseña se guarda como hash en Apps Script.</p>
+      <div class="login-mark">NTW</div><div class="eyebrow">PRIMERA CONFIGURACIÓN</div><h1>Tu negocio, listo.</h1><p>Crea una cuenta y una tienda aislada en Supabase.</p>
       <form id="onboarding-form" class="settings-form">
         <label>Nombre del negocio<input name="storeName" value="Nico the World" maxlength="100" required></label>
         <label>Siglas<input name="initials" value="NTW" maxlength="12" required></label>
@@ -41,7 +41,11 @@
         <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
         <label>Color principal<input name="primaryColor" type="color" value="#111310"></label>
         <label>Color de acento<input name="accentColor" type="color" value="#c8f169"></label>
-        <label class="span-two" id="setup-key-wrap">Clave inicial de Apps Script<input name="setupKey" type="password" autocomplete="off"><small>Solo necesaria al conectar la hoja por primera vez.</small></label>
+        <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="stripe">Stripe (preparado)</option></select></label>
+        <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
+        <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions" placeholder="Indica dónde transferir y qué comprobante enviar."></textarea></label>
+        <label><input name="paymentReceiptWhatsapp" type="checkbox" checked> Solicitar comprobante por WhatsApp</label>
+        <label>ID de cuenta Stripe (opcional)<input name="paymentStripeAccountId" autocomplete="off"></label>
         <p class="login-note span-two" id="onboarding-note" role="status"></p>
         <button class="button button-lime full-button span-two">Guardar configuración inicial →</button>
       </form>
@@ -57,7 +61,7 @@
         <button class="admin-tab" data-tab="settings">Configuración</button>
       </aside>
       <div class="admin-content">
-        <div class="demo-alert hidden" id="demo-alert">Modo de demostración: los cambios se guardan en este navegador. Configura `apiUrl` en `config.js` para sincronizar con Google Sheets.</div>
+        <div class="demo-alert hidden" id="demo-alert">Modo de demostración no disponible: esta aplicación usa Supabase.</div>
         <section class="admin-section active" id="tab-dashboard">
           <div class="section-heading"><div><div class="eyebrow">HOY · COLOMBIA</div><h1>Resumen<span class="lime-period">.</span></h1></div><button class="button button-outline" id="refresh">Actualizar ↻</button></div>
           <div class="metric-grid" id="metrics"></div>
@@ -66,12 +70,13 @@
         </section>
         <section class="admin-section" id="tab-inventory">
           <div class="section-heading"><div><div class="eyebrow">PRODUCTOS, PRECIOS Y EXISTENCIAS</div><h1>Inventario<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-product">+ Nuevo producto</button></div>
-          <div class="inventory-tools"><input id="inventory-search" placeholder="Buscar por nombre, SKU o marca"><button class="button button-outline" id="toggle-import">Importar CSV / Excel</button></div>
-          <div class="import-panel hidden" id="import-panel"><h3>Importación por lote</h3><p>Sube .csv/.xlsx o pega filas CSV. Columnas: ID_SKU, Nombre, Marca, Categoria, Sabores_Variantes, Stock, Stock_Minimo, Imagen_URL, Precio_Proveedor, Precio_Mayorista, Precio_Detal, Precio_Sugerido_Reventa, Estado</p><input type="file" id="import-file" accept=".csv,.xlsx,.xls"><textarea id="import-text" rows="4" placeholder="SKU,Nombre,Marca,Categoria,Sabores,Stock,Stock_Minimo,Imagen_URL,Costo,Mayorista,Detal,Sugerido,Estado"></textarea><button class="button button-lime" id="import-submit">Importar a Google Sheets</button><span id="import-status"></span></div>
+          <div class="inventory-tools"><input id="inventory-search" placeholder="Buscar por nombre, SKU o marca"><button class="button button-outline" id="toggle-import">Importar CSV / Excel</button><button class="button button-outline" id="export-store-csv">Exportar CSV</button><button class="button button-outline" id="export-store-xlsx">Exportar XLSX</button></div>
+          <div class="import-panel hidden" id="import-panel"><h3>Importación por lote</h3><p>Sube .csv/.xlsx o pega filas CSV. Columnas: ID_SKU, Nombre, Marca, Categoria, Sabores_Variantes, Stock, Stock_Minimo, Imagen_URL, Precio_Proveedor, Precio_Mayorista, Precio_Detal, Precio_Sugerido_Reventa, Estado</p><input type="file" id="import-file" accept=".csv,.xlsx,.xls"><textarea id="import-text" rows="4" placeholder="SKU,Nombre,Marca,Categoria,Sabores,Stock,Stock_Minimo,Imagen_URL,Costo,Mayorista,Detal,Sugerido,Estado"></textarea><button class="button button-lime" id="import-submit">Importar a Supabase</button><span id="import-status"></span></div>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Producto / SKU</th><th>Stock</th><th>Proveedor</th><th>Mayorista</th><th>Ganancia</th><th>Margen</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="inventory-rows"></tbody></table></div>
         </section>
         <section class="admin-section" id="tab-pos">
           <div class="section-heading"><div><div class="eyebrow">REGISTRO DE VENTAS</div><h1>Caja / POS<span class="lime-period">.</span></h1></div></div>
+          <div class="panel-card cash-panel"><div><div class="eyebrow">CONTROL DE CAJA</div><h2 id="cash-status">Caja cerrada</h2></div><label>Apertura<input id="cash-opening" type="number" min="0" value="0"></label><button class="button button-outline" id="cash-open">Abrir caja</button><label>Arqueo<input id="cash-closing" type="number" min="0" value="0"></label><div class="cash-totals"><span>Esperado <b id="cash-expected">$0</b></span><span>Diferencia <b id="cash-difference">$0</b></span></div><button class="button button-lime" id="cash-close">Cerrar caja</button></div>
           <div class="pos-layout"><div class="panel-card"><h2>Agregar productos</h2><div class="pos-add-row"><select id="pos-product"><option value="">Selecciona un producto</option></select><button class="button button-outline" id="pos-add">Añadir +</button></div><div id="pos-lines"></div></div>
             <form class="panel-card pos-checkout" id="pos-form"><h2>Detalle de la venta</h2><label>Tipo de venta<select id="pos-type"><option>Detal</option><option>Mayorista</option></select></label><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador"></label><label>Teléfono<input id="pos-phone" inputmode="tel" placeholder="Opcional"></label><label>Método de pago<select id="pos-method"><option>Efectivo</option><option>Nequi</option><option>Bancolombia</option><option>Crédito</option></select></label><label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label><div class="pos-total"><span>Total</span><strong id="pos-total">$0</strong></div><button class="button button-lime full-button">Confirmar venta</button></form>
           </div><div id="receipt" class="receipt hidden"></div>
@@ -92,13 +97,17 @@
           <form id="settings-form" class="panel-card settings-form">
             <label>Nombre del negocio<input name="storeName" maxlength="100" required></label><label>Siglas<input name="initials" maxlength="12" required></label>
             <label>Correo administrador autorizado<input name="adminEmail" type="email" required></label><label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
-            <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label><label>Google Sign-In Client ID (opcional)<input name="googleClientId" autocomplete="off"></label>
+            <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
             <label>URL directa de logo PNG<input name="logo" type="url" placeholder="https://…/logo.png"><small>Usa un enlace público directo a PNG.</small></label><label>Subir logo PNG<input name="logoFile" type="file" accept="image/png"><small>PNG transparente, máximo 2 MB.</small></label>
             <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
             <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
             <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
-            <label class="span-two">Cambiar contraseña (opcional, mínimo 12 caracteres)<input name="newPassword" type="password" minlength="12" autocomplete="new-password"></label>
+            <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="stripe">Stripe (preparado)</option></select></label>
+            <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
+            <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions"></textarea></label>
+            <label><input name="paymentReceiptWhatsapp" type="checkbox"> Solicitar comprobante por WhatsApp</label>
+            <label>ID de cuenta Stripe (opcional)<input name="paymentStripeAccountId" autocomplete="off"></label>
             <button class="button button-lime">Guardar configuración</button>
           </form>
         </section>

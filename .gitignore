@@ -1,4 +1,7 @@
 CREDENCIALES_NTW_LOCAL.txt
+CREDENCIALES_SUPABASE_LOCAL.txt
+CREDENCIALES_SUPABASE_ADMIN_LOCAL.txt
+backups/
 .clasp.json
 .clasp-new-*/
 LISTA DE PRECIOS NTW - Hojas de cálculo de Google.html

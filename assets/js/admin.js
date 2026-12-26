@@ -1,10 +1,8 @@
 import { getAdminData, getPublicData, postAction } from './api.js';
-import { CONFIG } from './config.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null };
-let googleScriptPromise;
+const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null, cashSessionId: '' };
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
@@ -37,6 +35,60 @@ function activeTab(name) {
   if (name === 'pos') renderPosProducts();
 }
 function currentData() { return state.data || { products: [], sales: [], clients: [], payments: [], movements: [], config: {} }; }
+function renderCashSession() {
+  const open = (currentData().cashSessions || []).find(session => session.status === 'open');
+  state.cashSessionId = open?.id || '';
+  $('#cash-status').textContent = open ? `Caja abierta · ${fmtDate(open.openedAt)}` : 'Caja cerrada';
+  $('#cash-open').disabled = Boolean(open);
+  $('#cash-close').disabled = !open;
+  $('#cash-opening').disabled = Boolean(open);
+  $('#cash-closing').disabled = !open;
+  if (!open) {
+    $('#cash-expected').textContent = money(0);
+    $('#cash-difference').textContent = money(0);
+    return;
+  }
+  const cashSales = currentData().sales
+    .filter(sale => sale.cashSessionId === open.id && sale.method === 'Efectivo' && sale.paymentStatus === 'Pagado')
+    .reduce((sum, sale) => sum + Number(sale.total || 0), 0);
+  const expected = Number(open.openingCash) + cashSales;
+  $('#cash-expected').textContent = money(expected);
+  $('#cash-closing').value = String(expected);
+  $('#cash-difference').textContent = money((Number($('#cash-closing').value) || 0) - expected);
+}
+function exportStore(format) {
+  const data = currentData();
+  const rows = data.products.map(product => ({
+    SKU: product.sku,
+    Nombre: product.name,
+    Marca: product.brand,
+    Categoria: product.category,
+    Variantes: product.variants,
+    Stock: product.stock,
+    Stock_Minimo: product.minStock,
+    Precio_Proveedor: product.cost,
+    Precio_Mayorista: product.wholesale,
+    Precio_Detal: product.retail,
+    Precio_Sugerido_Reventa: product.resale,
+    Estado: product.status
+  }));
+  const sheet = XLSX.utils.json_to_sheet(rows);
+  const slug = data.config.slug || 'tienda';
+  const date = new Date().toISOString().slice(0, 10);
+  if (format === 'csv') {
+    const blob = new Blob([XLSX.utils.sheet_to_csv(sheet)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${slug}-inventario-${date}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    return;
+  }
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, 'Inventario');
+  XLSX.writeFile(workbook, `${slug}-inventario-${date}.xlsx`);
+}
 function renderDashboard() {
   const data = currentData();
   const today = new Date().toDateString();
@@ -141,11 +193,15 @@ function renderSettings() {
   form.elements.currency.value = config.currency || 'COP';
   form.elements.logo.value = config.logo || '';
   form.elements.footer.value = config.footer || '';
-  form.elements.googleClientId.value = config.googleClientId || '';
   form.elements.theme.value = config.theme || 'oscuro';
   form.elements.catalogLayout.value = config.catalogLayout || 'tarjetas-ntw';
   form.elements.primaryColor.value = config.primaryColor || '#111310';
   form.elements.accentColor.value = config.accentColor || '#c8f169';
+  form.elements.paymentProvider.value = config.paymentProvider || 'manual';
+  form.elements.paymentAccount.value = config.paymentAccount || '';
+  form.elements.paymentInstructions.value = config.paymentInstructions || '';
+  form.elements.paymentReceiptWhatsapp.checked = config.paymentReceiptWhatsapp !== false;
+  form.elements.paymentStripeAccountId.value = config.paymentStripeAccountId || '';
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#111310');
@@ -163,6 +219,7 @@ async function refreshData() {
   renderCreditSelect();
   renderPosProducts();
   renderSettings();
+  renderCashSession();
 }
 function openProduct(product) {
   const form = $('#product-form');
@@ -304,57 +361,16 @@ function showAdmin() {
   $('#admin-layout').classList.remove('hidden');
   $('#logout').classList.remove('hidden');
 }
-function renderGoogleSignIn(clientId) {
-  const container = $('#google-signin');
-  container.classList.add('hidden');
-  if (!clientId) return;
-  const render = () => {
-    if (!window.google?.accounts?.id) return;
-    window.google.accounts.id.initialize({
-      client_id: clientId,
-      callback: async response => {
-        $('#login-note').textContent = 'Verificando tu cuenta de Google…';
-        try {
-          const result = await postAction({ action: 'googleLogin', idToken: response.credential });
-          state.token = result.token;
-          sessionStorage.setItem(TOKEN_KEY, state.token);
-          await refreshData();
-          showAdmin();
-        } catch (error) { $('#login-note').textContent = error.message; }
-      }
-    });
-    window.google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', width: 300 });
-    container.classList.remove('hidden');
-  };
-  if (window.google?.accounts?.id) render();
-  else {
-    if (!googleScriptPromise) {
-      googleScriptPromise = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://accounts.google.com/gsi/client';
-        script.async = true;
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
-      });
-    }
-    googleScriptPromise.then(render).catch(() => {
-      $('#login-note').textContent = 'No se pudo cargar Google Sign-In. Usa el acceso por correo y contraseña.';
-    });
-  }
-}
 async function loadPublicConfig() {
   const data = await getPublicData();
   const config = data.config || {};
   $('#demo-login-note').classList.toggle('hidden', !data.demo);
-  $('#setup-key-wrap').classList.toggle('hidden', Boolean(data.demo));
   if (config.onboardingComplete) {
     if (!state.token) showLogin();
-    renderGoogleSignIn(config.googleClientId);
   } else showOnboarding();
 }
 function init() {
-  $('#demo-login-note').classList.toggle('hidden', Boolean(CONFIG.apiUrl.trim()));
+  $('#demo-login-note').classList.add('hidden');
   document.querySelectorAll('.admin-tab').forEach(button => button.addEventListener('click', () => activeTab(button.dataset.tab)));
   document.querySelectorAll('[data-open-tab]').forEach(button => button.addEventListener('click', () => activeTab(button.dataset.openTab)));
   $('#login-form').addEventListener('submit', async event => {
@@ -363,6 +379,7 @@ function init() {
     try { await login($('#login-email').value, $('#login-password').value); }
     catch (error) { $('#login-note').textContent = error.message; }
   });
+  $('#create-store').addEventListener('click', () => showOnboarding());
   $('#onboarding-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -373,12 +390,19 @@ function init() {
         storeName: fields.storeName.trim(), initials: fields.initials.trim(), adminEmail: fields.adminEmail.trim(),
         password: fields.password, whatsapp: fields.whatsapp.trim(), currency: fields.currency,
         logo: fields.logo.trim(), footer: fields.footer.trim(), theme: fields.theme, catalogLayout: fields.catalogLayout,
-        primaryColor: fields.primaryColor, accentColor: fields.accentColor
+        primaryColor: fields.primaryColor, accentColor: fields.accentColor,
+        paymentProvider: fields.paymentProvider,
+        paymentAccount: fields.paymentAccount.trim(),
+        paymentInstructions: fields.paymentInstructions.trim(),
+        paymentReceiptWhatsapp: form.elements.paymentReceiptWhatsapp.checked,
+        paymentStripeAccountId: fields.paymentStripeAccountId.trim()
       };
       const file = form.elements.logoFile.files[0];
       if (file) config.logoImage = await filePayload(file, 'logo');
       $('#onboarding-note').textContent = 'Guardando configuración segura…';
-      await postAction({ action: 'onboard', setupKey: fields.setupKey.trim(), config });
+      const result = await postAction({ action: 'onboard', config });
+      state.token = result.token;
+      sessionStorage.setItem(TOKEN_KEY, state.token);
       form.reset();
       form.elements.storeName.value = 'Nico the World';
       form.elements.initials.value = 'NTW';
@@ -388,8 +412,9 @@ function init() {
       form.elements.primaryColor.value = '#111310';
       form.elements.accentColor.value = '#c8f169';
       $('#onboarding-note').textContent = '';
-      await loadPublicConfig();
-      toast('Configuración inicial guardada. Ya puedes iniciar sesión.');
+      await refreshData();
+      showAdmin();
+      toast('Tienda creada y configurada.');
     });
   });
   $('#logout').addEventListener('click', async () => {
@@ -397,6 +422,32 @@ function init() {
     showLogin();
   });
   $('#refresh').addEventListener('click', () => withBusy($('#refresh'), refreshData));
+  $('#cash-open').addEventListener('click', async () => {
+    await withBusy($('#cash-open'), async () => {
+      await mutate({ action: 'openCash', openingCash: Number($('#cash-opening').value) || 0 });
+      await refreshData();
+      toast('Caja abierta.');
+    });
+  });
+  $('#cash-close').addEventListener('click', async () => {
+    await withBusy($('#cash-close'), async () => {
+      const expected = Number($('#cash-expected').textContent.replace(/\D/g, '')) || 0;
+      await mutate({
+        action: 'closeCash',
+        cashSessionId: state.cashSessionId,
+        closingCash: Number($('#cash-closing').value) || 0,
+        expectedCash: expected
+      });
+      await refreshData();
+      toast('Caja cerrada.');
+    });
+  });
+  $('#cash-closing').addEventListener('input', () => {
+    const expected = Number($('#cash-expected').textContent.replace(/\D/g, '')) || 0;
+    $('#cash-difference').textContent = money((Number($('#cash-closing').value) || 0) - expected);
+  });
+  $('#export-store-csv').addEventListener('click', () => exportStore('csv'));
+  $('#export-store-xlsx').addEventListener('click', () => exportStore('xlsx'));
   $('#inventory-search').addEventListener('input', renderInventory);
   $('#new-product').addEventListener('click', () => openProduct(null));
   document.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
@@ -521,8 +572,10 @@ function init() {
         action: 'sale', saleType: $('#pos-type').value, paymentMethod,
         customer: $('#pos-customer').value.trim() || 'Venta mostrador', phone: $('#pos-phone').value.trim(),
         clientId: paymentMethod === 'Crédito' ? $('#credit-client').value : '',
-        items: state.posItems
+        items: state.posItems,
+        cashSessionId: state.cashSessionId
       };
+      if (!state.cashSessionId) throw new Error('Abre la caja antes de registrar una venta.');
       const sale = await mutate(request);
       const receipt = {
         ...sale, id: sale.saleId || sale.id, customer: sale.customer || request.customer,
@@ -581,14 +634,13 @@ function init() {
     event.preventDefault();
     await withBusy(event.currentTarget.querySelector('button'), async () => {
       const config = Object.fromEntries(new FormData(event.currentTarget).entries());
+      config.paymentReceiptWhatsapp = event.currentTarget.elements.paymentReceiptWhatsapp.checked;
       const logoFile = event.currentTarget.elements.logoFile.files[0];
       delete config.logoFile;
       if (logoFile) config.logo = await uploadImage(logoFile, 'logo');
       await mutate({ action: 'saveConfig', config });
-      event.currentTarget.elements.newPassword.value = '';
       event.currentTarget.elements.logoFile.value = '';
       await refreshData();
-      renderGoogleSignIn(config.googleClientId);
       toast('Configuración guardada.');
     });
   });

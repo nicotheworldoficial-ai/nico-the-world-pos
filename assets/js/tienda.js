@@ -5,7 +5,7 @@ const cartKey = 'vapornorte-cart-v1';
 let cart = {};
 try { cart = JSON.parse(localStorage.getItem(cartKey) || '{}'); } catch { localStorage.removeItem(cartKey); }
 let products = [];
-let config = { storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP' };
+let config = { storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentReceiptWhatsapp: true };
 let formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
 function esc(value = '') {
@@ -97,6 +97,16 @@ function phoneUrl(message) {
   if (!phone) return '';
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
+function renderPayment() {
+  const block = $('#payment-block');
+  const account = config.paymentAccount || '';
+  block.classList.toggle('hidden', !account);
+  $('#payment-account').textContent = account;
+  $('#payment-instructions').textContent = config.paymentInstructions || '';
+  $('#payment-receipt-note').textContent = config.paymentReceiptWhatsapp
+    ? 'Envía el comprobante por WhatsApp.'
+    : 'Confirma el pago con la tienda.';
+}
 function sendOrder() {
   const rows = cartRows();
   if (!rows.length) return toast('Añade productos antes de enviar el pedido.');
@@ -106,7 +116,10 @@ function sendOrder() {
     const subtotal = activePrice(item.product, type) * item.quantity;
     return `• ${item.product.sku} | ${item.product.name} | ${item.variant} | Cant: ${item.quantity} | Subtotal: ${money(subtotal)}`;
   });
-  const message = `Hola, quiero realizar este pedido ${type === 'Mayorista' ? 'al por mayor' : 'al detal'}:\n\n${details.join('\n')}\n\nTOTAL: ${money(total)}\n¿Me confirman disponibilidad?`;
+  const payment = config.paymentAccount
+    ? `\n\nPAGO: ${config.paymentAccount}${config.paymentInstructions ? `\n${config.paymentInstructions}` : ''}${config.paymentReceiptWhatsapp ? '\nEnviaré el comprobante por este WhatsApp.' : ''}`
+    : '';
+  const message = `Hola, quiero realizar este pedido ${type === 'Mayorista' ? 'al por mayor' : 'al detal'}:\n\n${details.join('\n')}\n\nTOTAL: ${money(total)}${payment}\n¿Me confirman disponibilidad?`;
   const url = phoneUrl(message);
   if (!url) return toast('Configura el WhatsApp de la tienda en la pestaña Configuracion.');
   window.open(url, '_blank', 'noopener,noreferrer');
@@ -128,6 +141,15 @@ function init() {
   $('#close-cart').addEventListener('click', () => toggleDrawer(false));
   $('#backdrop').addEventListener('click', () => toggleDrawer(false));
   $('#send-order').addEventListener('click', sendOrder);
+  $('#copy-payment').addEventListener('click', async () => {
+    if (!config.paymentAccount) return;
+    try {
+      await navigator.clipboard.writeText(config.paymentAccount);
+      toast('Cuenta de pago copiada.');
+    } catch {
+      toast('No se pudo copiar. Selecciona la cuenta manualmente.');
+    }
+  });
   $('#whatsapp-business').addEventListener('click', event => {
     if (!config.whatsapp) { event.preventDefault(); toast('Configura el WhatsApp de la tienda en el panel.'); }
   });
@@ -156,6 +178,7 @@ function init() {
     chatLink(message);
   }));
   chatLink();
+  renderPayment();
   $('#cart-lines').addEventListener('click', event => {
     const change = event.target.closest('[data-cart-change]');
     const remove = event.target.closest('[data-cart-remove]');
@@ -184,6 +207,7 @@ function init() {
     renderProducts();
     $('#whatsapp-business').href = phoneUrl('Hola, tengo un negocio y quiero consultar precios al por mayor.') || '#';
     chatLink();
+    renderPayment();
     if (data.demo) toast('Modo de prueba local · los pedidos son de muestra.');
   }).catch(error => {
     $('#product-count').textContent = 'CATÁLOGO NO DISPONIBLE';
