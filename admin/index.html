@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101110">
+  <title>Administración POS | Nico the World</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/admin.js"></script>
+</head>
+<body class="admin-page">
+  <div class="age-banner">NTW · SISTEMA PRIVADO <span>ADMINISTRACIÓN Y POS</span></div>
+  <header class="site-header">
+    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b data-store-name>NICO THE WORLD</b><small>ADMINISTRACIÓN</small></span></a>
+    <nav class="main-nav"><a href="../">Tienda</a><a href="../catalogo/">Catálogo</a><a class="active" href="./">Panel POS</a></nav>
+    <button class="cart-button hidden" id="logout">Cerrar sesión ↗</button>
+  </header>
+  <main class="admin-main">
+    <section class="login-card" id="auth-loading" role="status"><div class="login-mark">NTW</div><div class="eyebrow">CARGANDO</div><h1>Conectando el panel…</h1><p>Verificando configuración y sesión.</p></section>
+    <section class="login-card hidden" id="login-panel">
+      <div class="login-mark">NTW</div><div class="eyebrow">ACCESO RESTRINGIDO</div><h1>Panel de administración</h1><p>Ingresa con el correo autorizado para gestionar inventario, ventas y cartera.</p>
+      <form id="login-form"><label>Correo administrador<input id="login-email" type="email" autocomplete="username" required></label><label>Contraseña<input id="login-password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><button class="button button-lime full-button">Ingresar →</button></form>
+      <div class="google-signin hidden" id="google-signin"></div>
+      <p class="login-note" id="login-note" role="status"></p><small class="form-note" id="demo-login-note">Modo local de demostración: no se conecta a Google Sheets.</small>
+    </section>
+    <section class="login-card hidden" id="onboarding-panel">
+      <div class="login-mark">NTW</div><div class="eyebrow">PRIMERA CONFIGURACIÓN</div><h1>Tu negocio, listo.</h1><p>Completa estos datos iniciales. La contraseña se guarda como hash en Apps Script.</p>
+      <form id="onboarding-form" class="settings-form">
+        <label>Nombre del negocio<input name="storeName" value="Nico the World" maxlength="100" required></label>
+        <label>Siglas<input name="initials" value="NTW" maxlength="12" required></label>
+        <label>Correo administrador autorizado<input name="adminEmail" type="email" autocomplete="username" required></label>
+        <label>Contraseña (mínimo 12 caracteres)<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
+        <label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
+        <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
+        <label>Logo PNG (opcional)<input name="logoFile" type="file" accept="image/png"><small>PNG con transparencia, máximo 2 MB; también puedes pegar una URL.</small></label>
+        <label>URL directa de logo PNG<input name="logo" type="url" placeholder="https://…/logo.png"><small>Usa un enlace público directo a PNG.</small></label>
+        <label>Pie del catálogo<textarea name="footer">Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.</textarea></label>
+        <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
+        <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
+        <label>Color principal<input name="primaryColor" type="color" value="#111310"></label>
+        <label>Color de acento<input name="accentColor" type="color" value="#c8f169"></label>
+        <label class="span-two" id="setup-key-wrap">Clave inicial de Apps Script<input name="setupKey" type="password" autocomplete="off"><small>Solo necesaria al conectar la hoja por primera vez.</small></label>
+        <p class="login-note span-two" id="onboarding-note" role="status"></p>
+        <button class="button button-lime full-button span-two">Guardar configuración inicial →</button>
+      </form>
+    </section>
+    <div class="admin-layout hidden" id="admin-layout">
+      <aside class="admin-sidebar">
+        <div class="eyebrow">GESTIÓN</div>
+        <button class="admin-tab active" data-tab="dashboard">Resumen</button>
+        <button class="admin-tab" data-tab="inventory">Inventario</button>
+        <button class="admin-tab" data-tab="pos">Caja / POS</button>
+        <button class="admin-tab" data-tab="credit">Créditos y cartera</button>
+        <button class="admin-tab" data-tab="history">Movimientos</button>
+        <button class="admin-tab" data-tab="settings">Configuración</button>
+      </aside>
+      <div class="admin-content">
+        <div class="demo-alert hidden" id="demo-alert">Modo de demostración: los cambios se guardan en este navegador. Configura `apiUrl` en `config.js` para sincronizar con Google Sheets.</div>
+        <section class="admin-section active" id="tab-dashboard">
+          <div class="section-heading"><div><div class="eyebrow">HOY · COLOMBIA</div><h1>Resumen<span class="lime-period">.</span></h1></div><button class="button button-outline" id="refresh">Actualizar ↻</button></div>
+          <div class="metric-grid" id="metrics"></div>
+          <div class="panel-card"><div class="panel-title"><div><div class="eyebrow">ATENCIÓN</div><h2>Alertas de inventario</h2></div></div><div id="low-stock"></div></div>
+          <div class="panel-card"><div class="panel-title"><div><div class="eyebrow">ACTIVIDAD RECIENTE</div><h2>Últimas ventas</h2></div><button class="text-button" data-open-tab="history">Ver movimientos →</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Tipo</th><th>Total</th><th>Estado</th></tr></thead><tbody id="recent-sales"></tbody></table></div></div>
+        </section>
+        <section class="admin-section" id="tab-inventory">
+          <div class="section-heading"><div><div class="eyebrow">PRODUCTOS, PRECIOS Y EXISTENCIAS</div><h1>Inventario<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-product">+ Nuevo producto</button></div>
+          <div class="inventory-tools"><input id="inventory-search" placeholder="Buscar por nombre, SKU o marca"><button class="button button-outline" id="toggle-import">Importar CSV / Excel</button></div>
+          <div class="import-panel hidden" id="import-panel"><h3>Importación por lote</h3><p>Sube .csv/.xlsx o pega filas CSV. Columnas: ID_SKU, Nombre, Marca, Categoria, Sabores_Variantes, Stock, Stock_Minimo, Imagen_URL, Precio_Proveedor, Precio_Mayorista, Precio_Detal, Precio_Sugerido_Reventa, Estado</p><input type="file" id="import-file" accept=".csv,.xlsx,.xls"><textarea id="import-text" rows="4" placeholder="SKU,Nombre,Marca,Categoria,Sabores,Stock,Stock_Minimo,Imagen_URL,Costo,Mayorista,Detal,Sugerido,Estado"></textarea><button class="button button-lime" id="import-submit">Importar a Google Sheets</button><span id="import-status"></span></div>
+          <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Producto / SKU</th><th>Stock</th><th>Proveedor</th><th>Mayorista</th><th>Ganancia</th><th>Margen</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="inventory-rows"></tbody></table></div>
+        </section>
+        <section class="admin-section" id="tab-pos">
+          <div class="section-heading"><div><div class="eyebrow">REGISTRO DE VENTAS</div><h1>Caja / POS<span class="lime-period">.</span></h1></div></div>
+          <div class="pos-layout"><div class="panel-card"><h2>Agregar productos</h2><div class="pos-add-row"><select id="pos-product"><option value="">Selecciona un producto</option></select><button class="button button-outline" id="pos-add">Añadir +</button></div><div id="pos-lines"></div></div>
+            <form class="panel-card pos-checkout" id="pos-form"><h2>Detalle de la venta</h2><label>Tipo de venta<select id="pos-type"><option>Detal</option><option>Mayorista</option></select></label><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador"></label><label>Teléfono<input id="pos-phone" inputmode="tel" placeholder="Opcional"></label><label>Método de pago<select id="pos-method"><option>Efectivo</option><option>Nequi</option><option>Bancolombia</option><option>Crédito</option></select></label><label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label><div class="pos-total"><span>Total</span><strong id="pos-total">$0</strong></div><button class="button button-lime full-button">Confirmar venta</button></form>
+          </div><div id="receipt" class="receipt hidden"></div>
+        </section>
+        <section class="admin-section" id="tab-credit">
+          <div class="section-heading"><div><div class="eyebrow">CUENTAS POR COBRAR</div><h1>Créditos y cartera<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-client">+ Nuevo cliente</button></div>
+          <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Cliente</th><th>Teléfono</th><th>Cupo</th><th>Saldo</th><th>Fecha límite</th><th>Acciones</th></tr></thead><tbody id="credit-rows"></tbody></table></div>
+          <div class="panel-card table-scroll"><div class="panel-title"><h2>Abonos recientes</h2></div><table class="data-table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Método</th><th>Saldo restante</th></tr></thead><tbody id="payment-rows"></tbody></table></div>
+        </section>
+        <section class="admin-section" id="tab-history">
+          <div class="section-heading"><div><div class="eyebrow">TRAZABILIDAD DE INVENTARIO Y CAJA</div><h1>Movimientos<span class="lime-period">.</span></h1></div></div>
+          <div class="inventory-tools"><select id="movement-filter"><option value="">Todos los tipos</option></select><input id="movement-search" placeholder="Buscar movimiento"></div>
+          <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>SKU</th><th>Producto / Cliente</th><th>Cantidad / Monto</th><th>Detalle</th></tr></thead><tbody id="movement-rows"></tbody></table></div>
+          <div class="panel-card table-scroll"><div class="panel-title"><h2>Historial de ventas</h2></div><table class="data-table"><thead><tr><th>Fecha</th><th>ID</th><th>Cliente</th><th>Pago</th><th>Total</th><th>Ganancia</th><th>Recibo</th></tr></thead><tbody id="sales-rows"></tbody></table></div>
+        </section>
+        <section class="admin-section" id="tab-settings">
+          <div class="section-heading"><div><div class="eyebrow">DATOS GUARDADOS EN CONFIGURACION</div><h1>Configuración<span class="lime-period">.</span></h1></div></div>
+          <form id="settings-form" class="panel-card settings-form">
+            <label>Nombre del negocio<input name="storeName" maxlength="100" required></label><label>Siglas<input name="initials" maxlength="12" required></label>
+            <label>Correo administrador autorizado<input name="adminEmail" type="email" required></label><label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
+            <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label><label>Google Sign-In Client ID (opcional)<input name="googleClientId" autocomplete="off"></label>
+            <label>URL directa de logo PNG<input name="logo" type="url" placeholder="https://…/logo.png"><small>Usa un enlace público directo a PNG.</small></label><label>Subir logo PNG<input name="logoFile" type="file" accept="image/png"><small>PNG transparente, máximo 2 MB.</small></label>
+            <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
+            <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
+            <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
+            <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
+            <label class="span-two">Cambiar contraseña (opcional, mínimo 12 caracteres)<input name="newPassword" type="password" minlength="12" autocomplete="new-password"></label>
+            <button class="button button-lime">Guardar configuración</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+  <dialog class="app-dialog" id="product-dialog"><form id="product-form"><div class="dialog-heading"><div><div class="eyebrow">FICHA DE INVENTARIO</div><h2 id="product-dialog-title">Nuevo producto</h2></div><button type="button" class="icon-button" data-close-dialog>×</button></div><div class="form-grid">
+    <label>SKU<input name="sku" required></label><label>Nombre<input name="name" required></label><label>Marca<input name="brand"></label><label>Categoría<input name="category" placeholder="Desechables, Pods…"></label><label class="span-two">Sabores / variantes (separados por coma)<input name="variants"></label><label>Stock<input name="stock" type="number" min="0" step="1" required></label><label>Stock mínimo<input name="minStock" type="number" min="0" step="1" value="0"></label><label>Imagen URL<input name="image" type="url" placeholder="PNG, JPG, WebP o GIF"></label><label>O subir imagen<input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>PNG transparente permitido. Máximo 2 MB.</small></label><label>Precio proveedor<input name="cost" type="number" min="0" required></label><label>Precio mayorista<input name="wholesale" type="number" min="0" required></label><label>Precio detal<input name="retail" type="number" min="0" required></label><label>Precio sugerido reventa<input name="resale" type="number" min="0" required></label><label>Estado<select name="status"><option>Activo</option><option>Agotado</option><option>Oculto</option></select></label>
+  </div><div class="dialog-actions"><button type="button" class="button button-outline" data-close-dialog>Cancelar</button><button class="button button-lime">Guardar producto</button></div><p class="form-note" id="product-note"></p></form></dialog>
+  <dialog class="app-dialog small-dialog" id="client-dialog"><form id="client-form"><div class="dialog-heading"><div><div class="eyebrow">CLIENTE DE CRÉDITO</div><h2>Nuevo cliente</h2></div><button type="button" class="icon-button" data-close-dialog>×</button></div><div class="form-grid"><label>Nombre<input name="name" required></label><label>Teléfono<input name="phone" inputmode="tel"></label><label>Cupo de crédito<input name="limit" type="number" min="0" required></label><label>Fecha límite<input name="dueDate" type="date"></label><label class="span-two">Notas<textarea name="notes"></textarea></label></div><div class="dialog-actions"><button type="button" class="button button-outline" data-close-dialog>Cancelar</button><button class="button button-lime">Guardar cliente</button></div></form></dialog>
+  <footer class="site-footer"><a href="../">← Tienda</a><span>Nico the World · Sistema POS</span><span>COLOMBIA · COP</span></footer>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

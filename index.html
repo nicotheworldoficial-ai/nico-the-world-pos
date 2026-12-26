@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101110">
+  <meta name="description" content="Catálogo de Nico the World, venta al detal y por mayor en Colombia.">
+  <title>Nico the World | Tienda</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <script type="module" src="assets/js/tienda.js"></script>
+</head>
+<body>
+  <div class="age-banner">VENTA EXCLUSIVA PARA MAYORES DE EDAD <span>COLOMBIA · PRECIOS EN COP</span></div>
+  <header class="site-header">
+    <a class="brand" href="./"><span class="brand-mark">NTW</span><span><b data-store-name>NICO THE WORLD</b><small>VAPE SHOP · MAYOR Y DETAL</small></span></a>
+    <nav class="main-nav"><a class="active" href="./">Tienda</a><a href="catalogo/">Catálogo</a><a href="admin/">Administración</a></nav>
+    <button class="cart-button" id="open-cart">Pedido <span id="cart-count">0</span> <b>↗</b></button>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="hero-copy"><div class="eyebrow"><i></i> INVENTARIO EN TIEMPO REAL</div><h1>Encuentra tu<br><em>próximo favorito.</em></h1><p>Variedad para cada estilo. Compra al detal o consulta precios especiales al por mayor.</p><a class="button button-lime" href="#productos">Explorar productos <span>↓</span></a></div>
+      <div class="hero-art" aria-hidden="true"><div class="hero-orbit"></div><div class="hero-device"><span></span></div><div class="hero-sticker">MAYOR<br><b>Y DETAL</b></div></div>
+      <div class="hero-foot"><span>CATÁLOGO ACTUALIZADO</span><span>COMPRA CON CONFIANZA ↘</span></div>
+    </section>
+    <section class="section-shell" id="productos">
+      <div class="section-heading"><div><div class="eyebrow">SELECCIÓN NTW</div><h2>Explora productos<span class="lime-period">.</span></h2></div><p id="product-count">Cargando catálogo…</p></div>
+      <div class="filters">
+        <label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Busca producto o sabor…" autocomplete="off"></label>
+        <label class="select-filter">Categoría<select id="category"><option value="">Todas</option></select></label>
+        <label class="select-filter">Marca<select id="brand"><option value="">Todas</option></select></label>
+      </div>
+      <div class="product-grid" id="products"></div>
+      <div class="empty-state hidden" id="empty"><b>◌</b><h3>No hay productos para mostrar</h3><p>Prueba otra búsqueda o vuelve más tarde.</p></div>
+    </section>
+    <section class="wholesale-band"><div><div class="eyebrow">¿TIENES UN NEGOCIO?</div><h2>Crece con precios<br>al por mayor.</h2><p>Escríbenos y te ayudamos a surtir tu tienda.</p></div><a class="button button-outline" id="whatsapp-business" href="#" target="_blank" rel="noopener">Consultar por WhatsApp ↗</a></section>
+  </main>
+  <footer class="site-footer"><span class="brand-mark">NTW</span><span>© <b id="year"></b> <b data-store-name>Nico the World</b> · Venta exclusiva para mayores de edad.</span><a href="catalogo/">Ver catálogo →</a></footer>
+  <div class="drawer-backdrop" id="backdrop"></div>
+  <aside class="cart-drawer" id="drawer" aria-label="Carrito de compra">
+    <div class="drawer-head"><div><div class="eyebrow">TU SELECCIÓN</div><h2>Tu pedido<span class="lime-period">.</span></h2></div><button class="icon-button" id="close-cart">×</button></div>
+    <label class="cart-sale-type">Tipo de compra<select id="sale-type"><option value="Detal">Al detal</option><option value="Mayorista">Al por mayor</option></select></label>
+    <div class="cart-lines" id="cart-lines"></div>
+    <div class="cart-bottom"><div><span>Total estimado</span><strong id="cart-total">$0</strong></div><p>El precio y disponibilidad se confirman por WhatsApp.</p><button class="button button-lime full-button" id="send-order">Enviar pedido por WhatsApp ↗</button></div>
+  </aside>
+  <aside class="chat-widget" id="store-chat" aria-label="Consultas rápidas">
+    <section class="chat-panel hidden" id="chat-panel">
+      <div class="chat-heading"><div><span class="eyebrow">NTW · ATENCIÓN</span><h2>¿En qué te ayudamos?</h2></div><button class="icon-button" id="chat-close" aria-label="Cerrar chat">×</button></div>
+      <p class="chat-intro">Elige una consulta rápida o escríbenos por WhatsApp.</p>
+      <div class="chat-questions">
+        <button data-chat-question="mayorista">Precios al por mayor</button>
+        <button data-chat-question="sabores">Sabores disponibles</button>
+        <button data-chat-question="envios">Envíos y cobertura</button>
+      </div>
+      <p class="chat-answer" id="chat-answer" aria-live="polite">Te orientamos con información actualizada del catálogo.</p>
+      <a class="button button-lime full-button" id="chat-whatsapp" href="#" target="_blank" rel="noopener">Abrir WhatsApp ↗</a>
+    </section>
+    <button class="chat-toggle" id="chat-toggle" aria-expanded="false" aria-controls="chat-panel"><span>✦</span> Ayuda</button>
+  </aside>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

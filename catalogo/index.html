@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101110">
+  <title>Catálogo | Nico the World</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/catalogo.js"></script>
+</head>
+<body class="catalog-page">
+  <div class="age-banner">VENTA EXCLUSIVA PARA MAYORES DE EDAD <span>COLOMBIA · PRECIOS EN COP</span></div>
+  <header class="site-header">
+    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b data-store-name>NICO THE WORLD</b><small>LISTA DE PRECIOS</small></span></a>
+    <nav class="main-nav"><a href="../">Tienda</a><a class="active" href="./">Catálogo</a><a href="../admin/">Administración</a></nav>
+    <a class="cart-button" href="../">Volver a tienda <b>↗</b></a>
+  </header>
+  <main class="catalog-main">
+    <div class="page-title"><div class="eyebrow">LISTA DE PRECIOS · COLOMBIA</div><h1>Catálogo<span class="lime-period">.</span></h1><p>Inventario sincronizado con nuestra hoja de productos.</p></div>
+    <section class="catalog-controls">
+      <div class="price-modes" role="group" aria-label="Modo de precios">
+        <button data-mode="wholesale" class="selected">Mayorista + sugerido</button><button data-mode="retail">Solo detal</button><button data-mode="availability">Solo disponibilidad</button>
+      </div>
+      <div class="layout-modes" role="group" aria-label="Diseño del catálogo">
+        <button data-layout="tarjetas-ntw">Tarjetas NTW</button><button data-layout="tabla-mayorista">Tabla mayorista</button><button data-layout="impresion">Impresión / PDF</button>
+      </div>
+      <div class="control-actions"><button class="button button-outline" id="copy-link">Copiar enlace</button><button class="button button-outline" id="share-whatsapp">Compartir por WhatsApp</button><button class="button button-lime" id="print-catalog">Descargar PDF / Imprimir ↓</button></div>
+    </section>
+    <section class="print-sheet" id="print-sheet">
+      <div class="print-heading"><div class="print-logo" id="print-logo">NTW</div><div><h2 data-store-name>Nico the World</h2><span id="catalog-subtitle">MAYORISTA + PRECIO SUGERIDO</span></div><time id="catalog-date"></time></div>
+      <div class="catalog-grid" id="catalog-items"></div>
+      <p class="catalog-footer" id="catalog-footer">Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.</p>
+    </section>
+  </main>
+  <footer class="site-footer"><a href="../">← Volver a la tienda</a><span>© <b id="year"></b> Nico the World</span><span>COLOMBIA · COP</span></footer>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>
