@@ -60,6 +60,23 @@ async function supabaseUser(token) {
   return response.json();
 }
 
+async function supabaseUpdatePassword(token, password) {
+  const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ password })
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    throw new Error(detail.msg || detail.message || detail.error_description || `No se pudo actualizar la contraseña (${response.status}).`);
+  }
+  return response.json();
+}
+
 async function supabaseStoreContext(token) {
   const user = await supabaseUser(token);
   const memberships = await supabaseRequest(
@@ -285,6 +302,23 @@ async function supabaseUploadImage(token, storeId, image) {
 }
 
 async function supabasePostAction(payload) {
+  if (payload.action === 'requestPasswordReset') {
+    const email = String(payload.email || '').trim().toLowerCase();
+    if (!email.includes('@')) throw new Error('Ingresa un correo válido.');
+    const redirectTo = new URL(location.pathname, location.origin).href;
+    await supabaseAuth(`recover?redirect_to=${encodeURIComponent(redirectTo)}`, { email });
+    return { requested: true };
+  }
+
+  if (payload.action === 'updatePassword') {
+    if (String(payload.password || '').length < 12) {
+      throw new Error('La contraseña debe tener al menos 12 caracteres.');
+    }
+    if (!payload.token) throw new Error('El enlace de recuperación venció. Solicita uno nuevo.');
+    await supabaseUpdatePassword(payload.token, payload.password);
+    return { updated: true };
+  }
+
   if (payload.action === 'login') {
     const session = await supabaseAuth('token?grant_type=password', {
       email: payload.email,
@@ -299,13 +333,21 @@ async function supabasePostAction(payload) {
     if (!String(config.adminEmail || '').includes('@') || String(config.password || '').length < 12) {
       throw new Error('Ingresa un correo válido y una contraseña de al menos 12 caracteres.');
     }
-    const session = await supabaseAuth('signup', {
-      email: config.adminEmail,
-      password: config.password,
-      data: { store_name: config.storeName || 'Mi tienda', full_name: config.storeName || 'Mi tienda' }
-    });
+    let session;
+    try {
+      session = await supabaseAuth('signup', {
+        email: config.adminEmail,
+        password: config.password,
+        data: { store_name: config.storeName || 'Mi tienda', full_name: config.storeName || 'Mi tienda' }
+      });
+    } catch (error) {
+      if (/already registered|already exists/i.test(error.message)) {
+        throw new Error('Ese correo ya tiene una cuenta. Usa «Ya tengo una cuenta · Iniciar sesión» o restablece la contraseña.');
+      }
+      throw error;
+    }
     if (!session.access_token) {
-      throw new Error('La cuenta fue creada. Confirma el correo y después inicia sesión.');
+      throw new Error('La cuenta fue creada. Confirma el correo y luego pulsa «Ya tengo una cuenta · Iniciar sesión».');
     }
     const context = await supabaseStoreContext(session.access_token);
     const logoUrl = config.logoImage

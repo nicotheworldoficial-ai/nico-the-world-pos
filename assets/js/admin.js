@@ -3,6 +3,7 @@ import { getAdminData, getPublicData, postAction } from './api.js';
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
 const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null, cashSessionId: '' };
+let recoveryToken = '';
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
@@ -264,6 +265,8 @@ async function withBusy(button, action) {
   try { await action(); } catch (error) {
     toast(error.message);
     if (button.closest('#onboarding-panel')) $('#onboarding-note').textContent = error.message;
+    if (button.closest('#password-recovery-panel')) $('#password-reset-note').textContent = error.message;
+    if (button.closest('#settings-form')) $('#settings-note').textContent = error.message;
   }
   finally { button.disabled = false; }
 }
@@ -363,11 +366,23 @@ async function login(email, password) {
   await refreshData();
   showAdmin();
 }
-function showLogin() {
+function showLogin(message = '') {
   state.token = '';
   sessionStorage.removeItem(TOKEN_KEY);
   $('#auth-loading').classList.add('hidden');
   $('#login-panel').classList.remove('hidden');
+  $('#password-recovery-panel').classList.add('hidden');
+  $('#onboarding-panel').classList.add('hidden');
+  $('#admin-layout').classList.add('hidden');
+  $('#logout').classList.add('hidden');
+  if (message) $('#login-note').textContent = message;
+}
+function showPasswordReset() {
+  state.token = '';
+  sessionStorage.removeItem(TOKEN_KEY);
+  $('#auth-loading').classList.add('hidden');
+  $('#login-panel').classList.add('hidden');
+  $('#password-recovery-panel').classList.remove('hidden');
   $('#onboarding-panel').classList.add('hidden');
   $('#admin-layout').classList.add('hidden');
   $('#logout').classList.add('hidden');
@@ -377,6 +392,7 @@ function showOnboarding() {
   sessionStorage.removeItem(TOKEN_KEY);
   $('#auth-loading').classList.add('hidden');
   $('#login-panel').classList.add('hidden');
+  $('#password-recovery-panel').classList.add('hidden');
   $('#onboarding-panel').classList.remove('hidden');
   $('#admin-layout').classList.add('hidden');
   $('#logout').classList.add('hidden');
@@ -384,6 +400,7 @@ function showOnboarding() {
 function showAdmin() {
   $('#auth-loading').classList.add('hidden');
   $('#login-panel').classList.add('hidden');
+  $('#password-recovery-panel').classList.add('hidden');
   $('#onboarding-panel').classList.add('hidden');
   $('#admin-layout').classList.remove('hidden');
   $('#logout').classList.remove('hidden');
@@ -398,6 +415,13 @@ async function loadPublicConfig() {
 }
 function init() {
   $('#demo-login-note').classList.add('hidden');
+  const recoveryParams = new URLSearchParams(location.hash.slice(1));
+  const queryParams = new URLSearchParams(location.search);
+  if (recoveryParams.get('type') === 'recovery') {
+    recoveryToken = recoveryParams.get('access_token') || '';
+  } else if (queryParams.get('type') === 'recovery') {
+    recoveryToken = queryParams.get('access_token') || '';
+  }
   document.querySelectorAll('.admin-tab').forEach(button => button.addEventListener('click', () => activeTab(button.dataset.tab)));
   document.querySelectorAll('[data-open-tab]').forEach(button => button.addEventListener('click', () => activeTab(button.dataset.openTab)));
   $('#login-form').addEventListener('submit', async event => {
@@ -406,7 +430,39 @@ function init() {
     try { await login($('#login-email').value, $('#login-password').value); }
     catch (error) { $('#login-note').textContent = error.message; }
   });
+  $('#forgot-password').addEventListener('click', async event => {
+    const email = $('#login-email');
+    if (!email.reportValidity()) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    $('#login-note').textContent = 'Enviando enlace seguro…';
+    try {
+      await postAction({ action: 'requestPasswordReset', email: email.value });
+      $('#login-note').textContent = 'Si el correo existe, recibirás un enlace para restablecer la contraseña. Revisa también Spam.';
+    } catch (error) {
+      $('#login-note').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $('#password-reset-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const password = form.elements.password.value;
+    if (password !== form.elements.confirmation.value) {
+      $('#password-reset-note').textContent = 'Las contraseñas no coinciden.';
+      return;
+    }
+    await withBusy(form.querySelector('button'), async () => {
+      await postAction({ action: 'updatePassword', token: recoveryToken, password });
+      recoveryToken = '';
+      history.replaceState(null, '', `${location.pathname}${location.search}`);
+      form.reset();
+      showLogin('Contraseña actualizada. Ya puedes iniciar sesión con tu correo y la nueva contraseña.');
+    });
+  });
   $('#create-store').addEventListener('click', () => showOnboarding());
+  $('#onboarding-login').addEventListener('click', () => showLogin());
   $('#onboarding-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -672,15 +728,18 @@ function init() {
   });
   $('#settings-form').addEventListener('submit', async event => {
     event.preventDefault();
-    await withBusy(event.currentTarget.querySelector('button'), async () => {
-      const config = Object.fromEntries(new FormData(event.currentTarget).entries());
-      config.paymentReceiptWhatsapp = event.currentTarget.elements.paymentReceiptWhatsapp.checked;
-      const logoFile = event.currentTarget.elements.logoFile.files[0];
+    const form = event.currentTarget;
+    $('#settings-note').textContent = 'Guardando configuración…';
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const config = Object.fromEntries(new FormData(form).entries());
+      config.paymentReceiptWhatsapp = form.elements.paymentReceiptWhatsapp.checked;
+      const logoFile = form.elements.logoFile.files[0];
       delete config.logoFile;
       if (logoFile) config.logo = await uploadImage(logoFile, 'logo');
       await mutate({ action: 'saveConfig', config });
-      event.currentTarget.elements.logoFile.value = '';
+      form.elements.logoFile.value = '';
       await refreshData();
+      $('#settings-note').textContent = 'Configuración guardada correctamente.';
       toast('Configuración guardada.');
     });
   });
@@ -690,11 +749,12 @@ function init() {
     const sale = currentData().sales.find(item => item.id === button.dataset.receipt);
     if (sale) sendReceipt(sale);
   });
-  loadPublicConfig().then(() => {
-    if (state.token) refreshData().then(showAdmin).catch(() => showLogin());
+  const initialLoad = recoveryToken ? Promise.resolve() : loadPublicConfig();
+  initialLoad.then(() => {
+    if (recoveryToken) showPasswordReset();
+    else if (state.token) refreshData().then(showAdmin).catch(() => showLogin());
   }).catch(error => {
-    $('#login-note').textContent = error.message;
-    showLogin();
+    showLogin(error.message);
   });
   window.setInterval(() => {
     if (state.token && !document.hidden && $('#tab-dashboard').classList.contains('active')) {

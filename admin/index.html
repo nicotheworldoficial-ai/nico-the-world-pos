@@ -21,8 +21,19 @@
     <section class="login-card hidden" id="login-panel">
       <div class="login-mark">NTW</div><div class="eyebrow">ACCESO RESTRINGIDO</div><h1>Panel de administración</h1><p>Ingresa con el correo autorizado para gestionar inventario, ventas y cartera.</p>
       <form id="login-form"><label>Correo administrador<input id="login-email" type="email" autocomplete="username" required></label><label>Contraseña<input id="login-password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><button class="button button-lime full-button">Ingresar →</button></form>
+      <button class="text-button full-button" id="forgot-password" type="button">Olvidé mi contraseña</button>
       <button class="button button-outline full-button" id="create-store" type="button">Crear una tienda nueva</button>
       <p class="login-note" id="login-note" role="status"></p><small class="form-note" id="demo-login-note">Autenticación exclusiva con Supabase.</small>
+    </section>
+    <section class="login-card hidden" id="password-recovery-panel">
+      <div class="login-mark">NTW</div><div class="eyebrow">RECUPERAR ACCESO</div><h1>Define una contraseña nueva.</h1>
+      <p>Elige una contraseña de al menos 12 caracteres para tu cuenta.</p>
+      <form id="password-reset-form">
+        <label>Nueva contraseña<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
+        <label>Confirmar contraseña<input name="confirmation" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
+        <button class="button button-lime full-button">Guardar contraseña nueva</button>
+      </form>
+      <p class="login-note" id="password-reset-note" role="status"></p>
     </section>
     <section class="login-card hidden" id="onboarding-panel">
       <div class="login-mark">NTW</div><div class="eyebrow">PRIMERA CONFIGURACIÓN</div><h1>Tu negocio, listo.</h1><p>Crea una cuenta y una tienda aislada en Supabase.</p>
@@ -48,6 +59,7 @@
         <p class="login-note span-two" id="onboarding-note" role="status"></p>
         <button class="button button-lime full-button span-two">Guardar configuración inicial →</button>
       </form>
+      <button class="text-button full-button" id="onboarding-login" type="button">Ya tengo una cuenta · Iniciar sesión</button>
     </section>
     <div class="admin-layout hidden" id="admin-layout">
       <nav class="admin-sidebar" aria-label="Navegación principal del panel">
@@ -104,6 +116,7 @@
             </div>
           </section>
           <form id="settings-form" class="panel-card settings-form">
+            <p class="login-note span-two" id="settings-note" role="status"></p>
             <label>Nombre del negocio<input name="storeName" maxlength="100" required></label><label>Siglas<input name="initials" maxlength="12" required></label>
             <label>Correo administrador autorizado<input name="adminEmail" type="email" required></label><label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
             <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
