@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F5F7FA">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Seguimiento de pedido | Nico the World</title>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/seguimiento.js"></script>
+</head>
+<body class="tracking-page">
+  <div class="age-banner">NTW · SEGUIMIENTO DE PEDIDO <span>ESTADO EN TIEMPO REAL</span></div>
+  <header class="site-header">
+    <a class="brand" href="../"><span class="brand-mark" id="tracking-brand-mark">NTW</span><img class="brand-logo hidden" id="tracking-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>SEGUIMIENTO</small></span></a>
+    <a class="cart-button" id="tracking-store-link" href="../">Tienda <b>↗</b></a>
+  </header>
+  <main class="tracking-main">
+    <section class="panel-card tracking-card">
+      <div class="eyebrow">ESTADO DE TU PEDIDO</div>
+      <h1>Seguimiento<span class="lime-period">.</span></h1>
+      <p class="tracking-code-label">Código <b id="tracking-code">—</b></p>
+      <p class="login-note" id="tracking-message" role="status">Consultando el estado…</p>
+      <ol class="tracking-progress" id="tracking-progress">
+        <li data-status-step="pendiente">Pendiente</li>
+        <li data-status-step="asignado">Asignado</li>
+        <li data-status-step="en_camino">En camino</li>
+        <li data-status-step="entregado">Entregado</li>
+      </ol>
+      <div class="tracking-details" id="tracking-details"></div>
+      <a class="button button-outline hidden" id="courier-location-link" target="_blank" rel="noopener">Ver ubicación del domiciliario ↗</a>
+      <small class="form-note" id="tracking-updated"></small>
+    </section>
+  </main>
+  <footer class="site-footer"><a id="tracking-back-link" href="../">← Volver a la tienda</a><span>La dirección y los datos de contacto no se muestran en esta página.</span></footer>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

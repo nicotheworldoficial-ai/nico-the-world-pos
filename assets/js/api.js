@@ -86,7 +86,7 @@ async function supabaseStoreContext(token) {
   if (!memberships?.length) throw new Error('Este usuario no pertenece a ninguna tienda.');
   const membership = memberships[0];
   const stores = await supabaseRequest(
-    `stores?select=id,slug,name,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,onboarding_complete,plan,active_until,payment_provider,payment_config&id=eq.${membership.store_id}`,
+    `stores?select=id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,onboarding_complete,plan,active_until,payment_provider,payment_config&id=eq.${membership.store_id}`,
     { token }
   );
   if (!stores?.length) throw new Error('No se encontró la tienda vinculada.');
@@ -110,13 +110,17 @@ function publicConfig(store) {
   return {
     slug: store.store_slug || store.slug || SUPABASE_CONFIG.tenantSlug,
     storeName: store.store_name || store.name || 'Nico the World',
-    initials: 'NTW',
+    initials: store.brand_initials || 'NTW',
     whatsapp: store.whatsapp || '',
     currency: store.currency || 'COP',
     footer: store.footer || '',
     logo: store.logo_url || '',
     theme: store.theme || 'oscuro',
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
+    storeLayout: store.store_layout || 'cards',
+    bannerTitle: store.banner_title || 'Tu tienda, a tu estilo.',
+    bannerSubtitle: store.banner_subtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+    requireCustomerDetails: store.require_customer_details === true,
     primaryColor: store.primary_color || '#111310',
     accentColor: store.accent_color || '#c8f169',
     onboardingComplete: store.onboarding_complete !== false,
@@ -153,20 +157,62 @@ async function supabasePublicData(tenantSlug) {
   return { ok: true, products, config: publicConfig(first), demo: false };
 }
 
+async function supabasePublicPromotions(tenantSlug) {
+  const slug = String(tenantSlug || publicTenantSlug()).trim().toLowerCase();
+  const rows = await supabaseRequest('rpc/get_public_promotions', {
+    method: 'POST',
+    body: { p_store_slug: slug }
+  });
+  return (rows || []).map(row => ({
+    id: row.id,
+    productSku: row.product_sku || '',
+    productName: row.product_name || '',
+    title: row.title,
+    mediaType: row.media_type,
+    mediaUrl: row.media_url,
+    priceTiers: Array.isArray(row.price_tiers) ? row.price_tiers : [],
+    whatsappCopy: row.whatsapp_copy || '',
+    sortOrder: Number(row.sort_order) || 0,
+    startsAt: row.starts_at || '',
+    endsAt: row.ends_at || ''
+  }));
+}
+
+async function supabasePublicDeliveryZones(tenantSlug) {
+  const slug = String(tenantSlug || publicTenantSlug()).trim().toLowerCase();
+  const rows = await supabaseRequest('rpc/get_public_delivery_zones', {
+    method: 'POST',
+    body: { p_store_slug: slug }
+  });
+  return (rows || []).map(row => ({
+    id: row.id,
+    name: row.name,
+    referencePrice: Number(row.reference_price) || 0,
+    description: row.description || ''
+  }));
+}
+
 async function supabaseAdminData(token) {
   const context = await supabaseStoreContext(token);
   const storeId = context.store.id;
-  const [products, sales, saleItems, customers, payments, movements, cashSessions] = await Promise.all([
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
     supabaseRequest(`customers?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`payments?select=*,customer:customer_id(name,phone)&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`inventory_movements?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
-    supabaseRequest(`cash_sessions?select=*&store_id=eq.${storeId}&order=opened_at.desc`, { token })
+    supabaseRequest(`cash_sessions?select=*&store_id=eq.${storeId}&order=opened_at.desc`, { token }),
+    supabaseRequest(`store_leads?select=id,customer_name,customer_phone,notes,source,created_at&store_id=eq.${storeId}&order=created_at.desc`, { token }),
+    supabaseRequest(`store_quotes?select=id,lead_id,customer_name,customer_phone,quote_number,sale_type,quote_items,total,notes,status,created_at&store_id=eq.${storeId}&order=created_at.desc`, { token }),
+    supabaseRequest(`store_promotions?select=*&store_id=eq.${storeId}&order=sort_order.asc,created_at.desc`, { token }),
+    supabaseRequest(`delivery_zones?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
+    supabaseRequest(`couriers?select=id,user_id,name,phone,vehicle,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token }),
+    supabaseRequest(`deliveries?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token })
   ]);
 
   const mappedProducts = (products || []).map(row => ({
+    id: row.id,
     sku: row.sku,
     name: row.name,
     brand: row.brand || '',
@@ -240,7 +286,7 @@ async function supabaseAdminData(token) {
   const config = {
     slug: store.slug,
     storeName: store.name,
-    initials: 'NTW',
+    initials: store.brand_initials || 'NTW',
     adminEmail: context.user.email || '',
     whatsapp: store.whatsapp || '',
     currency: store.currency || 'COP',
@@ -248,6 +294,10 @@ async function supabaseAdminData(token) {
     logo: store.logo_url || '',
     theme: store.theme || 'oscuro',
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
+    storeLayout: store.store_layout || 'cards',
+    bannerTitle: store.banner_title || 'Tu tienda, a tu estilo.',
+    bannerSubtitle: store.banner_subtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+    requireCustomerDetails: store.require_customer_details === true,
     primaryColor: store.primary_color || '#111310',
     accentColor: store.accent_color || '#c8f169',
     onboardingComplete: store.onboarding_complete !== false,
@@ -262,6 +312,77 @@ async function supabaseAdminData(token) {
     products: mappedProducts,
     sales: mappedSales,
     clients: mappedCustomers,
+    leads: (leads || []).map(row => ({
+      id: row.id,
+      name: row.customer_name,
+      phone: row.customer_phone || '',
+      notes: row.notes || '',
+      source: row.source || 'vitrina',
+      createdAt: row.created_at
+    })),
+    quotes: (quotes || []).map(row => ({
+      id: row.id,
+      leadId: row.lead_id || '',
+      customerName: row.customer_name || '',
+      customerPhone: row.customer_phone || '',
+      number: row.quote_number,
+      saleType: row.sale_type,
+      items: Array.isArray(row.quote_items) ? row.quote_items : [],
+      total: Number(row.total) || 0,
+      reference: row.notes || '',
+      status: row.status || 'pendiente',
+      createdAt: row.created_at
+    })),
+    promotions: (promotions || []).map(row => ({
+      id: row.id,
+      productId: row.product_id || '',
+      title: row.title,
+      mediaType: row.media_type,
+      mediaUrl: row.media_url,
+      priceTiers: Array.isArray(row.price_tiers) ? row.price_tiers : [],
+      whatsappCopy: row.whatsapp_copy || '',
+      active: row.active === true,
+      startsAt: row.starts_at || '',
+      endsAt: row.ends_at || '',
+      sortOrder: Number(row.sort_order) || 0
+    })),
+    deliveryZones: (zones || []).map(row => ({
+      id: row.id,
+      name: row.name,
+      referencePrice: Number(row.reference_price) || 0,
+      description: row.description || '',
+      active: row.active === true
+    })),
+    couriers: (couriers || []).map(row => ({
+      id: row.id,
+      userId: row.user_id || '',
+      name: row.name,
+      phone: row.phone || '',
+      vehicle: row.vehicle || '',
+      active: row.active === true
+    })),
+    deliveries: (deliveries || []).map(row => ({
+      id: row.id,
+      trackingCode: row.tracking_code,
+      courierId: row.courier_id || '',
+      customerName: row.customer_name,
+      customerPhone: row.customer_phone || '',
+      fulfillmentType: row.fulfillment_type,
+      paymentMethod: row.payment_method,
+      zoneId: row.zone_id || '',
+      estimatedFee: Number(row.estimated_fee) || 0,
+      finalFee: row.final_fee == null ? null : Number(row.final_fee),
+      orderTotal: Number(row.order_total) || 0,
+      address: row.address || '',
+      customerLat: row.customer_lat == null ? null : Number(row.customer_lat),
+      customerLng: row.customer_lng == null ? null : Number(row.customer_lng),
+      courierLat: row.courier_lat == null ? null : Number(row.courier_lat),
+      courierLng: row.courier_lng == null ? null : Number(row.courier_lng),
+      courierUpdatedAt: row.courier_updated_at || '',
+      status: row.status,
+      notes: row.notes || '',
+      createdAt: row.created_at
+    })),
     payments: mappedPayments,
     movements: mappedMovements,
     cashSessions: (cashSessions || []).map(row => ({
@@ -301,7 +422,81 @@ async function supabaseUploadImage(token, storeId, image) {
   return { imageUrl: `${SUPABASE_CONFIG.url}/storage/v1/object/public/product-images/${path}` };
 }
 
+async function supabaseUploadPromotionMedia(token, storeId, media) {
+  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'];
+  if (!media.data || !media.type || !media.name || !allowed.includes(media.type)) {
+    throw new Error('Selecciona una imagen JPG/PNG/WebP/GIF o un video MP4/WebM.');
+  }
+  const binary = atob(media.data);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  const safeName = media.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
+  const path = `${storeId}/promotions/${Date.now()}-${safeName}`;
+  const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/store-media/${path}`, {
+    method: 'PUT',
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': media.type,
+      'x-upsert': 'false'
+    },
+    body: bytes
+  });
+  if (!response.ok) throw new Error(await response.text() || 'No se pudo subir el archivo de promoción.');
+  return { mediaUrl: `${SUPABASE_CONFIG.url}/storage/v1/object/public/store-media/${path}` };
+}
+
 async function supabasePostAction(payload) {
+  if (payload.action === 'submitQuote') {
+    const items = Array.isArray(payload.items) ? payload.items.map(item => ({
+      sku: String(item.sku || '').trim(),
+      variant: String(item.variant || 'Estándar').trim(),
+      quantity: Number(item.quantity)
+    })) : [];
+    const response = await supabaseRequest('rpc/submit_store_quote', {
+      method: 'POST',
+      body: {
+        p_store_slug: String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase(),
+        p_customer_name: String(payload.customerName || '').trim() || null,
+        p_customer_phone: String(payload.customerPhone || '').replace(/\D/g, '') || null,
+        p_sale_type: payload.saleType,
+        p_items: items,
+        p_reference: String(payload.reference || '')
+      }
+    });
+    const quote = Array.isArray(response) ? response[0] : response;
+    if (!quote?.quote_number) throw new Error('No se recibió la cotización confirmada por la tienda.');
+    return quote;
+  }
+
+  if (payload.action === 'createDelivery') {
+    const items = Array.isArray(payload.items) ? payload.items.map(item => ({
+      sku: String(item.sku || '').trim(),
+      variant: String(item.variant || 'Estándar').trim(),
+      quantity: Number(item.quantity)
+    })) : [];
+    const response = await supabaseRequest('rpc/create_public_delivery', {
+      method: 'POST',
+      body: {
+        p_store_slug: String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase(),
+        p_customer_name: String(payload.customerName || '').trim() || null,
+        p_customer_phone: String(payload.customerPhone || '').replace(/\D/g, '') || null,
+        p_sale_type: payload.saleType,
+        p_items: items,
+        p_fulfillment_type: payload.fulfillmentType,
+        p_payment_method: payload.paymentMethod,
+        p_zone_id: payload.zoneId || null,
+        p_address: String(payload.address || ''),
+        p_customer_lat: payload.customerLat == null ? null : Number(payload.customerLat),
+        p_customer_lng: payload.customerLng == null ? null : Number(payload.customerLng),
+        p_notes: String(payload.notes || '')
+      }
+    });
+    const delivery = Array.isArray(response) ? response[0] : response;
+    if (!delivery?.tracking_code) throw new Error('No se recibió la confirmación de la entrega.');
+    return delivery;
+  }
+
   if (payload.action === 'requestPasswordReset') {
     const email = String(payload.email || '').trim().toLowerCase();
     if (!email.includes('@')) throw new Error('Ingresa un correo válido.');
@@ -353,17 +548,22 @@ async function supabasePostAction(payload) {
     const logoUrl = config.logoImage
       ? (await supabaseUploadImage(session.access_token, context.store.id, config.logoImage)).imageUrl
       : (config.logo || null);
-    await supabaseRequest(`stores?id=eq.${context.store.id}`, {
+    const updatedStores = await supabaseRequest(`stores?id=eq.${context.store.id}&select=id`, {
       method: 'PATCH',
       token: session.access_token,
-      headersExtra: { Prefer: 'return=minimal' },
+      headersExtra: { Prefer: 'return=representation' },
       body: {
         name: config.storeName || 'Mi tienda',
+        brand_initials: config.initials || 'NTW',
         whatsapp: config.whatsapp || '3212325713',
         currency: config.currency || 'COP',
         logo_url: logoUrl,
         theme: config.theme || 'oscuro',
         catalog_layout: config.catalogLayout || 'tarjetas-ntw',
+        store_layout: config.storeLayout || 'cards',
+        banner_title: config.bannerTitle || 'Tu tienda, a tu estilo.',
+        banner_subtitle: config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+        require_customer_details: config.requireCustomerDetails === true,
         primary_color: config.primaryColor || '#111310',
         accent_color: config.accentColor || '#c8f169',
         footer: config.footer || '',
@@ -377,6 +577,9 @@ async function supabasePostAction(payload) {
         onboarding_complete: true
       }
     });
+    if (updatedStores?.length !== 1) {
+      throw new Error('La cuenta se creó, pero Supabase no confirmó la configuración. Revisa el rol de propietario y las migraciones aplicadas.');
+    }
     return { configured: true, token: session.access_token };
   }
 
@@ -439,6 +642,122 @@ async function supabasePostAction(payload) {
     case 'uploadImage': {
       const image = payload.image || {};
       return supabaseUploadImage(payload.token, storeId, image);
+    }
+    case 'uploadPromotionMedia':
+      return supabaseUploadPromotionMedia(payload.token, storeId, payload.media || {});
+    case 'savePromotion': {
+      const promotion = payload.promotion || {};
+      const row = {
+        store_id: storeId,
+        product_id: promotion.productId || null,
+        title: String(promotion.title || '').trim(),
+        media_type: promotion.mediaType,
+        media_url: String(promotion.mediaUrl || '').trim(),
+        price_tiers: Array.isArray(promotion.priceTiers) ? promotion.priceTiers : [],
+        whatsapp_copy: String(promotion.whatsappCopy || '').trim(),
+        active: promotion.active === true,
+        starts_at: promotion.startsAt || null,
+        ends_at: promotion.endsAt || null,
+        sort_order: Number(promotion.sortOrder) || 0,
+        updated_at: new Date().toISOString()
+      };
+      const rows = promotion.id
+        ? await supabaseRequest(`store_promotions?store_id=eq.${storeId}&id=eq.${encodeURIComponent(promotion.id)}&select=*`, {
+          method: 'PATCH', token: payload.token,
+          headersExtra: { Prefer: 'return=representation' }, body: row
+        })
+        : await supabaseRequest('store_promotions?select=*', {
+          method: 'POST', token: payload.token,
+          headersExtra: { Prefer: 'return=representation' }, body: [row]
+        });
+      if (!rows?.length) throw new Error('Supabase no confirmó el guardado de la promoción.');
+      return { promotion: rows[0] };
+    }
+    case 'deletePromotion': {
+      await supabaseRequest(`store_promotions?store_id=eq.${storeId}&id=eq.${encodeURIComponent(payload.id)}`, {
+        method: 'DELETE', token: payload.token,
+        headersExtra: { Prefer: 'return=minimal' }
+      });
+      return { deleted: true };
+    }
+    case 'updateQuote': {
+      const updates = {};
+      if (payload.status) updates.status = payload.status;
+      if (payload.notes !== undefined) updates.notes = String(payload.notes || '').trim();
+      const rows = await supabaseRequest(`store_quotes?store_id=eq.${storeId}&id=eq.${encodeURIComponent(payload.id)}&select=id,status,notes`, {
+        method: 'PATCH', token: payload.token,
+        headersExtra: { Prefer: 'return=representation' }, body: updates
+      });
+      if (!rows?.length) throw new Error('No se pudo actualizar la cotización.');
+      return { quote: rows[0] };
+    }
+    case 'updateLeadNotes': {
+      const rows = await supabaseRequest(`store_leads?store_id=eq.${storeId}&id=eq.${encodeURIComponent(payload.id)}&select=id,notes`, {
+        method: 'PATCH', token: payload.token,
+        headersExtra: { Prefer: 'return=representation' },
+        body: { notes: String(payload.notes || '').trim() }
+      });
+      if (!rows?.length) throw new Error('No se pudo actualizar la nota del contacto.');
+      return { lead: rows[0] };
+    }
+    case 'saveDeliveryZone': {
+      const zone = payload.zone || {};
+      const row = {
+        store_id: storeId,
+        name: String(zone.name || '').trim(),
+        reference_price: Number(zone.referencePrice) || 0,
+        description: String(zone.description || '').trim(),
+        active: zone.active !== false,
+        updated_at: new Date().toISOString()
+      };
+      const rows = zone.id
+        ? await supabaseRequest(`delivery_zones?store_id=eq.${storeId}&id=eq.${encodeURIComponent(zone.id)}&select=*`, {
+          method: 'PATCH', token: payload.token,
+          headersExtra: { Prefer: 'return=representation' }, body: row
+        })
+        : await supabaseRequest('delivery_zones?select=*', {
+          method: 'POST', token: payload.token,
+          headersExtra: { Prefer: 'return=representation' }, body: [row]
+        });
+      if (!rows?.length) throw new Error('Supabase no confirmó el guardado de la zona.');
+      return { zone: rows[0] };
+    }
+    case 'saveCourier': {
+      const courier = payload.courier || {};
+      const row = {
+        store_id: storeId,
+        user_id: String(courier.userId || '').trim() || null,
+        name: String(courier.name || '').trim(),
+        phone: String(courier.phone || '').replace(/\D/g, ''),
+        vehicle: String(courier.vehicle || '').trim(),
+        active: courier.active !== false
+      };
+      const rows = courier.id
+        ? await supabaseRequest(`couriers?store_id=eq.${storeId}&id=eq.${encodeURIComponent(courier.id)}&select=*`, {
+          method: 'PATCH', token: payload.token,
+          headersExtra: { Prefer: 'return=representation' }, body: row
+        })
+        : await supabaseRequest('couriers?select=*', {
+          method: 'POST', token: payload.token,
+          headersExtra: { Prefer: 'return=representation' }, body: [row]
+        });
+      if (!rows?.length) throw new Error('Supabase no confirmó el registro del domiciliario.');
+      return { courier: rows[0] };
+    }
+    case 'updateDelivery': {
+      const delivery = payload.delivery || {};
+      const updates = {};
+      if (delivery.courierId !== undefined) updates.courier_id = delivery.courierId || null;
+      if (delivery.status) updates.status = delivery.status;
+      if (delivery.finalFee !== undefined) updates.final_fee = delivery.finalFee === '' ? null : Number(delivery.finalFee);
+      if (delivery.notes !== undefined) updates.notes = String(delivery.notes || '').trim();
+      updates.updated_at = new Date().toISOString();
+      const rows = await supabaseRequest(`deliveries?store_id=eq.${storeId}&id=eq.${encodeURIComponent(delivery.id)}&select=id,status,courier_id,final_fee`, {
+        method: 'PATCH', token: payload.token,
+        headersExtra: { Prefer: 'return=representation' }, body: updates
+      });
+      if (!rows?.length) throw new Error('No se pudo actualizar la entrega. Verifica el rol y la tienda.');
+      return { delivery: rows[0] };
     }
     case 'saveClient': {
       const client = payload.client || {};
@@ -505,17 +824,22 @@ async function supabasePostAction(payload) {
     }
     case 'saveConfig': {
       const config = payload.config || {};
-      await supabaseRequest(`stores?id=eq.${storeId}`, {
+      const savedStores = await supabaseRequest(`stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,whatsapp,currency`, {
         method: 'PATCH',
         token: payload.token,
-        headersExtra: { Prefer: 'return=minimal' },
+        headersExtra: { Prefer: 'return=representation' },
         body: {
           name: config.storeName,
+          brand_initials: config.initials || 'NTW',
           whatsapp: config.whatsapp || '',
           currency: config.currency || 'COP',
           logo_url: config.logo || null,
           theme: config.theme || 'oscuro',
           catalog_layout: config.catalogLayout || 'tarjetas-ntw',
+          store_layout: config.storeLayout || 'cards',
+          banner_title: config.bannerTitle || 'Tu tienda, a tu estilo.',
+          banner_subtitle: config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+          require_customer_details: config.requireCustomerDetails === true,
           primary_color: config.primaryColor || '#111310',
           accent_color: config.accentColor || '#c8f169',
           footer: config.footer || '',
@@ -529,7 +853,10 @@ async function supabasePostAction(payload) {
           onboarding_complete: true
         }
       });
-      return { config: payload.config };
+      if (savedStores?.length !== 1) {
+        throw new Error('Supabase no confirmó cambios en la tienda. Verifica que tu usuario tenga rol de propietario o administrador y que la migración de personalización esté aplicada.');
+      }
+      return { saved: true };
     }
     case 'importProducts': {
       const products = Array.isArray(payload.products) ? payload.products : [];
@@ -623,6 +950,76 @@ async function supabasePostAction(payload) {
 
 export async function getPublicData(tenantSlug) {
   return supabasePublicData(tenantSlug);
+}
+
+export async function getPublicPromotions(tenantSlug) {
+  return supabasePublicPromotions(tenantSlug);
+}
+
+export async function getPublicDeliveryZones(tenantSlug) {
+  return supabasePublicDeliveryZones(tenantSlug);
+}
+
+export async function getDeliveryTracking(trackingCode) {
+  const rows = await supabaseRequest('rpc/get_delivery_tracking', {
+    method: 'POST',
+    body: { p_tracking_code: String(trackingCode || '').trim() }
+  });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row) return null;
+  return {
+    status: row.status,
+    fulfillmentType: row.fulfillment_type,
+    zoneName: row.zone_name || '',
+    courierName: row.courier_name || '',
+    courierLat: row.courier_lat == null ? null : Number(row.courier_lat),
+    courierLng: row.courier_lng == null ? null : Number(row.courier_lng),
+    courierUpdatedAt: row.courier_updated_at || ''
+  };
+}
+
+export async function getCourierData(token, storeSlug) {
+  if (!token) throw new Error('Inicia sesión para continuar.');
+  await supabaseUser(token);
+  const rows = await supabaseRequest('rpc/get_courier_deliveries', {
+    method: 'POST',
+    token,
+    body: { p_store_slug: String(storeSlug || '').trim().toLowerCase() }
+  });
+  return (rows || []).map(row => ({
+    id: row.id,
+    trackingCode: row.tracking_code,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone || '',
+    fulfillmentType: row.fulfillment_type,
+    paymentMethod: row.payment_method,
+    estimatedFee: Number(row.estimated_fee) || 0,
+    finalFee: row.final_fee == null ? null : Number(row.final_fee),
+    orderTotal: Number(row.order_total) || 0,
+    address: row.address || '',
+    customerLat: row.customer_lat == null ? null : Number(row.customer_lat),
+    customerLng: row.customer_lng == null ? null : Number(row.customer_lng),
+    zoneName: row.zone_name || '',
+    status: row.status,
+    createdAt: row.created_at
+  }));
+}
+
+export async function updateCourierDelivery(token, storeSlug, deliveryId, status = null, location = null) {
+  const rows = await supabaseRequest('rpc/courier_update_delivery', {
+    method: 'POST',
+    token,
+    body: {
+      p_store_slug: String(storeSlug || '').trim().toLowerCase(),
+      p_delivery_id: deliveryId,
+      p_status: status,
+      p_lat: location?.lat ?? null,
+      p_lng: location?.lng ?? null
+    }
+  });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row?.id) throw new Error('Supabase no confirmó la actualización del domiciliario.');
+  return row;
 }
 
 export async function getAdminData(token) {

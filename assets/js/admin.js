@@ -4,6 +4,8 @@ const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
 const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null, cashSessionId: '' };
 let recoveryToken = '';
+let settingsPreviewFile = null;
+let settingsPreviewLogoUrl = '';
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
@@ -26,6 +28,12 @@ function calendarDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
+function localDateTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
 function getToken() { return state.token; }
 async function mutate(payload) {
   return postAction({ ...payload, token: getToken() });
@@ -38,8 +46,9 @@ function activeTab(name) {
   });
   document.querySelectorAll('.admin-section').forEach(section => section.classList.toggle('active', section.id === `tab-${name}`));
   if (name === 'pos') renderPosProducts();
+  if (name === 'deliveries') renderDeliveryView();
 }
-function currentData() { return state.data || { products: [], sales: [], clients: [], payments: [], movements: [], config: {} }; }
+function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], couriers: [], deliveries: [], config: {} }; }
 function renderCashSession() {
   const open = (currentData().cashSessions || []).find(session => session.status === 'open');
   state.cashSessionId = open?.id || '';
@@ -140,9 +149,19 @@ function renderInventory() {
   }).join('') || '<tr><td colspan="8">No hay productos que coincidan.</td></tr>';
 }
 function renderCredit() {
-  const clients = currentData().clients;
+  const data = currentData();
+  const clients = data.clients;
   $('#credit-rows').innerHTML = clients.map(client => `<tr><td><b>${esc(client.name)}</b><br><small>${esc(client.notes || '')}</small></td><td>${esc(client.phone)}</td><td>${money(client.limit)}</td><td class="${client.balance > 0 ? 'text-debt' : ''}">${money(client.balance)}</td><td>${fmtDate(client.dueDate)}</td><td><div class="row-actions"><button class="small-action" data-payment="${esc(client.id)}">Registrar abono</button><button class="small-action" data-remind="${esc(client.id)}">WhatsApp</button></div></td></tr>`).join('') || '<tr><td colspan="6">No hay clientes registrados.</td></tr>';
-  $('#payment-rows').innerHTML = currentData().payments.slice(0, 12).map(payment => `<tr><td>${fmtDate(payment.date)}</td><td>${esc(payment.client)}</td><td>${money(payment.amount)}</td><td>${esc(payment.method)}</td><td>${money(payment.remaining)}</td></tr>`).join('') || '<tr><td colspan="5">Sin abonos registrados.</td></tr>';
+  $('#lead-rows').innerHTML = (data.leads || []).map(lead => `<tr><td><b>${esc(lead.name)}</b></td><td>${esc(lead.phone)}</td><td>${esc(lead.notes || '—')}</td><td>${esc(lead.source)}</td><td>${fmtDate(lead.createdAt)}</td><td><button class="small-action" data-edit-lead="${esc(lead.id)}">Editar nota</button></td></tr>`).join('') || '<tr><td colspan="6">Aún no hay contactos de la vitrina.</td></tr>';
+  const leadsById = new Map((data.leads || []).map(lead => [lead.id, lead]));
+  $('#quote-rows').innerHTML = (data.quotes || []).map(quote => {
+    const lead = leadsById.get(quote.leadId);
+    const items = quote.items.map(item => `${Number(item.quantity)} × ${item.name}${item.variant ? ` (${item.variant})` : ''}`).join(', ');
+    const name = quote.customerName || lead?.name || 'Sin registro';
+    const phone = quote.customerPhone || lead?.phone || '';
+    return `<tr><td><b>${esc(quote.number)}</b>${quote.reference ? `<br><small>${esc(quote.reference)}</small>` : ''}</td><td>${esc(name)}${phone ? `<br><small>${esc(phone)}</small>` : ''}</td><td>${esc(quote.saleType)}</td><td>${esc(items)}</td><td>${money(quote.total)}</td><td><select data-quote-status="${esc(quote.id)}" aria-label="Estado de cotización"><option value="pendiente" ${quote.status === 'pendiente' ? 'selected' : ''}>Pendiente</option><option value="enviada_whatsapp" ${quote.status === 'enviada_whatsapp' ? 'selected' : ''}>Enviada por WhatsApp</option><option value="convertida" ${quote.status === 'convertida' ? 'selected' : ''}>Convertida</option></select></td><td>${fmtDate(quote.createdAt)}</td></tr>`;
+  }).join('') || '<tr><td colspan="7">Aún no hay cotizaciones.</td></tr>';
+  $('#payment-rows').innerHTML = data.payments.slice(0, 12).map(payment => `<tr><td>${fmtDate(payment.date)}</td><td>${esc(payment.client)}</td><td>${money(payment.amount)}</td><td>${esc(payment.method)}</td><td>${money(payment.remaining)}</td></tr>`).join('') || '<tr><td colspan="5">Sin abonos registrados.</td></tr>';
 }
 function renderHistory() {
   const movements = currentData().movements;
@@ -198,9 +217,14 @@ function renderSettings() {
   form.elements.whatsapp.value = config.whatsapp || '';
   form.elements.currency.value = config.currency || 'COP';
   form.elements.logo.value = config.logo || '';
+  form.elements.logoFile.value = '';
   form.elements.footer.value = config.footer || '';
+  form.elements.bannerTitle.value = config.bannerTitle || 'Tu tienda, a tu estilo.';
+  form.elements.bannerSubtitle.value = config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
+  form.elements.requireCustomerDetails.checked = config.requireCustomerDetails === true;
   form.elements.theme.value = config.theme || 'oscuro';
   form.elements.catalogLayout.value = config.catalogLayout || 'tarjetas-ntw';
+  form.elements.storeLayout.value = config.storeLayout || 'cards';
   form.elements.primaryColor.value = config.primaryColor || '#334155';
   form.elements.accentColor.value = config.accentColor || '#C8F169';
   form.elements.paymentProvider.value = config.paymentProvider || 'manual';
@@ -213,7 +237,138 @@ function renderSettings() {
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
   document.documentElement.dataset.theme = config.theme || 'minimal';
+  syncSettingsPreview();
   renderChannelLinks();
+}
+
+function promotionText(promotion) {
+  const tiers = (promotion.priceTiers || []).map(tier => `• ${tier.label}: ${money(tier.price)}`).join('\n');
+  return promotion.whatsappCopy?.trim() || `${promotion.title}${promotion.productName ? ` · ${promotion.productName}` : ''}\n${tiers}\n${currentData().config.slug || ''}`;
+}
+function renderPromotionProductSelect(selected = '') {
+  const select = $('#promotion-form').elements.productId;
+  select.innerHTML = '<option value="">Promoción independiente</option>' + currentData().products.map(product =>
+    `<option value="${esc(product.id || product.productId || '')}" ${String(product.id || product.productId || '') === selected ? 'selected' : ''}>${esc(product.name)} · ${esc(product.sku)}</option>`
+  ).join('');
+}
+function renderPromotionTiers(tiers = [{ label: '', price: '' }]) {
+  $('#promotion-tiers').innerHTML = tiers.map((tier, index) => `<div class="promotion-tier-row" data-tier-row><label>Etiqueta<input data-tier-label maxlength="60" value="${esc(tier.label || '')}" placeholder="Caja x 10"></label><label>Precio<input data-tier-price type="number" min="0" step="1" value="${esc(tier.price ?? '')}" placeholder="200000"></label><button class="small-action" type="button" data-remove-tier="${index}" aria-label="Quitar escala">×</button></div>`).join('');
+}
+function renderPromotions() {
+  if (!$('#promotion-tiers').querySelector('[data-tier-row]')) renderPromotionTiers();
+  renderPromotionProductSelect($('#promotion-form').elements.productId.value);
+  const data = currentData();
+  $('#promotion-list').innerHTML = (data.promotions || []).map(promotion => {
+    const product = data.products.find(item => item.id === promotion.productId);
+    const withName = { ...promotion, productName: product?.name || '' };
+    const media = promotion.mediaType === 'video'
+      ? `<video src="${esc(promotion.mediaUrl)}" muted playsinline controls preload="metadata"></video>`
+      : `<img src="${esc(promotion.mediaUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
+    return `<article class="promotion-admin-card"><div class="promotion-admin-media">${media}</div><div class="promotion-admin-copy"><span class="status-pill ${promotion.active ? '' : 'hidden-status'}">${promotion.active ? 'Activa' : 'Pausada'}</span><h3>${esc(promotion.title)}</h3>${product ? `<p>${esc(product.name)} · ${esc(product.sku)}</p>` : ''}<ul>${(promotion.priceTiers || []).map(tier => `<li>${esc(tier.label)} <b>${money(tier.price)}</b></li>`).join('')}</ul><small>${promotion.startsAt ? `Desde ${fmtDate(promotion.startsAt)}` : 'Sin fecha de inicio'} · ${promotion.endsAt ? `hasta ${fmtDate(promotion.endsAt)}` : 'sin vencimiento'}</small><div class="row-actions"><button class="small-action" data-edit-promotion="${esc(promotion.id)}">Editar</button><button class="small-action" data-promotion-copy="${esc(promotion.id)}">Copiar texto</button><button class="small-action" data-promotion-share="${esc(promotion.id)}">Compartir</button><a class="small-action" href="${esc(promotion.mediaUrl)}" target="_blank" rel="noopener" download>Abrir archivo ↗</a><button class="small-action" data-delete-promotion="${esc(promotion.id)}">Borrar</button></div></div></article>`;
+  }).join('') || '<div class="panel-card"><p class="form-note">Todavía no hay promociones seleccionadas.</p></div>';
+}
+function renderDeliveryView() {
+  const courierPanel = new URL('../domicilios/', location.href);
+  courierPanel.searchParams.set('tienda', currentData().config.slug || 'nico-the-world');
+  $('#courier-panel-link').href = courierPanel.href;
+  renderDeliveryZones();
+  renderCouriers();
+  renderDeliveries();
+}
+function setDeliveryView(view) {
+  document.querySelectorAll('[data-delivery-view]').forEach(button => {
+    const selected = button.dataset.deliveryView === view;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-selected', String(selected));
+  });
+  document.querySelectorAll('.delivery-view').forEach(section => section.classList.toggle('active', section.id === `delivery-${view}-view`));
+}
+function resetPromotionForm() {
+  const form = $('#promotion-form');
+  form.reset();
+  form.elements.id.value = '';
+  form.elements.active.checked = true;
+  form.elements.sortOrder.value = '0';
+  $('#promotion-note').textContent = '';
+  renderPromotionProductSelect();
+  renderPromotionTiers();
+}
+function openPromotion(promotion) {
+  if (!promotion) return resetPromotionForm();
+  const form = $('#promotion-form');
+  form.reset();
+  form.elements.id.value = promotion.id;
+  form.elements.title.value = promotion.title || '';
+  form.elements.mediaType.value = promotion.mediaType || 'image';
+  form.elements.mediaUrl.value = promotion.mediaUrl || '';
+  form.elements.whatsappCopy.value = promotion.whatsappCopy || '';
+  form.elements.active.checked = promotion.active;
+  form.elements.sortOrder.value = String(promotion.sortOrder || 0);
+  form.elements.startsAt.value = localDateTime(promotion.startsAt);
+  form.elements.endsAt.value = localDateTime(promotion.endsAt);
+  form.elements.mediaFile.value = '';
+  renderPromotionProductSelect(promotion.productId);
+  renderPromotionTiers(promotion.priceTiers);
+  $('#promotion-note').textContent = 'Editando promoción existente.';
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function renderDeliveryZones() {
+  $('#zone-rows').innerHTML = (currentData().deliveryZones || []).map(zone =>
+    `<tr><td><b>${esc(zone.name)}</b></td><td>${money(zone.referencePrice)}</td><td>${esc(zone.description || 'Sujeto a confirmación')}</td><td><span class="status-pill ${zone.active ? '' : 'hidden-status'}">${zone.active ? 'Activa' : 'Pausada'}</span></td><td><div class="row-actions"><button class="small-action" data-edit-zone="${esc(zone.id)}">Editar</button><button class="small-action" data-toggle-zone="${esc(zone.id)}">${zone.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
+  ).join('') || '<tr><td colspan="5">No hay zonas configuradas.</td></tr>';
+}
+function renderCouriers() {
+  $('#courier-rows').innerHTML = (currentData().couriers || []).map(courier =>
+    `<tr><td><b>${esc(courier.name)}</b></td><td>${esc(courier.phone || '—')}</td><td>${esc(courier.vehicle || '—')}</td><td><small>${esc(courier.userId || 'Sin vincular')}</small></td><td><span class="status-pill ${courier.active ? '' : 'hidden-status'}">${courier.active ? 'Activo' : 'Pausado'}</span></td><td><div class="row-actions"><button class="small-action" data-edit-courier="${esc(courier.id)}">Editar</button><button class="small-action" data-toggle-courier="${esc(courier.id)}">${courier.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
+  ).join('') || '<tr><td colspan="6">No hay domiciliarios registrados.</td></tr>';
+}
+function deliveryTrackingUrl(code) {
+  const base = new URL('../seguimiento/', location.href);
+  base.searchParams.set('codigo', code);
+  base.searchParams.set('tienda', currentData().config.slug || 'nico-the-world');
+  return base.href;
+}
+function renderDeliveries() {
+  const data = currentData();
+  const statuses = ['pendiente', 'asignado', 'en_camino', 'entregado', 'cancelado'];
+  $('#delivery-rows').innerHTML = (data.deliveries || []).map(delivery => {
+    const zone = data.deliveryZones.find(item => item.id === delivery.zoneId);
+    const courier = data.couriers.find(item => item.id === delivery.courierId);
+    return `<tr data-delivery-row="${esc(delivery.id)}"><td><a href="${esc(deliveryTrackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener"><b>${esc(delivery.trackingCode)}</b></a><br><small>${fmtDate(delivery.createdAt)}</small></td><td><b>${esc(delivery.customerName)}</b><br><small>${esc(delivery.customerPhone)} · ${esc(delivery.address || 'Recoger en tienda')}</small></td><td>${delivery.fulfillmentType === 'pickup' ? 'Recoger' : 'Domicilio'}<br><small>${esc(zone?.name || '—')} · ${money(delivery.estimatedFee)}</small></td><td>${esc(delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia')}<br><small>Pedido ${money(delivery.orderTotal)}</small></td><td><select data-delivery-courier aria-label="Domiciliario"><option value="">Sin asignar</option>${data.couriers.filter(item => item.active).map(item => `<option value="${esc(item.id)}" ${item.id === delivery.courierId ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select>${courier ? `<small>${esc(courier.phone)}</small>` : ''}</td><td><select data-delivery-status aria-label="Estado">${statuses.map(status => `<option value="${status}" ${status === delivery.status ? 'selected' : ''}>${status.replace('_', ' ')}</option>`).join('')}</select></td><td><input data-delivery-fee type="number" min="0" step="500" value="${esc(delivery.finalFee ?? '')}" placeholder="${Number(delivery.estimatedFee)}"></td><td><button class="small-action" data-save-delivery="${esc(delivery.id)}">Guardar</button></td></tr>`;
+  }).join('') || '<tr><td colspan="9">Todavía no hay pedidos de domicilio.</td></tr>';
+}
+function syncSettingsPreview() {
+  const form = $('#settings-form');
+  const preview = $('#store-preview-frame');
+  if (!form || !preview) return;
+  const file = form.elements.logoFile.files[0] || null;
+  if (file !== settingsPreviewFile) {
+    if (settingsPreviewLogoUrl) URL.revokeObjectURL(settingsPreviewLogoUrl);
+    settingsPreviewFile = file;
+    settingsPreviewLogoUrl = file ? URL.createObjectURL(file) : '';
+  }
+  const logoUrl = settingsPreviewLogoUrl || form.elements.logo.value.trim();
+  preview.dataset.theme = form.elements.theme.value || 'minimal';
+  preview.style.setProperty('--brand-primary', form.elements.primaryColor.value || '#334155');
+  preview.style.setProperty('--brand-accent', form.elements.accentColor.value || '#C8F169');
+  $('#store-preview-name').textContent = form.elements.storeName.value || 'Mi tienda';
+  $('#store-preview-title').textContent = form.elements.bannerTitle.value || 'Tu tienda, a tu estilo.';
+  $('#store-preview-subtitle').textContent = form.elements.bannerSubtitle.value || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
+  const logo = $('#store-preview-logo');
+  logo.replaceChildren();
+  if (logoUrl) {
+    const image = document.createElement('img');
+    image.src = logoUrl;
+    image.alt = '';
+    logo.append(image);
+  } else logo.textContent = form.elements.initials.value || 'NTW';
+  $('#store-preview-products').dataset.layout = form.elements.storeLayout.value || 'cards';
+}
+function formClearLogoFile(form) {
+  form.elements.logoFile.value = '';
+  if (settingsPreviewLogoUrl) URL.revokeObjectURL(settingsPreviewLogoUrl);
+  settingsPreviewFile = null;
+  settingsPreviewLogoUrl = '';
 }
 function renderChannelLinks() {
   const config = currentData().config || {};
@@ -248,6 +403,8 @@ async function refreshData() {
   renderPosProducts();
   renderSettings();
   renderCashSession();
+  renderPromotions();
+  renderDeliveryView();
 }
 function openProduct(product) {
   const form = $('#product-form');
@@ -292,6 +449,30 @@ async function uploadImage(file, kind = 'product') {
   if (!image) return '';
   const result = await mutate({ action: 'uploadImage', image });
   return result.imageUrl;
+}
+async function promotionMediaPayload(file) {
+  if (!file) return null;
+  if (file.size > 50 * 1024 * 1024) throw new Error('El archivo promocional debe pesar menos de 50 MB.');
+  if (!/^image\/(jpeg|png|webp|gif)$|^video\/(mp4|webm)$/.test(file.type)) {
+    throw new Error('Formato permitido: JPG, PNG, WebP, GIF, MP4 o WebM.');
+  }
+  const data = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo promocional.'));
+    reader.readAsDataURL(file);
+  });
+  return { name: file.name, type: file.type, data };
+}
+function sharePromotion(promotion) {
+  const text = promotionText(promotion);
+  if (navigator.share) {
+    navigator.share({ title: promotion.title, text, url: promotion.mediaUrl }).catch(error => {
+      if (error.name !== 'AbortError') toast('No se pudo abrir el menú para compartir.');
+    });
+  } else {
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${promotion.mediaUrl}`)}`, '_blank', 'noopener,noreferrer');
+  }
 }
 function parseCsv(text) {
   const rows = [];
@@ -350,7 +531,15 @@ async function readImportFile(file) {
 }
 function receiptMarkup(sale) {
   const lines = sale.products || [];
-  return `<h3>Venta registrada ✓</h3><p><b>${esc(sale.saleId || sale.id)}</b> · ${esc(sale.customer || 'Venta mostrador')}</p>${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} × ${item.quantity} = ${money(item.subtotal)}</p>`).join('')}<p><b>Total ${money(sale.total)}</b> · Ganancia ${money(sale.profit)}</p><button class="button button-outline" id="receipt-whatsapp">Enviar recibo por WhatsApp ↗</button>`;
+  const config = currentData().config || {};
+  const logo = config.logo
+    ? `<img src="${esc(config.logo)}" alt="">`
+    : `<span class="brand-mark">${esc(config.initials || 'NTW')}</span>`;
+  return `<div class="receipt-brand">${logo}<div><b>${esc(config.storeName || 'Nico the World')}</b><small>${esc(config.whatsapp || '')}</small></div></div>
+    <h3>Venta registrada ✓</h3><p><b>${esc(sale.saleId || sale.id)}</b> · ${esc(sale.customer || 'Venta mostrador')}</p>
+    ${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} × ${item.quantity} = ${money(item.subtotal)}</p>`).join('')}
+    <p><b>Total ${money(sale.total)}</b></p><p class="receipt-internal">Ganancia interna: ${money(sale.profit)}</p>
+    <div class="receipt-actions"><button class="button button-outline" id="receipt-print">Imprimir recibo</button><button class="button button-outline" id="receipt-whatsapp">Enviar recibo por WhatsApp ↗</button></div>`;
 }
 function sendReceipt(sale) {
   const phone = String(sale.phone || '').replace(/\D/g, '');
@@ -473,6 +662,8 @@ function init() {
         storeName: fields.storeName.trim(), initials: fields.initials.trim(), adminEmail: fields.adminEmail.trim(),
         password: fields.password, whatsapp: fields.whatsapp.trim(), currency: fields.currency,
         logo: fields.logo.trim(), footer: fields.footer.trim(), theme: fields.theme, catalogLayout: fields.catalogLayout,
+        storeLayout: fields.storeLayout, bannerTitle: fields.bannerTitle.trim(), bannerSubtitle: fields.bannerSubtitle.trim(),
+        requireCustomerDetails: form.elements.requireCustomerDetails.checked,
         primaryColor: fields.primaryColor, accentColor: fields.accentColor,
         paymentProvider: fields.paymentProvider,
         paymentAccount: fields.paymentAccount.trim(),
@@ -547,7 +738,7 @@ function init() {
         retail: Number(fields.retail), resale: Number(fields.resale), status: fields.status
       };
       if (form.elements.imageFile.files[0]) {
-        $('#product-note').textContent = 'Subiendo imagen segura a Drive…';
+        $('#product-note').textContent = 'Subiendo imagen a Supabase Storage…';
         product.image = await uploadImage(form.elements.imageFile.files[0]);
       }
       await mutate({ action: 'saveProduct', product });
@@ -666,7 +857,10 @@ function init() {
       };
       $('#receipt').innerHTML = receiptMarkup(receipt);
       $('#receipt').classList.remove('hidden');
-      $('#receipt').onclick = click => { if (click.target.id === 'receipt-whatsapp') sendReceipt(receipt); };
+      $('#receipt').onclick = click => {
+        if (click.target.closest('#receipt-whatsapp')) sendReceipt(receipt);
+        if (click.target.closest('#receipt-print')) window.print();
+      };
       state.posItems = [];
       $('#pos-customer').value = '';
       $('#pos-phone').value = '';
@@ -711,6 +905,226 @@ function init() {
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
     }
   });
+  $('#lead-rows').addEventListener('click', async event => {
+    const button = event.target.closest('[data-edit-lead]');
+    const lead = currentData().leads.find(item => item.id === button?.dataset.editLead);
+    if (!lead) return;
+    const notes = prompt(`Nota o referencia para ${lead.name}:`, lead.notes || '');
+    if (notes === null) return;
+    await withBusy(button, async () => {
+      await mutate({ action: 'updateLeadNotes', id: lead.id, notes });
+      await refreshData();
+      toast('Nota del contacto actualizada.');
+    });
+  });
+  $('#quote-rows').addEventListener('change', async event => {
+    const select = event.target.closest('[data-quote-status]');
+    if (!select) return;
+    await withBusy(select, async () => {
+      await mutate({ action: 'updateQuote', id: select.dataset.quoteStatus, status: select.value });
+      await refreshData();
+      toast('Estado de cotización actualizado.');
+    });
+  });
+  $('#add-promotion-tier').addEventListener('click', () => {
+    const tiers = [...$('#promotion-tiers').querySelectorAll('[data-tier-row]')].map(row => ({
+      label: $('[data-tier-label]', row).value,
+      price: $('[data-tier-price]', row).value
+    }));
+    tiers.push({ label: '', price: '' });
+    renderPromotionTiers(tiers);
+  });
+  $('#promotion-tiers').addEventListener('click', event => {
+    const button = event.target.closest('[data-remove-tier]');
+    if (!button) return;
+    const tiers = [...$('#promotion-tiers').querySelectorAll('[data-tier-row]')].map(row => ({
+      label: $('[data-tier-label]', row).value,
+      price: $('[data-tier-price]', row).value
+    }));
+    tiers.splice(Number(button.dataset.removeTier), 1);
+    renderPromotionTiers(tiers);
+  });
+  $('#reset-promotion').addEventListener('click', resetPromotionForm);
+  $('#promotion-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type=submit],button:not([type])');
+    await withBusy(button, async () => {
+      const tiers = [...$('#promotion-tiers').querySelectorAll('[data-tier-row]')].map(row => ({
+        label: $('[data-tier-label]', row).value.trim(),
+        price: Number($('[data-tier-price]', row).value)
+      }));
+      if (!tiers.length || tiers.some(tier => !tier.label || !Number.isFinite(tier.price) || tier.price < 0)) {
+        throw new Error('Agrega al menos una escala con etiqueta y precio válido.');
+      }
+      if (tiers.length > 20) throw new Error('Una promoción admite máximo 20 escalas.');
+      const fields = Object.fromEntries(new FormData(form).entries());
+      let mediaUrl = fields.mediaUrl.trim();
+      const mediaFile = form.elements.mediaFile.files[0];
+      if (mediaFile) {
+        if (form.elements.mediaType.value === 'video' && !mediaFile.type.startsWith('video/')) {
+          throw new Error('El tipo de medio seleccionado es video, pero el archivo no lo es.');
+        }
+        if (form.elements.mediaType.value === 'image' && !mediaFile.type.startsWith('image/')) {
+          throw new Error('El tipo de medio seleccionado es imagen, pero el archivo no lo es.');
+        }
+        $('#promotion-note').textContent = 'Subiendo archivo promocional…';
+        const media = await promotionMediaPayload(mediaFile);
+        mediaUrl = (await mutate({ action: 'uploadPromotionMedia', media })).mediaUrl;
+      }
+      if (!mediaUrl) throw new Error('Sube un archivo o pega una URL pública.');
+      const startsAt = fields.startsAt ? new Date(fields.startsAt).toISOString() : null;
+      const endsAt = fields.endsAt ? new Date(fields.endsAt).toISOString() : null;
+      if (startsAt && endsAt && new Date(endsAt) <= new Date(startsAt)) {
+        throw new Error('La fecha final debe ser posterior a la fecha de inicio.');
+      }
+      const product = currentData().products.find(item => item.id === fields.productId);
+      const generatedText = `${fields.title.trim()}${product ? ` · ${product.name}` : ''}\n${tiers.map(tier => `• ${tier.label}: ${money(tier.price)}`).join('\n')}\n${currentData().config.slug}`;
+      const promotion = {
+        id: fields.id || '',
+        productId: fields.productId || null,
+        title: fields.title.trim(),
+        mediaType: form.elements.mediaType.value,
+        mediaUrl,
+        priceTiers: tiers,
+        whatsappCopy: fields.whatsappCopy.trim() || generatedText,
+        active: form.elements.active.checked,
+        startsAt,
+        endsAt,
+        sortOrder: Number(fields.sortOrder) || 0
+      };
+      await mutate({ action: 'savePromotion', promotion });
+      resetPromotionForm();
+      await refreshData();
+      toast('Promoción guardada.');
+    });
+  });
+  $('#promotion-list').addEventListener('click', async event => {
+    const edit = event.target.closest('[data-edit-promotion]');
+    const copy = event.target.closest('[data-promotion-copy]');
+    const share = event.target.closest('[data-promotion-share]');
+    const remove = event.target.closest('[data-delete-promotion]');
+    const promotion = currentData().promotions.find(item =>
+      item.id === (edit?.dataset.editPromotion || copy?.dataset.promotionCopy || share?.dataset.promotionShare || remove?.dataset.deletePromotion)
+    );
+    if (!promotion) return;
+    if (edit) openPromotion(promotion);
+    if (copy) {
+      try {
+        await navigator.clipboard.writeText(promotionText(promotion));
+        toast('Texto promocional copiado.');
+      } catch { toast('No se pudo copiar el texto promocional.'); }
+    }
+    if (share) sharePromotion(promotion);
+    if (remove && confirm(`¿Borrar la promoción «${promotion.title}»?`)) await withBusy(remove, async () => {
+      await mutate({ action: 'deletePromotion', id: promotion.id });
+      await refreshData();
+      toast('Promoción eliminada.');
+    });
+  });
+  $('#zone-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const fields = Object.fromEntries(new FormData(form).entries());
+      await mutate({ action: 'saveDeliveryZone', zone: {
+        id: fields.id || '',
+        name: fields.name.trim(),
+        referencePrice: Number(fields.referencePrice),
+        description: fields.description.trim(),
+        active: form.elements.active.checked
+      } });
+      form.reset();
+      form.elements.id.value = '';
+      form.elements.active.checked = true;
+      await refreshData();
+      toast('Zona guardada.');
+    });
+  });
+  $('#zone-rows').addEventListener('click', async event => {
+    const edit = event.target.closest('[data-edit-zone]');
+    const toggle = event.target.closest('[data-toggle-zone]');
+    const zone = currentData().deliveryZones.find(item => item.id === (edit?.dataset.editZone || toggle?.dataset.toggleZone));
+    if (!zone) return;
+    if (edit) {
+      const form = $('#zone-form');
+      form.elements.id.value = zone.id;
+      form.elements.name.value = zone.name;
+      form.elements.referencePrice.value = zone.referencePrice;
+      form.elements.description.value = zone.description;
+      form.elements.active.checked = zone.active;
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (toggle) await withBusy(toggle, async () => {
+      await mutate({ action: 'saveDeliveryZone', zone: { ...zone, active: !zone.active } });
+      await refreshData();
+      toast(`Zona ${zone.active ? 'pausada' : 'activada'}.`);
+    });
+  });
+  $('#courier-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const fields = Object.fromEntries(new FormData(form).entries());
+      await mutate({ action: 'saveCourier', courier: {
+        id: fields.id || '',
+        name: fields.name.trim(),
+        phone: fields.phone.trim(),
+        vehicle: fields.vehicle.trim(),
+        userId: fields.userId.trim(),
+        active: form.elements.active.checked
+      } });
+      form.reset();
+      form.elements.id.value = '';
+      form.elements.active.checked = true;
+      await refreshData();
+      toast('Domiciliario guardado.');
+    });
+  });
+  $('#courier-rows').addEventListener('click', async event => {
+    const edit = event.target.closest('[data-edit-courier]');
+    const toggle = event.target.closest('[data-toggle-courier]');
+    const courier = currentData().couriers.find(item => item.id === (edit?.dataset.editCourier || toggle?.dataset.toggleCourier));
+    if (!courier) return;
+    if (edit) {
+      const form = $('#courier-form');
+      form.elements.id.value = courier.id;
+      form.elements.name.value = courier.name;
+      form.elements.phone.value = courier.phone;
+      form.elements.vehicle.value = courier.vehicle;
+      form.elements.userId.value = courier.userId;
+      form.elements.active.checked = courier.active;
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (toggle) await withBusy(toggle, async () => {
+      await mutate({ action: 'saveCourier', courier: { ...courier, active: !courier.active } });
+      await refreshData();
+      toast(`Domiciliario ${courier.active ? 'pausado' : 'activado'}.`);
+    });
+  });
+  $('#delivery-rows').addEventListener('click', async event => {
+    const button = event.target.closest('[data-save-delivery]');
+    const row = button?.closest('[data-delivery-row]');
+    if (!button || !row) return;
+    await withBusy(button, async () => {
+      const courierId = $('[data-delivery-courier]', row).value;
+      let status = $('[data-delivery-status]', row).value;
+      if (courierId && status === 'pendiente') status = 'asignado';
+      if (!courierId && status === 'asignado') status = 'pendiente';
+      const feeValue = $('[data-delivery-fee]', row).value;
+      await mutate({ action: 'updateDelivery', delivery: {
+        id: button.dataset.saveDelivery,
+        courierId,
+        status,
+        finalFee: feeValue
+      } });
+      await refreshData();
+      toast('Pedido actualizado.');
+    });
+  });
+  document.querySelectorAll('[data-delivery-view]').forEach(button =>
+    button.addEventListener('click', () => setDeliveryView(button.dataset.deliveryView))
+  );
   $('#movement-filter').addEventListener('change', renderHistory);
   $('#movement-search').addEventListener('input', renderHistory);
   $('#channel-links').addEventListener('click', async event => {
@@ -732,17 +1146,35 @@ function init() {
     $('#settings-note').textContent = 'Guardando configuración…';
     await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
       const config = Object.fromEntries(new FormData(form).entries());
+      config.initials = config.initials.trim() || 'NTW';
+      config.bannerTitle = config.bannerTitle.trim() || 'Tu tienda, a tu estilo.';
+      config.bannerSubtitle = config.bannerSubtitle.trim() || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
+      config.storeLayout = config.storeLayout || 'cards';
+      config.requireCustomerDetails = form.elements.requireCustomerDetails.checked;
       config.paymentReceiptWhatsapp = form.elements.paymentReceiptWhatsapp.checked;
       const logoFile = form.elements.logoFile.files[0];
       delete config.logoFile;
       if (logoFile) config.logo = await uploadImage(logoFile, 'logo');
       await mutate({ action: 'saveConfig', config });
-      form.elements.logoFile.value = '';
       await refreshData();
+      const saved = currentData().config || {};
+      const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentStripeAccountId'];
+      const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
+      const paymentReceiptMismatch = saved.paymentReceiptWhatsapp !== config.paymentReceiptWhatsapp;
+      if (mismatchedField || paymentReceiptMismatch) throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || 'paymentReceiptWhatsapp'}». Revisa permisos y vuelve a intentarlo.`);
+      form.elements.logoFile.value = '';
+      settingsPreviewFile = null;
+      if (settingsPreviewLogoUrl) URL.revokeObjectURL(settingsPreviewLogoUrl);
+      settingsPreviewLogoUrl = '';
       $('#settings-note').textContent = 'Configuración guardada correctamente.';
       toast('Configuración guardada.');
     });
   });
+  $('#settings-form').addEventListener('input', event => {
+    if (event.target.name === 'logo') formClearLogoFile($('#settings-form'));
+    syncSettingsPreview();
+  });
+  $('#settings-form').addEventListener('change', syncSettingsPreview);
   $('#sales-rows').addEventListener('click', event => {
     const button = event.target.closest('[data-receipt]');
     if (!button) return;

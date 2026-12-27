@@ -15,6 +15,7 @@ create table if not exists public.stores (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique,
   name text not null,
+  brand_initials text not null default 'NTW',
   whatsapp text not null default '3212325713',
   currency text not null default 'COP',
   logo_url text,
@@ -24,6 +25,10 @@ create table if not exists public.stores (
   google_client_id text,
   footer text not null default 'Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.',
   catalog_layout text not null default 'tarjetas-ntw',
+  store_layout text not null default 'cards' check (store_layout in ('cards', 'list', 'compact')),
+  banner_title text not null default 'Tu tienda, a tu estilo.',
+  banner_subtitle text not null default 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+  require_customer_details boolean not null default false,
   onboarding_complete boolean not null default false,
   payment_provider text not null default 'manual' check (payment_provider in ('manual', 'stripe')),
   payment_config jsonb not null default '{}'::jsonb,
@@ -77,6 +82,41 @@ create table if not exists public.customers (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+create table if not exists public.store_leads (
+  id uuid primary key default gen_random_uuid(),
+  store_id uuid not null references public.stores(id) on delete cascade,
+  customer_name text not null check (char_length(trim(customer_name)) between 1 and 100),
+  customer_phone text not null check (customer_phone ~ '^[0-9]{7,15}$'),
+  notes text not null default '',
+  source text not null default 'vitrina' check (source in ('vitrina', 'admin')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (store_id, customer_phone),
+  unique (store_id, id)
+);
+
+create table if not exists public.store_quotes (
+  id uuid primary key default gen_random_uuid(),
+  store_id uuid not null references public.stores(id) on delete cascade,
+  lead_id uuid,
+  customer_name text not null default '',
+  customer_phone text not null default '',
+  quote_number text not null,
+  sale_type text not null check (sale_type in ('Detal', 'Mayorista')),
+  quote_items jsonb not null check (jsonb_typeof(quote_items) = 'array'),
+  total numeric(14,2) not null check (total >= 0),
+  notes text not null default '',
+  status text not null default 'pendiente' check (status in ('pendiente', 'enviada_whatsapp', 'convertida')),
+  created_at timestamptz not null default now(),
+  unique (store_id, quote_number),
+  foreign key (store_id, lead_id)
+    references public.store_leads(store_id, id)
+);
+
+revoke all on table public.store_leads, public.store_quotes from public, anon, authenticated;
+grant select, update (notes) on table public.store_leads to authenticated;
+grant select, update (notes, status) on table public.store_quotes to authenticated;
 
 create table if not exists public.cash_sessions (
   id uuid primary key default gen_random_uuid(),
@@ -160,7 +200,7 @@ create index if not exists sale_items_store_sale_idx on public.sale_items(store_
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, auth, pg_temp
 as $$
 begin
   new.updated_at = now();
@@ -188,7 +228,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, auth, pg_temp
 as $$
   select auth.uid() is not null
     and exists (
@@ -204,7 +244,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, auth, pg_temp
 as $$
   select auth.uid() is not null
     and exists (
@@ -221,7 +261,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, auth, pg_temp
 as $$
   select auth.uid() is not null
     and exists (
@@ -249,6 +289,8 @@ alter table public.stores enable row level security;
 alter table public.store_members enable row level security;
 alter table public.products enable row level security;
 alter table public.customers enable row level security;
+alter table public.store_leads enable row level security;
+alter table public.store_quotes enable row level security;
 alter table public.cash_sessions enable row level security;
 alter table public.sales enable row level security;
 alter table public.sale_items enable row level security;
@@ -328,6 +370,32 @@ drop policy if exists "customers_delete_admin" on public.customers;
 create policy "customers_delete_admin"
 on public.customers for delete
 using (public.is_store_admin(store_id));
+
+drop policy if exists "store_leads_select_member" on public.store_leads;
+create policy "store_leads_select_member"
+on public.store_leads for select
+to authenticated
+using (public.is_store_member(store_id));
+
+drop policy if exists "store_leads_update_staff" on public.store_leads;
+create policy "store_leads_update_staff"
+on public.store_leads for update
+to authenticated
+using (public.is_store_staff(store_id))
+with check (public.is_store_staff(store_id));
+
+drop policy if exists "store_quotes_select_member" on public.store_quotes;
+create policy "store_quotes_select_member"
+on public.store_quotes for select
+to authenticated
+using (public.is_store_member(store_id));
+
+drop policy if exists "store_quotes_update_staff" on public.store_quotes;
+create policy "store_quotes_update_staff"
+on public.store_quotes for update
+to authenticated
+using (public.is_store_staff(store_id))
+with check (public.is_store_staff(store_id));
 
 drop policy if exists "cash_sessions_select_member" on public.cash_sessions;
 create policy "cash_sessions_select_member"
@@ -421,7 +489,12 @@ select
   p.wholesale_price,
   p.retail_price,
   p.suggested_resale_price,
-  p.status
+  p.status,
+  s.brand_initials,
+  s.store_layout,
+  s.banner_title,
+  s.banner_subtitle,
+  s.require_customer_details
 from public.stores s
 left join public.products p on p.store_id = s.id
 where s.active = true
@@ -458,7 +531,12 @@ returns table (
   wholesale_price numeric,
   retail_price numeric,
   suggested_resale_price numeric,
-  status text
+  status text,
+  brand_initials text,
+  store_layout text,
+  banner_title text,
+  banner_subtitle text,
+  require_customer_details boolean
 )
 language plpgsql
 stable
@@ -485,7 +563,9 @@ begin
     ),
     p.sku, p.name, p.brand, p.category, p.variants, p.description,
     p.stock, p.min_stock, p.image_url, p.wholesale_price,
-    p.retail_price, p.suggested_resale_price, p.status
+    p.retail_price, p.suggested_resale_price, p.status,
+    s.brand_initials, s.store_layout, s.banner_title, s.banner_subtitle,
+    s.require_customer_details
   from public.stores s
   left join public.products p on p.store_id = s.id
   where s.slug = lower(trim(p_store_slug))
@@ -497,7 +577,6 @@ end;
 $$;
 
 revoke all on function public.get_public_catalog(text) from public;
-revoke execute on function public.get_public_catalog(text) from anon, authenticated;
 grant execute on function public.get_public_catalog(text) to anon, authenticated;
 
 -- Grants de tabla: las policies RLS siguen siendo la autoridad.
@@ -507,6 +586,8 @@ grant select on
   public.store_members,
   public.products,
   public.customers,
+  public.store_leads,
+  public.store_quotes,
   public.cash_sessions,
   public.sales,
   public.sale_items,
@@ -535,7 +616,7 @@ create or replace function public.create_store(
 returns uuid
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, auth, pg_temp
 as $$
 declare
   v_store_id uuid;
@@ -573,7 +654,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, auth, pg_temp
+set search_path = pg_catalog, public, auth, pg_temp
 as $$
 declare
   v_store_id uuid;
@@ -625,7 +706,7 @@ create or replace function public.register_sale_atomic(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, auth, pg_temp
 as $$
 declare
   v_item jsonb;
@@ -845,34 +926,54 @@ on conflict (id) do update set public = excluded.public, name = excluded.name;
 
 -- Los objetos usan ruta <store_id>/<archivo>.
 drop policy if exists "product_images_public_read" on storage.objects;
-create policy "product_images_public_read"
-on storage.objects for select
-using (bucket_id = 'product-images');
+
+create or replace function public.storage_store_id(p_object_name text)
+returns uuid
+language plpgsql
+immutable
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare
+  v_store_segment text;
+begin
+  v_store_segment := split_part(p_object_name, '/', 1);
+  if v_store_segment !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    or split_part(p_object_name, '/', 2) = '' then
+    return null;
+  end if;
+  return v_store_segment::uuid;
+end;
+$$;
+revoke all on function public.storage_store_id(text) from public;
+grant execute on function public.storage_store_id(text) to authenticated;
 
 drop policy if exists "product_images_member_upload" on storage.objects;
 create policy "product_images_member_upload"
 on storage.objects for insert
+to authenticated
 with check (
   bucket_id = 'product-images'
-  and public.is_store_member((split_part(name, '/', 1))::uuid)
+  and public.is_store_member(public.storage_store_id(name))
 );
 
 drop policy if exists "product_images_member_update" on storage.objects;
 create policy "product_images_member_update"
 on storage.objects for update
+to authenticated
 using (
   bucket_id = 'product-images'
-  and public.is_store_member((split_part(name, '/', 1))::uuid)
+  and public.is_store_member(public.storage_store_id(name))
 )
 with check (
   bucket_id = 'product-images'
-  and public.is_store_member((split_part(name, '/', 1))::uuid)
+  and public.is_store_member(public.storage_store_id(name))
 );
 
 drop policy if exists "product_images_member_delete" on storage.objects;
 create policy "product_images_member_delete"
 on storage.objects for delete
+to authenticated
 using (
   bucket_id = 'product-images'
-  and public.is_store_member((split_part(name, '/', 1))::uuid)
+  and public.is_store_member(public.storage_store_id(name))
 );

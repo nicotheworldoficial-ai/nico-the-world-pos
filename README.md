@@ -2,6 +2,8 @@
 
 Aplicación web estática, responsive y multi-tenant. El frontend se publica en GitHub Pages y usa Supabase para Auth, PostgreSQL, RLS y Storage.
 
+Google Sheets y Apps Script ya no son el motor activo; cualquier copia heredada se conserva únicamente como respaldo histórico archivado.
+
 ## Accesos
 
 - Tienda: https://nicotheworldoficial-ai.github.io/nico-the-world-pos/
@@ -14,7 +16,13 @@ Aplicación web estática, responsive y multi-tenant. El frontend se publica en 
 - `assets/js/supabase-config.js`: URL pública del proyecto y publishable key. No contiene service_role.
 - `supabase/schema.sql`: esquema base multi-tenant.
 - `supabase/migrations/20261226000000_harden_multi_tenant.sql`: migración idempotente de endurecimiento.
+- `supabase/migrations/20261226020000_store_branding_layout.sql`: columnas públicas de marca y catálogo.
+- `supabase/migrations/20261226030000_security_crm_quotes.sql`: hardening, leads y cotizaciones aislados.
+- `supabase/migrations/20261226040000_store_promotions.sql`: promociones independientes y Storage `store-media`.
+- `supabase/migrations/20261226050000_store_deliveries.sql`: zonas, domiciliarios, pedidos y seguimiento.
 - `supabase/`: tablas `stores`, `store_members`, `products`, `customers`, `cash_sessions`, `sales`, `sale_items`, `payments` e `inventory_movements`.
+- `domicilios/`: acceso móvil para cuentas de domiciliarios vinculadas por el administrador.
+- `seguimiento/`: consulta pública por código, sin dirección ni teléfono del cliente.
 - `public.get_public_catalog(text)`: RPC pública controlada sin costo proveedor.
 - `public.public_catalog`: vista `security_invoker=true`, sin permisos públicos directos.
 
@@ -26,6 +34,8 @@ Aplicación web estática, responsive y multi-tenant. El frontend se publica en 
 - `handle_new_user` crea tienda y owner automáticamente sin mezclar tenants.
 - `register_sale_atomic` valida stock, registra venta/items/movimientos y descuenta inventario en una transacción.
 - `product-images` usa ruta `<store_id>/<archivo>` y políticas de membresía.
+- Las promociones usan una tabla y precios independientes; no alteran los precios del catálogo.
+- Las cotizaciones y entregas quedan aisladas por `store_id`; el tracking público devuelve solo estado, zona y ubicación compartida del domiciliario.
 
 ## Operación local
 
@@ -49,3 +59,9 @@ No subir `CREDENCIALES_*.txt`, claves service_role, contraseñas ni archivos de 
 4. Crear cuenta de prueba y comprobar que no ve datos de Nico the World.
 5. Consultar `get_public_catalog` y confirmar ausencia de `supplier_cost`.
 6. Revisar tienda, catálogo y panel en móvil y escritorio.
+
+## Migraciones de promociones y domicilios
+
+Aplicar en Supabase en este orden: `20261226020000`, `20261226030000`, `20261226040000` y `20261226050000`. No publicar el frontend que depende de esas RPC/tablas hasta confirmar que todas quedaron aplicadas y probar las rutas de tienda, panel, catálogo, domicilios y seguimiento. Los archivos `CREDENCIALES_*.txt`, `backups/` y `.clasp*` no forman parte del proyecto publicable.
+
+Para habilitar un domiciliario, crea su usuario en Supabase Auth, copia su UUID y vincúlalo desde `/admin/` → Domicilios. La sesión verá únicamente las entregas asignadas a ese perfil y a esa tienda. La página de seguimiento no muestra dirección ni teléfono del comprador.

@@ -147,7 +147,7 @@ No importar automáticamente el sheet anterior. Antes de crear el registro inici
 - `supabase/schema.sql` y `supabase/migrations/20261226000000_harden_multi_tenant.sql` contienen el esquema y la migración idempotente.
 - `public.public_catalog` usa `security_invoker=true`; la lectura pública se realiza por `public.get_public_catalog(text)`, una RPC controlada que no devuelve `supplier_cost`, correos ni datos privados. La migración `20261226010000_limit_public_payment_config.sql` limita además la configuración pública a los datos de pago manual y excluye el identificador de Stripe.
 - Los helpers `is_store_*`, `create_store`, `handle_new_user` y `register_sale_atomic` tienen permisos de ejecución restringidos.
-- `cash_sessions` tiene políticas SELECT/INSERT/UPDATE/DELETE por membresía y rol.
+- `cash_sessions` conserva lectura/escritura por membresía y rol; la migración de endurecimiento elimina el borrado directo y valida el cierre contra las ventas en efectivo de la sesión.
 - Aplicar también la migración `20261226010000_limit_public_payment_config.sql` en Supabase antes de publicar para que la RPC activa deje de devolver la configuración interna de Stripe.
 
 ### Storage `product-images`
@@ -164,3 +164,55 @@ No importar automáticamente el sheet anterior. Antes de crear el registro inici
 - Activar **Leaked Password Protection** si la opción está disponible en el plan actual.
 - En planes que no incluyan el control, el ajuste debe habilitarse mediante el plan correspondiente o queda pendiente como aviso de dashboard.
 - No activar ni editar otros controles de Auth fuera del alcance solicitado.
+
+### Personalización de tienda
+
+La migración `supabase/migrations/20261226020000_store_branding_layout.sql` agrega siglas de marca, presentación de productos y textos de banner por tienda. Actualiza `get_public_catalog` con esos campos visuales únicamente; conserva la salida pública limitada a catálogo y no agrega credenciales, correo ni datos internos.
+
+Antes de publicar el frontend que los usa, ejecutar esa migración en Supabase SQL Editor después de `20261226010000_limit_public_payment_config.sql`. Verificar en `public.stores` las columnas `brand_initials`, `store_layout`, `banner_title` y `banner_subtitle`, y probar `get_public_catalog` desde la tienda. La página de configuración confirma el guardado solo si Supabase devuelve una fila actualizada y la siguiente lectura conserva los valores.
+
+La carga del logo requiere una sesión autenticada perteneciente a la tienda, la política de Storage del bucket `product-images` y permisos de administrador para guardar el `logo_url`. La lectura pública de la imagen debe seguir limitada al bucket público; nunca cargar comprobantes o información privada en él.
+
+### Endurecimiento, leads y cotizaciones
+
+Ejecutar en Supabase SQL Editor, en este orden y una sola vez por versión:
+
+1. `supabase/migrations/20261226020000_store_branding_layout.sql` (si aún no está aplicada).
+2. `supabase/migrations/20261226030000_security_crm_quotes.sql`.
+
+La segunda migración fija `search_path` en funciones `SECURITY DEFINER`, restringe `cash_sessions` a apertura/cierre válidos, serializa el alta de ventas contra el cierre de caja y calcula el efectivo esperado desde ventas registradas. Conserva la descarga pública de imágenes por URL conocida del bucket `product-images`, pero elimina la política que permitía listar públicamente sus objetos; inserción, edición y borrado requieren una ruta `<store_id>/<archivo>` y membresía autenticada de esa tienda.
+
+`store_leads` y `store_quotes` se aíslan por `store_id`; las tablas no admiten lectura anónima y el CRM requiere una sesión de un miembro de esa tienda. La tienda puede guardar localmente solo nombre y WhatsApp por slug. No existe verificación de titularidad telefónica: no es un inicio de sesión autenticado. Al confirmar una cotización, la RPC `submit_store_quote` deriva la tienda desde el slug, valida estado, variantes, stock y cantidades, toma precios vigentes del servidor y persiste solo nombre/teléfono/notas de contacto y productos/precios de la cotización. No recibe ni devuelve costo proveedor, correo, Stripe ni datos de pago del cliente. Las cotizaciones no reservan ni descuentan inventario.
+
+Después de aplicar las migraciones, verificar en Table Editor que `stores.require_customer_details` exista; probar el catálogo público sin `supplier_cost`, `stripe_account_id` ni correos; confirmar que una URL pública conocida de imagen sigue abriendo y que la lista de objetos no es pública; y probar desde dos cuentas que cada CRM solo ve los contactos y cotizaciones de su `store_id`.
+
+### Pasos de Auth pendientes en Dashboard
+
+- En Authentication → URL Configuration, fijar **Site URL** a `https://nicotheworldoficial-ai.github.io/nico-the-world-pos/` y agregar `https://nicotheworldoficial-ai.github.io/nico-the-world-pos/admin/` a **Redirect URLs**. Retirar redirect URLs locales que no se utilicen.
+- En Authentication → Attack Protection / Password Security, activar **Leaked Password Protection** si aparece habilitada en el plan. Supabase indica que la protección de contraseñas filtradas requiere un plan pago; si el control está bloqueado en el plan actual, queda pendiente actualizar plan o mantenerlo desactivado con conocimiento de ese riesgo.
+- Revisar límites de rate limit / CAPTCHA para Auth desde Attack Protection y mantener el flujo de recuperación probado con las URLs anteriores. No guardar claves de servicio en el frontend.
+
+## Promociones y domicilios (migraciones pendientes)
+
+Los módulos locales nuevos requieren aplicar estas migraciones en orden, sin saltos:
+
+1. `supabase/migrations/20261226020000_store_branding_layout.sql`.
+2. `supabase/migrations/20261226030000_security_crm_quotes.sql`.
+3. `supabase/migrations/20261226040000_store_promotions.sql`.
+4. `supabase/migrations/20261226050000_store_deliveries.sql`.
+
+La solicitud de aplicación de la primera migración fue cancelada por el cliente de Supabase antes de ejecutar SQL; no se ejecutó nada. Por ello, ninguna de las cuatro migraciones anteriores se considera aplicada ni se debe publicar el frontend dependiente hasta confirmarlo en la base. No sustituir la confirmación con `execute_sql` ni aplicar las versiones posteriores antes de la 200.
+
+La migración de CRM lleva `store_leads` y `store_quotes` a los nombres `customer_name`, `customer_phone`, `quote_items` y `notes`, con estados `pendiente`, `enviada_whatsapp` y `convertida`. La RPC pública deriva `store_id` a partir del slug, valida catálogo/stock/precio en servidor y no recibe ni devuelve datos de tarjeta.
+
+`store_promotions` y `get_public_promotions` son independientes de los precios base del catálogo. El bucket público `store-media` sirve archivos por URL conocida y restringe la administración de objetos a miembros autenticados de la tienda; no concede listado público. `get_public_promotions` solo devuelve promociones activas y vigentes.
+
+`delivery_zones`, `couriers` y `deliveries` quedan aislados por `store_id`. La creación pública pasa por `create_public_delivery`, que genera una cotización y código aleatorio de seguimiento. `get_delivery_tracking` devuelve solo estado, modalidad, zona, nombre del domiciliario y coordenadas compartidas; no dirección ni teléfono del cliente. `get_courier_deliveries` y `courier_update_delivery` requieren Auth y limitan el acceso a las entregas asignadas al UUID del domiciliario vinculado.
+
+La página `/domicilios/` requiere una cuenta existente de Supabase Auth vinculada desde Administración → Domicilios; GitHub Pages no tiene una clave de servicio para crear cuentas de Auth de forma segura. El seguimiento está en `/seguimiento/?codigo=...`. Las tarifas semilla se insertan únicamente si existe `nico-the-world` y son referencias editables, no promesas de tarifa definitiva.
+
+## Advisor y seguridad de funciones
+
+La migración 300 mantiene `EXECUTE` de `get_public_catalog` para `anon` y `authenticated`, y el acceso autenticado a `create_store` y `register_sale_atomic`; fija `search_path = public, pg_temp` en las funciones solicitadas, optimiza las políticas de `cash_sessions` con subconsultas donde aplica y elimina la política de listado público de `product-images` sin quitar las descargas por URL pública conocida. El aviso del Advisor sobre ejecución pública/autenticada de funciones `SECURITY DEFINER` permanece intencional para las RPC necesarias; no revocar esos permisos para silenciarlo.
+
+La última lectura del Security Advisor encontró además **Leaked Password Protection Disabled**. Debe activarse manualmente en Supabase Dashboard → Authentication → Attack Protection. Verificar también Authentication → URL Configuration: Site URL en GitHub Pages y Redirect URLs de `/admin/`, sin `localhost:3000`.

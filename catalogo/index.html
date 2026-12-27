@@ -11,12 +11,12 @@
 <body class="catalog-page">
   <div class="age-banner">VENTA EXCLUSIVA PARA MAYORES DE EDAD <span>COLOMBIA · PRECIOS EN COP</span></div>
   <header class="site-header">
-    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b data-store-name>NICO THE WORLD</b><small>LISTA DE PRECIOS</small></span></a>
+    <a class="brand" href="../"><span class="brand-mark" id="catalog-store-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="catalog-store-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>LISTA DE PRECIOS</small></span></a>
     <nav class="main-nav"><a href="../">Tienda</a><a class="active" href="./">Catálogo</a><a href="../admin/">Administración</a></nav>
     <a class="cart-button" href="../">Volver a tienda <b>↗</b></a>
   </header>
   <main class="catalog-main">
-    <div class="page-title"><div class="eyebrow">LISTA DE PRECIOS · COLOMBIA</div><h1>Catálogo<span class="lime-period">.</span></h1><p>Productos y disponibilidad sincronizados con la tienda.</p></div>
+    <div class="page-title"><div class="eyebrow">LISTA DE PRECIOS · COLOMBIA</div><h1 id="catalog-banner-title">Tu tienda, a tu estilo.</h1><p id="catalog-store-subtitle">Productos y disponibilidad sincronizados con la tienda.</p></div>
     <section class="catalog-controls">
       <div class="price-modes" role="group" aria-label="Modo de precios">
         <button data-mode="wholesale" class="selected" aria-pressed="true">Mayorista + sugerido</button><button data-mode="retail" aria-pressed="false">Solo detal</button><button data-mode="availability" aria-pressed="false">Solo disponibilidad</button>
@@ -25,6 +25,10 @@
         <button data-layout="tarjetas-ntw" aria-pressed="true">Tarjetas NTW</button><button data-layout="tabla-mayorista" aria-pressed="false">Tabla mayorista</button><button data-layout="impresion" aria-pressed="false">Impresión / PDF</button>
       </div>
       <div class="control-actions"><button class="button button-outline" id="copy-link">Copiar enlace</button><button class="button button-outline" id="share-whatsapp">Compartir por WhatsApp</button><button class="button button-lime" id="print-catalog">Descargar PDF / Imprimir ↓</button></div>
+    </section>
+    <section class="catalog-promotions hidden" id="catalog-promotions-section">
+      <div class="section-heading"><div><div class="eyebrow">OFERTAS SELECCIONADAS</div><h2>Promociones destacadas</h2></div></div>
+      <div class="promotion-grid" id="catalog-promotions"></div>
     </section>
     <section class="print-sheet" id="print-sheet">
       <div class="print-heading"><div class="print-logo" id="print-logo">NTW</div><div><h2 data-store-name>Nico the World</h2><span id="catalog-subtitle">MAYORISTA + PRECIO SUGERIDO</span></div><time id="catalog-date"></time></div>

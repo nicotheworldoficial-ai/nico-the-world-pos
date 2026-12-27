@@ -49,6 +49,10 @@
         <label>Pie del catálogo<textarea name="footer">Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.</textarea></label>
         <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
         <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
+        <label>Presentación de productos<select name="storeLayout"><option value="cards">Tarjetas</option><option value="list">Lista</option><option value="compact">Cuadrícula compacta</option></select></label>
+        <label>Título del banner<input name="bannerTitle" value="Tu tienda, a tu estilo." maxlength="100"></label>
+        <label class="span-two">Subtítulo del banner<textarea name="bannerSubtitle">Productos seleccionados, precios claros y disponibilidad actualizada.</textarea></label>
+        <label class="span-two"><input name="requireCustomerDetails" type="checkbox"> Solicitar nombre y WhatsApp al cotizar</label>
         <label>Color principal<input name="primaryColor" type="color" value="#334155"></label>
         <label>Color de acento<input name="accentColor" type="color" value="#C8F169"></label>
         <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="stripe">Stripe (preparado)</option></select></label>
@@ -68,8 +72,10 @@
         <button class="admin-tab" data-tab="pos" data-short="Vender" aria-label="Punto de Venta" aria-controls="tab-pos" aria-pressed="false"><span class="nav-number">02</span><span>Punto de Venta</span></button>
         <button class="admin-tab" data-tab="inventory" data-short="Stock" aria-label="Inventario" aria-controls="tab-inventory" aria-pressed="false"><span class="nav-number">03</span><span>Inventario</span></button>
         <button class="admin-tab" data-tab="credit" data-short="Clientes" aria-label="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false"><span class="nav-number">04</span><span>Clientes / CRM</span></button>
-        <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">05</span><span>Caja y Cierres</span></button>
-        <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">06</span><span>Canales y Configuración</span></button>
+        <button class="admin-tab" data-tab="promotions" data-short="Promos" aria-label="Promociones" aria-controls="tab-promotions" aria-pressed="false"><span class="nav-number">05</span><span>Promociones</span></button>
+        <button class="admin-tab" data-tab="deliveries" data-short="Domicilios" aria-label="Domicilios" aria-controls="tab-deliveries" aria-pressed="false"><span class="nav-number">06</span><span>Domicilios</span></button>
+        <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">07</span><span>Caja y Cierres</span></button>
+        <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">08</span><span>Canales y Configuración</span></button>
       </nav>
       <div class="admin-content">
         <div class="demo-alert hidden" id="demo-alert">Modo de demostración no disponible: esta aplicación usa Supabase.</div>
@@ -94,7 +100,43 @@
         <section class="admin-section" id="tab-credit">
           <div class="section-heading"><div><div class="eyebrow">RELACIÓN CON TUS CLIENTES</div><h1>Clientes / CRM<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-client">+ Nuevo cliente</button></div>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Cliente</th><th>Teléfono</th><th>Cupo</th><th>Saldo</th><th>Fecha límite</th><th>Acciones</th></tr></thead><tbody id="credit-rows"></tbody></table></div>
+          <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">CONTACTOS DE LA VITRINA</div><h2>Leads y consultas</h2></div></div><table class="data-table"><thead><tr><th>Nombre</th><th>WhatsApp</th><th>Referencia</th><th>Origen</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="lead-rows"></tbody></table></div>
+          <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">COTIZACIONES RECIBIDAS</div><h2>Cotizaciones de la tienda</h2></div></div><table class="data-table"><thead><tr><th>Cotización</th><th>Cliente</th><th>Tipo</th><th>Productos</th><th>Total</th><th>Estado</th><th>Fecha</th></tr></thead><tbody id="quote-rows"></tbody></table></div>
           <div class="panel-card table-scroll"><div class="panel-title"><h2>Abonos recientes</h2></div><table class="data-table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Método</th><th>Saldo restante</th></tr></thead><tbody id="payment-rows"></tbody></table></div>
+        </section>
+        <section class="admin-section" id="tab-promotions">
+          <div class="section-heading"><div><div class="eyebrow">DIFUSIÓN SEPARADA DEL CATÁLOGO</div><h1>Promociones<span class="lime-period">.</span></h1></div></div>
+          <p class="form-note">Las escalas promocionales no cambian los precios base del inventario ni del catálogo.</p>
+          <form class="panel-card settings-form" id="promotion-form">
+            <input type="hidden" name="id">
+            <label>Título promocional<input name="title" maxlength="140" placeholder="Hoy Rifbar 40.000 puff" required></label>
+            <label>Producto del catálogo<select name="productId"><option value="">Promoción independiente</option></select></label>
+            <label>Tipo de medio<select name="mediaType"><option value="image">Imagen</option><option value="video">Video</option></select></label>
+            <label>Subir imagen o video<input name="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"><small>Hasta 50 MB · JPG/PNG/WebP/GIF o MP4/WebM.</small></label>
+            <label class="span-two">URL de imagen o video<input name="mediaUrl" type="url" placeholder="https://…"></label>
+            <div class="span-two"><div class="panel-title"><div><div class="eyebrow">PRECIOS DE LA PROMOCIÓN</div><h2>Escalas independientes</h2></div><button class="small-action" id="add-promotion-tier" type="button">+ Agregar escala</button></div><div class="promotion-tier-list" id="promotion-tiers"></div></div>
+            <label class="span-two">Texto para WhatsApp<textarea name="whatsappCopy" maxlength="1200" placeholder="Opcional · se genera automáticamente con el título y las escalas."></textarea></label>
+            <label>Visible desde<input name="startsAt" type="datetime-local"></label><label>Visible hasta<input name="endsAt" type="datetime-local"></label>
+            <label>Orden<input name="sortOrder" type="number" step="1" value="0"></label><label class="check-label"><input name="active" type="checkbox" checked> Promoción activa</label>
+            <p class="login-note span-two" id="promotion-note" role="status"></p>
+            <div class="span-two"><button class="button button-lime" type="submit">Guardar promoción</button><button class="button button-outline" id="reset-promotion" type="button">Nueva promoción</button></div>
+          </form>
+          <div class="promotion-admin-grid" id="promotion-list"></div>
+        </section>
+        <section class="admin-section" id="tab-deliveries">
+          <div class="section-heading"><div><div class="eyebrow">ENTREGAS POR TIENDA</div><h1>Domicilios<span class="lime-period">.</span></h1></div><a class="button button-outline" id="courier-panel-link" target="_blank" rel="noopener">Panel domiciliario ↗</a></div>
+          <div class="delivery-subnav" role="tablist" aria-label="Gestión de domicilios"><button class="selected" type="button" data-delivery-view="zones">Zonas y tarifas</button><button type="button" data-delivery-view="couriers">Domiciliarios</button><button type="button" data-delivery-view="orders">Pedidos</button></div>
+          <div class="delivery-view active" id="delivery-zones-view">
+            <form class="panel-card form-grid" id="zone-form"><input type="hidden" name="id"><label>Zona<input name="name" maxlength="100" required></label><label>Tarifa de referencia<input name="referencePrice" type="number" min="0" step="500" required></label><label class="span-two">Nota de cobertura<textarea name="description" maxlength="300"></textarea></label><label class="check-label"><input name="active" type="checkbox" checked> Zona activa</label><div class="span-two"><button class="button button-lime">Guardar zona</button></div></form>
+            <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Zona</th><th>Tarifa sugerida</th><th>Descripción</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="zone-rows"></tbody></table></div>
+          </div>
+          <div class="delivery-view" id="delivery-couriers-view">
+            <form class="panel-card form-grid" id="courier-form"><input type="hidden" name="id"><label>Nombre<input name="name" maxlength="100" required></label><label>WhatsApp<input name="phone" inputmode="tel"></label><label>Vehículo<input name="vehicle" placeholder="Moto, bicicleta…"></label><label>ID de usuario Supabase Auth<input name="userId" placeholder="UUID · opcional"></label><label class="check-label"><input name="active" type="checkbox" checked> Domiciliario activo</label><div class="span-two"><button class="button button-lime">Guardar domiciliario</button></div><p class="form-note span-two">Para habilitar el panel independiente, vincula el UUID de una cuenta de Supabase Auth existente. La cuenta solo verá entregas asignadas a este perfil.</p></form>
+            <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Domiciliario</th><th>WhatsApp</th><th>Vehículo</th><th>Usuario vinculado</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="courier-rows"></tbody></table></div>
+          </div>
+          <div class="delivery-view" id="delivery-orders-view">
+            <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Pedido / rastreo</th><th>Cliente</th><th>Modalidad / zona</th><th>Productos</th><th>Pago</th><th>Domiciliario</th><th>Estado</th><th>Tarifa final</th><th>Acciones</th></tr></thead><tbody id="delivery-rows"></tbody></table></div>
+          </div>
         </section>
         <section class="admin-section" id="tab-cash">
           <div class="section-heading"><div><div class="eyebrow">CONTROL DIARIO Y ARQUEO</div><h1>Caja y Cierres<span class="lime-period">.</span></h1></div></div>
@@ -117,18 +159,28 @@
           </section>
           <form id="settings-form" class="panel-card settings-form">
             <p class="login-note span-two" id="settings-note" role="status"></p>
+            <section class="store-preview span-two" id="store-preview-frame" aria-label="Vista previa de la marca">
+              <div class="store-preview-heading"><span class="eyebrow">VISTA PREVIA EN TIEMPO REAL</span><span class="preview-chip">Tienda pública</span></div>
+              <div class="store-preview-brand"><span class="preview-logo" id="store-preview-logo">NTW</span><strong id="store-preview-name">Mi tienda</strong></div>
+              <h2 id="store-preview-title">Tu tienda, a tu estilo.</h2>
+              <p id="store-preview-subtitle">Productos seleccionados, precios claros y disponibilidad actualizada.</p>
+              <div class="store-preview-products" id="store-preview-products" data-layout="cards" aria-hidden="true"><span></span><span></span><span></span></div>
+            </section>
             <label>Nombre del negocio<input name="storeName" maxlength="100" required></label><label>Siglas<input name="initials" maxlength="12" required></label>
             <label>Correo administrador autorizado<input name="adminEmail" type="email" required></label><label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
             <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
             <label>URL directa de logo PNG<input name="logo" type="url" placeholder="https://…/logo.png"><small>Usa un enlace público directo a PNG.</small></label><label>Subir logo PNG<input name="logoFile" type="file" accept="image/png"><small>PNG transparente, máximo 2 MB.</small></label>
+            <label>Título del banner<input name="bannerTitle" maxlength="100" placeholder="Tu tienda, a tu estilo."></label><label>Subtítulo del banner<textarea name="bannerSubtitle" maxlength="240" placeholder="Productos seleccionados, precios claros y disponibilidad actualizada."></textarea></label>
             <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
             <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
             <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
+            <label>Presentación de productos<select name="storeLayout"><option value="cards">Tarjetas</option><option value="list">Lista</option><option value="compact">Cuadrícula compacta</option></select></label>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
             <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="stripe">Stripe (preparado)</option></select></label>
             <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
             <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions"></textarea></label>
             <label><input name="paymentReceiptWhatsapp" type="checkbox"> Solicitar comprobante por WhatsApp</label>
+            <label><input name="requireCustomerDetails" type="checkbox"> Exigir nombre y WhatsApp para cotizar</label>
             <label>ID de cuenta Stripe (opcional)<input name="paymentStripeAccountId" autocomplete="off"></label>
             <button class="button button-lime">Guardar configuración</button>
           </form>

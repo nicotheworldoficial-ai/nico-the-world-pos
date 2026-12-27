@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F5F7FA">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Panel de domiciliario | Nico the World</title>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/domicilios.js"></script>
+</head>
+<body class="courier-page">
+  <div class="age-banner">NTW · OPERACIÓN DE ENTREGAS <span>PANEL PRIVADO</span></div>
+  <header class="site-header">
+    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b>DOMICILIOS</b><small id="courier-store-slug">TIENDA</small></span></a>
+    <button class="small-action hidden" id="courier-logout" type="button">Cerrar sesión</button>
+  </header>
+  <main class="courier-main">
+    <section class="courier-login panel-card" id="courier-login-panel">
+      <div class="eyebrow">ACCESO DE DOMICILIARIO</div>
+      <h1>Mis entregas<span class="lime-period">.</span></h1>
+      <p>Inicia sesión con la cuenta vinculada a tu perfil de domiciliario.</p>
+      <form id="courier-login-form">
+        <label>Correo<input name="email" type="email" autocomplete="username" required></label>
+        <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="button button-lime full-button">Ingresar</button>
+      </form>
+      <p class="login-note" id="courier-login-note" role="status"></p>
+      <small class="form-note">Si aún no tienes cuenta, el administrador de la tienda debe crearla y vincular su UUID en el panel de Domiciliarios.</small>
+    </section>
+    <section class="hidden" id="courier-app">
+      <div class="section-heading"><div><div class="eyebrow">ENTREGAS ASIGNADAS</div><h1>Ruta de hoy<span class="lime-period">.</span></h1></div><button class="button button-outline" id="courier-refresh" type="button">Actualizar ↻</button></div>
+      <div class="courier-deliveries" id="courier-deliveries" aria-live="polite"></div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

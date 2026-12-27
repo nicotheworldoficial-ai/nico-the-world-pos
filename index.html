@@ -9,21 +9,25 @@
   <link rel="stylesheet" href="assets/css/styles.css">
   <script type="module" src="assets/js/tienda.js"></script>
 </head>
-<body>
+<body class="storefront-page">
   <div class="age-banner">NTW · VENTA EXCLUSIVA PARA MAYORES DE EDAD <span>COLOMBIA · PRECIOS EN COP</span></div>
   <header class="site-header">
-    <a class="brand" href="./"><span class="brand-mark" id="store-mark">NTW</span><img class="brand-logo hidden" id="store-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>VAPE SHOP · MAYOR Y DETAL</small></span></a>
+    <a class="brand" href="./"><span class="brand-mark" id="store-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="store-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>VAPE SHOP · MAYOR Y DETAL</small></span></a>
     <nav class="main-nav"><a class="active" href="./">Tienda</a><a href="catalogo/">Catálogo</a><a href="admin/">Administración</a></nav>
     <button class="cart-button" id="open-cart">Pedido <span id="cart-count">0</span> <b>↗</b></button>
   </header>
   <main>
     <section class="hero">
-      <div class="hero-copy"><div class="eyebrow"><i></i> INVENTARIO ACTUALIZADO</div><h1>Tu tienda.<br><em>Tu siguiente favorito.</em></h1><p>Compra de forma simple, con precios claros y disponibilidad al día. Al detal o por mayor.</p><a class="button button-lime" href="#productos">Explorar productos <span>↓</span></a></div>
-      <div class="hero-art" aria-hidden="true"><div class="hero-orbit"></div><div class="hero-device"><span></span></div><div class="hero-sticker">NTW<br><b>SELECCIÓN</b></div></div>
+      <div class="hero-copy"><div class="eyebrow"><i></i> INVENTARIO ACTUALIZADO</div><h1 id="store-banner-title">Tu tienda, a tu estilo.</h1><p id="store-banner-subtitle">Productos seleccionados, precios claros y disponibilidad actualizada.</p><a class="button button-lime" href="#productos">Explorar productos <span>↓</span></a></div>
+      <div class="hero-art" aria-hidden="true"><div class="hero-orbit"></div><div class="hero-device"><span></span></div><div class="hero-sticker"><span id="hero-sticker-initials">NTW</span><br><b>SELECCIÓN</b></div></div>
       <div class="hero-foot"><span>COMPRA FÁCIL · ATENCIÓN DIRECTA</span><span>CATÁLOGO ACTUALIZADO ↘</span></div>
     </section>
+    <section class="promotions-section hidden" id="promotions-section">
+      <div class="section-heading"><div><div class="eyebrow">OFERTAS SELECCIONADAS</div><h2>Promociones destacadas<span class="lime-period">.</span></h2></div><p>Escalas promocionales independientes del catálogo base.</p></div>
+      <div class="promotion-grid" id="store-promotions"></div>
+    </section>
     <section class="section-shell" id="productos">
-      <div class="section-heading"><div><div class="eyebrow">SELECCIÓN NTW</div><h2>Explora productos<span class="lime-period">.</span></h2></div><p id="product-count">Cargando catálogo…</p></div>
+      <div class="section-heading"><div><div class="eyebrow" id="store-products-label">SELECCIÓN NTW</div><h2>Explora productos<span class="lime-period">.</span></h2></div><p id="product-count">Cargando catálogo…</p></div>
       <div class="filters">
         <label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Busca producto, marca o sabor…" autocomplete="off"></label>
         <label class="select-filter">Marca<select id="brand"><option value="">Todas</option></select></label>
@@ -40,13 +44,20 @@
     </section>
     <section class="wholesale-band"><div><div class="eyebrow">¿TIENES UN NEGOCIO?</div><h2>Crece con precios<br>al por mayor.</h2><p>Escríbenos y te ayudamos a surtir tu tienda.</p></div><a class="button button-outline" id="whatsapp-business" href="#" target="_blank" rel="noopener">Consultar por WhatsApp ↗</a></section>
   </main>
-  <footer class="site-footer"><span class="brand-mark">NTW</span><span>© <b id="year"></b> <b data-store-name>Nico the World</b> · Venta exclusiva para mayores de edad.</span><span><a href="privacidad.html">Privacidad</a> · <a href="terminos.html">Términos</a> · <a href="catalogo/">Ver catálogo →</a></span></footer>
+  <footer class="site-footer"><span class="brand-mark" id="footer-store-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="footer-store-logo" alt=""><span>© <b id="year"></b> <b data-store-name>Nico the World</b> · Venta exclusiva para mayores de edad.</span><span><a href="privacidad.html">Privacidad</a> · <a href="terminos.html">Términos</a> · <a href="catalogo/">Ver catálogo →</a></span></footer>
   <div class="drawer-backdrop" id="backdrop"></div>
   <aside class="cart-drawer" id="drawer" aria-label="Carrito de compra" aria-modal="true" role="dialog" aria-hidden="true" inert>
     <div class="drawer-head"><div><div class="eyebrow">TU SELECCIÓN</div><h2>Tu pedido<span class="lime-period">.</span></h2></div><button class="icon-button" id="close-cart" aria-label="Cerrar carrito">×</button></div>
     <label class="cart-sale-type">Tipo de compra<select id="sale-type"><option value="Detal">Al detal</option><option value="Mayorista">Al por mayor</option></select></label>
     <div class="cart-lines" id="cart-lines"></div>
-    <div class="cart-bottom"><div><span>Total estimado</span><strong id="cart-total">$0</strong></div><div class="payment-block hidden" id="payment-block"><span>Cuenta Móvil / transferencia</span><b id="payment-account"></b><p id="payment-instructions"></p><button class="small-action" id="copy-payment">Copiar cuenta</button><small id="payment-receipt-note">Envía el comprobante por WhatsApp.</small></div><p>El precio y disponibilidad se confirman por WhatsApp.</p><button class="button button-lime full-button" id="send-order">Enviar pedido por WhatsApp ↗</button></div>
+    <div class="delivery-checkout">
+      <label>Entrega<select id="fulfillment-type"><option value="pickup">Recoger en tienda · $0</option><option value="delivery">Domicilio</option></select></label>
+      <div class="hidden" id="delivery-fields"><label>Zona de entrega<select id="delivery-zone"><option value="">Cargando zonas…</option></select></label><small id="delivery-zone-note">Tarifa de referencia sujeta a confirmación con el domiciliario.</small><label>Dirección de entrega<textarea id="delivery-address" maxlength="500" rows="2" placeholder="Barrio, calle, número, unidad o referencia"></textarea></label><button class="small-action" id="use-location" type="button">Usar mi ubicación GPS actual</button><small id="delivery-location-note"></small></div>
+      <label>Método de pago<select id="order-payment-method"><option value="transferencia">Transferencia · se coordina con el local</option><option value="contra_entrega">Contra entrega · se coordina con el local</option></select></label>
+      <div class="delivery-fee-row"><span>Domicilio estimado</span><b id="delivery-fee">$0</b></div>
+      <p class="form-note" id="delivery-checkout-note" role="status">Tarifas sugeridas; sujetas a confirmación con el domiciliario.</p>
+    </div>
+    <div class="cart-bottom"><div><span>Total estimado de productos</span><strong id="cart-total">$0</strong></div><div class="payment-block hidden" id="payment-block"><span>Cuenta Móvil / transferencia</span><b id="payment-account"></b><p id="payment-instructions"></p><button class="small-action" id="copy-payment">Copiar cuenta</button><small id="payment-receipt-note">Envía el comprobante por WhatsApp.</small></div><div class="customer-profile"><div><b id="customer-profile-name">Cotizar sin registro</b><small id="customer-profile-note">Puedes agregar tus datos para recibir una atención personalizada.</small></div><button class="small-action" type="button" id="edit-customer">Agregar mis datos</button><button class="small-action hidden" type="button" id="forget-customer">Borrar mis datos</button></div><p>Precios, stock y domicilio se confirman con la tienda.</p><button class="button button-lime full-button" id="send-order">Confirmar pedido por WhatsApp ↗</button></div>
   </aside>
   <aside class="chat-widget" id="store-chat" aria-label="Consultas rápidas">
     <section class="chat-panel hidden" id="chat-panel">
@@ -62,6 +73,24 @@
     </section>
     <button class="chat-toggle" id="chat-toggle" aria-expanded="false" aria-controls="chat-panel"><span>✦</span> Ayuda</button>
   </aside>
+  <dialog class="app-dialog customer-dialog" id="customer-dialog">
+    <form id="customer-form">
+      <div class="dialog-heading"><div><div class="eyebrow">DATOS PARA TU COTIZACIÓN</div><h2>¿Cómo te contactamos?</h2></div><button type="button" class="icon-button" data-close-customer aria-label="Cerrar">×</button></div>
+      <p class="form-note">Solo guardamos nombre y WhatsApp en este navegador para esta tienda. No se verifica la identidad ni se crea una cuenta.</p>
+      <label>Nombre<input name="name" maxlength="100" autocomplete="name"></label>
+      <label>WhatsApp<input name="phone" type="tel" inputmode="tel" maxlength="24" autocomplete="tel" placeholder="Ej. 573001234567"></label>
+      <label>Nota o referencia para esta cotización<textarea name="reference" maxlength="500" rows="3" placeholder="Opcional"></textarea></label>
+      <div class="dialog-actions"><button type="button" class="button button-outline" id="customer-skip">Continuar sin datos</button><button class="button button-lime">Guardar y continuar</button></div>
+      <p class="form-note" id="customer-note" role="status"></p>
+    </form>
+  </dialog>
+  <dialog class="app-dialog quote-dialog" id="quote-result-dialog" aria-labelledby="quote-result-title">
+    <div class="quote-print-area">
+      <div class="dialog-heading"><div class="quote-brand"><img class="brand-logo hidden" id="quote-store-logo" alt=""><span class="brand-mark" id="quote-store-mark">NTW</span><div><div class="eyebrow" data-store-slug></div><h2 id="quote-result-title">Cotización lista</h2><small data-store-name>Nico the World</small></div></div><button type="button" class="icon-button" data-close-quote aria-label="Cerrar">×</button></div>
+      <div id="quote-result-content"></div>
+    </div>
+    <div class="dialog-actions quote-actions"><button class="button button-outline" id="quote-copy" type="button">Copiar</button><button class="button button-outline" id="quote-print" type="button">Imprimir / PDF</button><a class="button button-lime" id="quote-whatsapp" href="#" target="_blank" rel="noopener">Enviar por WhatsApp ↗</a></div>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -1,17 +1,64 @@
-import { getPublicData } from './api.js';
+import { getPublicData, getPublicDeliveryZones, getPublicPromotions, postAction } from './api.js';
 
 const $ = selector => document.querySelector(selector);
-const cartKey = 'vapornorte-cart-v1';
+const legacyCartKey = 'vapornorte-cart-v1';
 let cart = {};
-try { cart = JSON.parse(localStorage.getItem(cartKey) || '{}'); } catch { localStorage.removeItem(cartKey); }
+let customerProfile = { name: '', phone: '' };
+let pendingQuote = false;
+let pendingPromotion = null;
+let lastQuoteText = '';
+let quoteReference = '';
 let products = [];
-let config = { storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentReceiptWhatsapp: true };
+let promotions = [];
+let deliveryZones = [];
+let customerLocation = null;
+let config = { slug: 'nico-the-world', storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentReceiptWhatsapp: true, requireCustomerDetails: false };
 let formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
 function esc(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
 function money(value) { return formatter.format(Number(value) || 0); }
+function cartStorageKey() { return `ntw-cart-v2:${encodeURIComponent(config.slug || 'nico-the-world')}`; }
+function customerStorageKey() { return `ntw-customer-profile-v1:${encodeURIComponent(config.slug || 'nico-the-world')}`; }
+function loadStoreLocalData() {
+  const key = cartStorageKey();
+  try {
+    let storedCart = localStorage.getItem(key);
+    if (!storedCart && config.slug === 'nico-the-world') storedCart = localStorage.getItem(legacyCartKey);
+    const parsed = JSON.parse(storedCart || '{}');
+    cart = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? Object.fromEntries(Object.entries(parsed)
+        .filter(([, item]) => item && typeof item.sku === 'string' && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0)
+        .map(([key, item]) => [key, { ...item, key, quantity: Number(item.quantity), variant: String(item.variant || 'Estándar') }]))
+      : {};
+  } catch (error) {
+    console.warn('No se pudo leer el carrito local.', error);
+    cart = {};
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(customerStorageKey()) || '{}');
+    customerProfile = saved && saved.slug === config.slug
+      ? { name: String(saved.name || ''), phone: String(saved.phone || '') }
+      : { name: '', phone: '' };
+  } catch (error) {
+    console.warn('No se pudo leer el perfil local del cliente.', error);
+    customerProfile = { name: '', phone: '' };
+  }
+  renderCustomerProfile();
+}
+
+function renderCustomerProfile() {
+  const hasProfile = Boolean(customerProfile.name && customerProfile.phone);
+  $('#customer-profile-name').textContent = hasProfile ? customerProfile.name : 'Cotizar sin registro';
+  $('#customer-profile-note').textContent = hasProfile
+    ? `${customerProfile.phone} · Datos guardados en este navegador para esta tienda.`
+    : config.requireCustomerDetails
+      ? 'Esta tienda solicita nombre y WhatsApp para crear una cotización.'
+      : 'Puedes agregar tus datos para recibir una atención personalizada.';
+  $('#edit-customer').textContent = hasProfile ? 'Editar mis datos' : 'Agregar mis datos';
+  $('#forget-customer').classList.toggle('hidden', !hasProfile);
+}
 function toast(message) {
   const element = $('#toast');
   element.textContent = message;
@@ -48,6 +95,7 @@ function renderFilters() {
 function renderProducts() {
   const matches = filteredProducts();
   const saleType = $('#sale-type').value;
+  $('#products').dataset.storeLayout = config.storeLayout || 'cards';
   const previousChoices = new Map([...$('#products').querySelectorAll('.product-card')].map(card => [
     card.dataset.sku,
     {
@@ -74,11 +122,99 @@ function renderProducts() {
 function activePrice(product, type) {
   return type === 'Mayorista' ? Number(product.wholesale) : Number(product.retail);
 }
+function renderPromotions() {
+  $('#promotions-section').classList.toggle('hidden', !promotions.length);
+  $('#store-promotions').innerHTML = promotions.map(promotion => {
+    const media = promotion.mediaType === 'video'
+      ? `<video src="${esc(promotion.mediaUrl)}" muted playsinline controls preload="metadata"></video>`
+      : `<img src="${esc(promotion.mediaUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
+    const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
+    return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
+  }).join('');
+}
+function requestPromotion(promotionId, card) {
+  const promotion = promotions.find(item => item.id === promotionId);
+  const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
+  if (!promotion || !tier) return;
+  if (config.requireCustomerDetails && (!customerProfile.name || !customerProfile.phone)) {
+    pendingPromotion = { promotionId, tierIndex: promotion.priceTiers.indexOf(tier) };
+    openCustomerDialog();
+    return;
+  }
+  sendPromotionRequest(promotion, tier);
+}
+function sendPromotionRequest(promotion, tier) {
+  const text = `${promotion.whatsappCopy || promotion.title}\n${promotion.productName ? `Producto: ${promotion.productName}\n` : ''}Escala elegida: ${tier.label} · ${money(tier.price)}${customerProfile.name ? `\nCliente: ${customerProfile.name} · ${customerProfile.phone}` : ''}\nTienda: ${config.slug}`;
+  const url = phoneUrl(text);
+  if (!url) return toast('Configura el WhatsApp de esta tienda en Administración.');
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+function renderDeliveryZones() {
+  const select = $('#delivery-zone');
+  const selected = select.value;
+  select.innerHTML = deliveryZones.length
+    ? '<option value="">Selecciona una zona</option>' + deliveryZones.map(zone => `<option value="${esc(zone.id)}">${esc(zone.name)} · ${money(zone.referencePrice)}</option>`).join('')
+    : '<option value="">No hay zonas activas configuradas</option>';
+  if (deliveryZones.some(zone => zone.id === selected)) select.value = selected;
+  updateDeliveryFields();
+}
+function updateDeliveryFields() {
+  const isDelivery = $('#fulfillment-type').value === 'delivery';
+  $('#delivery-fields').classList.toggle('hidden', !isDelivery);
+  const zone = deliveryZones.find(item => item.id === $('#delivery-zone').value);
+  $('#delivery-fee').textContent = money(isDelivery ? zone?.referencePrice || 0 : 0);
+  $('#delivery-zone-note').textContent = zone?.description
+    ? `${zone.description} Sujeto a confirmación con el domiciliario.`
+    : 'Tarifa de referencia sujeta a confirmación con el domiciliario.';
+  if (isDelivery && !deliveryZones.length) $('#delivery-checkout-note').textContent = 'La tienda aún no tiene zonas de domicilio activas. Puedes escoger recoger en tienda.';
+  else $('#delivery-checkout-note').textContent = 'Tarifas sugeridas; sujetas a confirmación con el domiciliario.';
+}
+function requestCustomerLocation() {
+  if (!navigator.geolocation) return toast('Este navegador no ofrece geolocalización.');
+  $('#delivery-location-note').textContent = 'Solicitando ubicación…';
+  navigator.geolocation.getCurrentPosition(position => {
+    customerLocation = { lat: position.coords.latitude, lng: position.coords.longitude };
+    $('#delivery-location-note').textContent = `Ubicación agregada: ${customerLocation.lat.toFixed(5)}, ${customerLocation.lng.toFixed(5)}.`;
+  }, error => {
+    $('#delivery-location-note').textContent = '';
+    const messages = {
+      1: 'Permite el acceso a la ubicación para compartirla.',
+      2: 'No se pudo determinar la ubicación.',
+      3: 'La solicitud de ubicación tardó demasiado.'
+    };
+    toast(messages[error.code] || 'No se pudo obtener la ubicación.');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+async function loadPublicExtras() {
+  const [promoResult, zonesResult] = await Promise.allSettled([
+    getPublicPromotions(config.slug),
+    getPublicDeliveryZones(config.slug)
+  ]);
+  if (promoResult.status === 'fulfilled') {
+    promotions = promoResult.value;
+    renderPromotions();
+  } else {
+    console.error('No se pudieron cargar las promociones públicas.', promoResult.reason);
+    toast('Las promociones no están disponibles en este momento.');
+  }
+  if (zonesResult.status === 'fulfilled') {
+    deliveryZones = zonesResult.value;
+    renderDeliveryZones();
+  } else {
+    console.error('No se pudieron cargar las zonas de entrega.', zonesResult.reason);
+    $('#delivery-checkout-note').textContent = 'No se pudieron cargar las tarifas de domicilio. Intenta de nuevo más tarde.';
+  }
+}
 function cartRows() {
   return Object.values(cart).map(item => ({ ...item, product: products.find(product => product.sku === item.sku) })).filter(item => item.product);
 }
 function saveCart() {
-  localStorage.setItem(cartKey, JSON.stringify(cart));
+  try {
+    localStorage.setItem(cartStorageKey(), JSON.stringify(cart));
+  } catch (error) {
+    console.warn('No se pudo guardar el carrito en este navegador.', error);
+    toast('No se pudo guardar el carrito en este navegador.');
+  }
   renderCart();
 }
 function renderCart() {
@@ -96,6 +232,7 @@ function renderCart() {
     const price = activePrice(item.product, type);
     return `<article class="cart-row"><div><h4>${esc(item.product.name)}</h4><small>${esc(item.variant)} · ${money(price)} c/u</small><div class="cart-row-actions"><button data-cart-change="-1" data-key="${esc(item.key)}">−</button><span>${item.quantity}</span><button data-cart-change="1" data-key="${esc(item.key)}">+</button><button data-cart-remove data-key="${esc(item.key)}">Quitar</button></div></div><b>${money(price * item.quantity)}</b></article>`;
   }).join('') : '<div class="cart-empty">Tu carrito está vacío.<br>Añade productos para preparar tu pedido.</div>';
+  updateDeliveryFields();
 }
 function setSaleType(type) {
   $('#sale-type').value = type;
@@ -124,29 +261,162 @@ function phoneUrl(message) {
 function renderPayment() {
   const block = $('#payment-block');
   const account = config.paymentAccount || '';
-  block.classList.toggle('hidden', !account);
+  const transferSelected = $('#order-payment-method').value === 'transferencia';
+  block.classList.toggle('hidden', !account || !transferSelected);
   $('#payment-account').textContent = account;
   $('#payment-instructions').textContent = config.paymentInstructions || '';
   $('#payment-receipt-note').textContent = config.paymentReceiptWhatsapp
     ? 'Envía el comprobante por WhatsApp.'
     : 'Confirma el pago con la tienda.';
 }
-function sendOrder() {
+async function sendOrder() {
   const rows = cartRows();
   if (!rows.length) return toast('Añade productos antes de enviar el pedido.');
-  const type = $('#sale-type').value;
-  const total = rows.reduce((sum, item) => sum + activePrice(item.product, type) * item.quantity, 0);
-  const details = rows.map(item => {
-    const subtotal = activePrice(item.product, type) * item.quantity;
-    return `• ${item.product.sku} | ${item.product.name} | ${item.variant} | Cant: ${item.quantity} | Subtotal: ${money(subtotal)}`;
-  });
-  const payment = config.paymentAccount
-    ? `\n\nPAGO: ${config.paymentAccount}${config.paymentInstructions ? `\n${config.paymentInstructions}` : ''}${config.paymentReceiptWhatsapp ? '\nEnviaré el comprobante por este WhatsApp.' : ''}`
+  if ($('#fulfillment-type').value === 'delivery') {
+    if (!deliveryZones.length) return toast('Esta tienda aún no tiene zonas de domicilio activas.');
+    if (!$('#delivery-zone').value) return toast('Selecciona una zona de entrega.');
+    if (!$('#delivery-address').value.trim()) return toast('Escribe la dirección de entrega.');
+  }
+  if (config.requireCustomerDetails && (!customerProfile.name || !customerProfile.phone)) {
+    pendingQuote = true;
+    openCustomerDialog();
+    return;
+  }
+  return createQuote();
+}
+async function createQuote() {
+  const rows = cartRows();
+  if (!rows.length) return toast('Añade productos antes de enviar el pedido.');
+  const button = $('#send-order');
+  button.disabled = true;
+  try {
+    const type = $('#sale-type').value;
+    const fulfillmentType = $('#fulfillment-type').value;
+    const zone = deliveryZones.find(item => item.id === $('#delivery-zone').value);
+    const delivery = await postAction({
+      action: 'createDelivery',
+      storeSlug: config.slug,
+      customerName: customerProfile.name,
+      customerPhone: customerProfile.phone,
+      saleType: type,
+      notes: quoteReference,
+      fulfillmentType,
+      paymentMethod: $('#order-payment-method').value,
+      zoneId: fulfillmentType === 'delivery' ? zone?.id : null,
+      address: fulfillmentType === 'delivery' ? $('#delivery-address').value.trim() : '',
+      customerLat: fulfillmentType === 'delivery' ? customerLocation?.lat ?? null : null,
+      customerLng: fulfillmentType === 'delivery' ? customerLocation?.lng ?? null : null,
+      items: rows.map(item => ({ sku: item.sku, variant: item.variant, quantity: item.quantity }))
+    });
+    const quoteItems = Array.isArray(delivery.quote_items) ? delivery.quote_items : [];
+    const total = Number(delivery.order_total) || 0;
+    const estimatedFee = Number(delivery.estimated_fee) || 0;
+    const paymentMethod = delivery.payment_method === 'contra_entrega' ? 'Contra entrega' : 'Transferencia';
+    const fulfillment = delivery.fulfillment_type === 'pickup'
+      ? 'Recoger en tienda · $0'
+      : `Domicilio · ${delivery.zone_name || zone?.name || 'Zona seleccionada'} · tarifa estimada ${money(estimatedFee)}`;
+    const customerLine = customerProfile.name
+      ? `Cliente: ${customerProfile.name} · ${customerProfile.phone}`
+      : 'Cliente: Sin datos registrados';
+    const lines = quoteItems.map(item =>
+      `• ${item.sku} | ${item.name} | ${item.variant} | Cant: ${item.quantity} | Subtotal: ${money(item.subtotal)}`
+    );
+    const payment = delivery.payment_method === 'transferencia' && config.paymentAccount
+      ? `\n\nTRANSFERENCIA: ${config.paymentAccount}${config.paymentInstructions ? `\n${config.paymentInstructions}` : ''}${config.paymentReceiptWhatsapp ? '\nEnviaré el comprobante por este WhatsApp.' : ''}`
+      : '';
+    const trackingUrl = new URL('seguimiento/', new URL('./', location.href));
+    trackingUrl.searchParams.set('codigo', delivery.tracking_code);
+    trackingUrl.searchParams.set('tienda', config.slug);
+    const mapUrl = fulfillmentType === 'delivery' && customerLocation
+      ? `https://maps.google.com/?q=${customerLocation.lat},${customerLocation.lng}`
+      : '';
+    const collectionTotal = total + estimatedFee;
+    lastQuoteText = `Pedido ${delivery.quote_number} · ${config.storeName}\nTienda: ${config.slug}\n${customerLine}${delivery.notes ? `\nNota: ${delivery.notes}` : ''}\nCompra: ${type === 'Mayorista' ? 'Mayorista' : 'Detal'}\n\n${lines.join('\n')}\n\nTOTAL PRODUCTOS: ${money(total)}\nEntrega: ${fulfillment}\nPago: ${paymentMethod}${delivery.payment_method === 'contra_entrega' ? `\nValor estimado a cobrar: ${money(collectionTotal)}` : ''}${mapUrl ? `\nUbicación: ${mapUrl}` : ''}\nSeguimiento: ${trackingUrl.href}${payment}\nPrecio, disponibilidad y tarifa sujetos a confirmación.`;
+    $('#quote-result-content').innerHTML = `<p class="quote-number">${esc(delivery.quote_number)} · ${esc(config.slug)}</p><p>${esc(customerLine)}</p>${delivery.notes ? `<p class="quote-reference">${esc(delivery.notes)}</p>` : ''}<p class="quote-sale-type">${type === 'Mayorista' ? 'Precio mayorista' : 'Precio al detal'} · ${esc(fulfillment)}</p><div class="quote-items">${quoteItems.map(item => `<div><span>${Number(item.quantity)} × ${esc(item.name)}<small>${esc(item.sku)} · ${esc(item.variant)}</small></span><b>${money(item.subtotal)}</b></div>`).join('')}</div><p class="quote-total"><span>Total productos</span><b>${money(total)}</b></p><p>Pago: ${esc(paymentMethod)}${delivery.payment_method === 'contra_entrega' ? ` · Estimado a cobrar ${money(collectionTotal)}` : ''}</p>${mapUrl ? `<p><a href="${esc(mapUrl)}" target="_blank" rel="noopener">Abrir ubicación en Google Maps ↗</a></p>` : ''}<p>Código de seguimiento: <b>${esc(delivery.tracking_code)}</b><br><a href="${esc(trackingUrl.href)}" target="_blank" rel="noopener">Consultar seguimiento ↗</a></p>${delivery.payment_method === 'transferencia' && config.paymentAccount ? `<div class="payment-block"><span>Cuenta Móvil / transferencia</span><b>${esc(config.paymentAccount)}</b><p>${esc(config.paymentInstructions)}</p></div>` : ''}`;
+    $('[data-store-slug]').textContent = `TIENDA · ${config.slug}`;
+    const logo = $('#quote-store-logo');
+    const mark = $('#quote-store-mark');
+    if (config.logo) {
+      logo.src = config.logo;
+      logo.alt = `Logo de ${config.storeName}`;
+      logo.classList.remove('hidden');
+      mark.classList.add('hidden');
+    } else {
+      logo.removeAttribute('src');
+      logo.classList.add('hidden');
+      mark.textContent = config.initials || 'NTW';
+      mark.classList.remove('hidden');
+    }
+    const whatsappUrl = phoneUrl(lastQuoteText);
+    $('#quote-whatsapp').href = whatsappUrl || '#';
+    $('#quote-whatsapp').setAttribute('aria-disabled', String(!whatsappUrl));
+    toggleDrawer(false);
+    $('#quote-result-dialog').showModal();
+    quoteReference = '';
+    pendingQuote = false;
+    pendingPromotion = null;
+  } catch (error) {
+    toast(error.message || 'No se pudo crear la cotización.');
+  } finally {
+    button.disabled = false;
+  }
+}
+function openCustomerDialog() {
+  const form = $('#customer-form');
+  form.elements.name.value = customerProfile.name;
+  form.elements.phone.value = customerProfile.phone;
+  form.elements.reference.value = quoteReference;
+  form.elements.name.required = config.requireCustomerDetails;
+  form.elements.phone.required = config.requireCustomerDetails;
+  $('#customer-skip').classList.toggle('hidden', config.requireCustomerDetails);
+  $('#customer-note').textContent = config.requireCustomerDetails
+    ? 'Completa ambos datos para continuar con tu pedido.'
     : '';
-  const message = `Hola, quiero realizar este pedido ${type === 'Mayorista' ? 'al por mayor' : 'al detal'}:\n\n${details.join('\n')}\n\nTOTAL: ${money(total)}${payment}\n¿Me confirman disponibilidad?`;
-  const url = phoneUrl(message);
-  if (!url) return toast('Configura el WhatsApp de la tienda en la pestaña Configuracion.');
-  window.open(url, '_blank', 'noopener,noreferrer');
+  $('#customer-dialog').showModal();
+}
+function saveCustomerProfile() {
+  const form = $('#customer-form');
+  const name = form.elements.name.value.trim();
+  const phone = form.elements.phone.value.replace(/\D/g, '');
+  if ((name || phone || config.requireCustomerDetails) && (!name || phone.length < 7 || phone.length > 15)) {
+    $('#customer-note').textContent = 'Ingresa nombre y un WhatsApp válido de 7 a 15 dígitos.';
+    return false;
+  }
+  customerProfile = name && phone ? { name, phone } : { name: '', phone: '' };
+  quoteReference = form.elements.reference.value.trim();
+  try {
+    if (customerProfile.name) {
+      localStorage.setItem(customerStorageKey(), JSON.stringify({ ...customerProfile, slug: config.slug }));
+    } else {
+      localStorage.removeItem(customerStorageKey());
+    }
+  } catch (error) {
+    console.warn('No se pudo guardar el perfil del cliente en este navegador.', error);
+    toast('Datos usados solo para esta cotización; no se pudieron guardar en este navegador.');
+  }
+  renderCustomerProfile();
+  $('#customer-dialog').close();
+  $('#customer-note').textContent = '';
+  if (pendingPromotion) {
+    const { promotionId, tierIndex } = pendingPromotion;
+    const promotion = promotions.find(item => item.id === promotionId);
+    const tier = promotion?.priceTiers[tierIndex];
+    pendingPromotion = null;
+    if (promotion && tier) sendPromotionRequest(promotion, tier);
+  } else if (pendingQuote) createQuote();
+  return true;
+}
+function forgetCustomerProfile() {
+  try {
+    localStorage.removeItem(customerStorageKey());
+  } catch (error) {
+    console.warn('No se pudo borrar el perfil del navegador.', error);
+    toast('No se pudo borrar el perfil guardado en este navegador.');
+    return;
+  }
+  customerProfile = { name: '', phone: '' };
+  renderCustomerProfile();
+  toast('Se borraron tus datos guardados en este navegador.');
 }
 function chatLink(message = 'Hola, tengo una consulta sobre el catálogo de Nico the World.') {
   $('#chat-whatsapp').href = phoneUrl(message) || '#';
@@ -154,14 +424,26 @@ function chatLink(message = 'Hola, tengo una consulta sobre el catálogo de Nico
 function applyStoreBrand() {
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
-  const logo = $('#store-logo');
-  if (config.logo) logo.src = config.logo;
-  else logo.removeAttribute('src');
-  logo.classList.toggle('hidden', !config.logo);
-  $('#store-mark').classList.toggle('hidden', Boolean(config.logo));
+  const logoNodes = [$('#store-logo'), $('#footer-store-logo')];
+  logoNodes.forEach(logo => {
+    if (config.logo) {
+      logo.src = config.logo;
+      logo.alt = `Logo de ${config.storeName || 'la tienda'}`;
+    } else {
+      logo.removeAttribute('src');
+      logo.alt = '';
+    }
+    logo.classList.toggle('hidden', !config.logo);
+  });
+  document.querySelectorAll('[data-store-brand-mark]').forEach(mark => mark.classList.toggle('hidden', Boolean(config.logo)));
+  $('#store-banner-title').textContent = config.bannerTitle || 'Tu tienda, a tu estilo.';
+  $('#store-banner-subtitle').textContent = config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
+  $('#store-products-label').textContent = `SELECCIÓN ${config.initials || 'NTW'}`;
+  $('#hero-sticker-initials').textContent = config.initials || 'NTW';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
   document.documentElement.dataset.theme = config.theme || 'minimal';
+  document.documentElement.dataset.storeLayout = config.storeLayout || 'cards';
 }
 function init() {
   $('#year').textContent = new Date().getFullYear();
@@ -187,14 +469,72 @@ function init() {
     const button = event.target.closest('[data-add]');
     if (button) addItem(button.closest('[data-sku]'));
   });
+  $('#store-promotions').addEventListener('click', event => {
+    const button = event.target.closest('[data-request-promotion]');
+    if (button) requestPromotion(button.dataset.requestPromotion, button.closest('[data-public-promotion]'));
+  });
   $('#sale-type').addEventListener('change', () => {
     renderProducts();
     renderCart();
   });
+  $('#fulfillment-type').addEventListener('change', updateDeliveryFields);
+  $('#delivery-zone').addEventListener('change', updateDeliveryFields);
+  $('#order-payment-method').addEventListener('change', renderPayment);
+  $('#use-location').addEventListener('click', requestCustomerLocation);
   $('#open-cart').addEventListener('click', () => toggleDrawer(true));
   $('#close-cart').addEventListener('click', () => toggleDrawer(false));
   $('#backdrop').addEventListener('click', () => toggleDrawer(false));
   $('#send-order').addEventListener('click', sendOrder);
+  $('#edit-customer').addEventListener('click', openCustomerDialog);
+  $('#forget-customer').addEventListener('click', forgetCustomerProfile);
+  $('#customer-form').addEventListener('submit', event => {
+    event.preventDefault();
+    saveCustomerProfile();
+  });
+  $('#customer-skip').addEventListener('click', () => {
+    if (config.requireCustomerDetails) return;
+    const promotionRequest = pendingPromotion;
+    const quotePending = pendingQuote;
+    pendingPromotion = null;
+    pendingQuote = false;
+    $('#customer-dialog').close();
+    if (promotionRequest) {
+      const promotion = promotions.find(item => item.id === promotionRequest.promotionId);
+      const tier = promotion?.priceTiers[promotionRequest.tierIndex];
+      if (promotion && tier) sendPromotionRequest(promotion, tier);
+    } else if (quotePending) createQuote();
+  });
+  document.querySelectorAll('[data-close-customer]').forEach(button =>
+    button.addEventListener('click', () => {
+      $('#customer-dialog').close();
+      pendingQuote = false;
+      pendingPromotion = null;
+    })
+  );
+  $('#customer-dialog').addEventListener('close', () => {
+    if (!customerProfile.name || !customerProfile.phone) {
+      pendingQuote = false;
+      pendingPromotion = null;
+    }
+  });
+  document.querySelectorAll('[data-close-quote]').forEach(button =>
+    button.addEventListener('click', () => $('#quote-result-dialog').close())
+  );
+  $('#quote-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(lastQuoteText);
+      toast('Cotización copiada.');
+    } catch {
+      toast('No se pudo copiar. Selecciona el texto de la cotización.');
+    }
+  });
+  $('#quote-print').addEventListener('click', () => window.print());
+  $('#quote-whatsapp').addEventListener('click', event => {
+    if (event.currentTarget.getAttribute('aria-disabled') === 'true') {
+      event.preventDefault();
+      toast('Configura el WhatsApp de esta tienda en Administración.');
+    }
+  });
   $('#copy-payment').addEventListener('click', async () => {
     if (!config.paymentAccount) return;
     try {
@@ -269,6 +609,7 @@ function init() {
   getPublicData().then(data => {
     products = data.products;
     config = data.config;
+    loadStoreLocalData();
     formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 });
     applyStoreBrand();
     renderFilters();
@@ -276,7 +617,9 @@ function init() {
     $('#whatsapp-business').href = phoneUrl('Hola, tengo un negocio y quiero consultar precios al por mayor.') || '#';
     chatLink();
     renderPayment();
+    renderCart();
     if (data.demo) toast('Modo de prueba local · los pedidos son de muestra.');
+    return loadPublicExtras();
   }).catch(error => {
     $('#product-count').textContent = 'CATÁLOGO NO DISPONIBLE';
     $('#empty').classList.remove('hidden');
@@ -289,12 +632,16 @@ function init() {
       const data = await getPublicData();
       products = data.products;
       config = data.config;
+      loadStoreLocalData();
       formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 });
       applyStoreBrand();
       renderFilters();
       renderProducts();
       $('#whatsapp-business').href = phoneUrl('Hola, tengo un negocio y quiero consultar precios al por mayor.') || '#';
       chatLink();
+      renderPayment();
+      renderCart();
+      await loadPublicExtras();
     } catch (error) {
       console.warn('No se pudo actualizar el catálogo automáticamente.', error);
     }
