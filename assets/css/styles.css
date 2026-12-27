@@ -1862,13 +1862,17 @@ html[data-theme="claro"] {
 }
 .page-title .seasonal-badge { margin: 0 0 8px; }
 .store-preview .seasonal-badge { margin-bottom: 8px; }
-:root[data-season="year-end"] { --season-accent: #D99A78; }
-:root[data-season="mothers-day"] { --season-accent: #E18CA4; }
-:root[data-season="fathers-day"] { --season-accent: #80B3E6; }
-:root[data-season="childrens-day"] { --season-accent: #72BE9B; }
-:root[data-season="halloween"] { --season-accent: #B58AF2; }
-:root[data-season="black-friday"] { --season-accent: #F5BF54; }
+:root[data-season="year-end"] { --season-accent: #D99A78; --season-frame-a: #7DD3FC; --season-frame-b: #F0ABFC; --season-frame-c: #FDE68A; }
+:root[data-season="new-year"] { --season-accent: #7DD3FC; --season-frame-a: #7DD3FC; --season-frame-b: #C4B5FD; --season-frame-c: #FDE68A; }
+:root[data-season="kites"] { --season-accent: #78C7C7; --season-frame-a: #67E8F9; --season-frame-b: #FDE68A; --season-frame-c: #FB7185; }
+:root[data-season="mothers-day"] { --season-accent: #E18CA4; --season-frame-a: #F9A8D4; --season-frame-b: #C4B5FD; --season-frame-c: #FDE68A; }
+:root[data-season="fathers-day"] { --season-accent: #80B3E6; --season-frame-a: #7DD3FC; --season-frame-b: #93C5FD; --season-frame-c: #FDE68A; }
+:root[data-season="childrens-day"] { --season-accent: #72BE9B; --season-frame-a: #67E8F9; --season-frame-b: #86EFAC; --season-frame-c: #FDE68A; }
+:root[data-season="halloween"] { --season-accent: #B58AF2; --season-frame-a: #C084FC; --season-frame-b: #FB923C; --season-frame-c: #FDE68A; }
+:root[data-season="black-friday"] { --season-accent: #F5BF54; --season-frame-a: #F5BF54; --season-frame-b: #F97316; --season-frame-c: #F8FAFC; }
 .store-preview[data-season="year-end"] { --season-accent: #D99A78; }
+.store-preview[data-season="new-year"] { --season-accent: #7DD3FC; }
+.store-preview[data-season="kites"] { --season-accent: #78C7C7; }
 .store-preview[data-season="mothers-day"] { --season-accent: #E18CA4; }
 .store-preview[data-season="fathers-day"] { --season-accent: #80B3E6; }
 .store-preview[data-season="childrens-day"] { --season-accent: #72BE9B; }
@@ -1926,4 +1930,40 @@ html[data-season="black-friday"] .seasonal-badge,
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
   }
+}
+
+html[data-season] body::after {
+  position: fixed;
+  z-index: 999;
+  inset: 7px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background:
+    linear-gradient(var(--bg), var(--bg)) padding-box,
+    conic-gradient(from 0deg, var(--season-frame-a), var(--season-frame-b), var(--season-frame-c), var(--season-frame-a)) border-box;
+  box-shadow: inset 0 0 22px color-mix(in srgb, var(--season-frame-b) 18%, transparent);
+  content: "";
+  pointer-events: none;
+  animation: seasonal-frame-shimmer 9s ease-in-out infinite;
+}
+html[data-season] .account-dialog::before,
+html[data-season] #onboarding-panel::before {
+  position: absolute;
+  z-index: 0;
+  inset: 7px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background:
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    conic-gradient(from 0deg, var(--season-frame-a), var(--season-frame-b), var(--season-frame-c), var(--season-frame-a)) border-box;
+  content: "";
+  pointer-events: none;
+}
+html[data-season] #onboarding-panel { position: relative; }
+@keyframes seasonal-frame-shimmer {
+  0%, 100% { filter: hue-rotate(0deg); }
+  50% { filter: hue-rotate(18deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-season] body::after { animation: none; }
 }

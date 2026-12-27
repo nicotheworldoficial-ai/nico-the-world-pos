@@ -76,16 +76,39 @@ export function getActivePromotions(promotions, value = new Date()) {
 function calendarSeason(value) {
   const { year, month, day } = bogotaDateParts(value);
   const currentDay = dateKey(year, month, day);
-  if (month === 12 || month === 1) {
-    const isYearEndClose = month === 12 && day >= 27;
+  if (month === 12) {
+    const isYearEndClose = day >= 25;
     return {
       id: 'year-end',
-      label: isYearEndClose ? 'FELIZ FIN DE AÑO' : 'FIN DE AÑO · NAVIDAD',
-      ribbon: isYearEndClose ? 'FELIZ FIN DE AÑO · COLOMBIA' : '',
+      label: isYearEndClose ? 'FELIZ FIN DE AÑO' : 'TEMPORADA NAVIDAD',
+      ribbon: isYearEndClose ? 'FELIZ FIN DE AÑO · COLOMBIA' : 'TEMPORADA NAVIDAD · COLOMBIA',
       isYearEndClose
     };
   }
-  if (month === 10) return { id: 'halloween', label: 'TEMPORADA HALLOWEEN' };
+  if (month === 1) {
+    return {
+      id: 'new-year',
+      label: 'FELIZ AÑO NUEVO',
+      ribbon: 'FELIZ AÑO NUEVO · COLOMBIA',
+      isYearEndClose: false
+    };
+  }
+  if (month === 8) {
+    return {
+      id: 'kites',
+      label: 'TEMPORADA DE COMETAS',
+      ribbon: 'TEMPORADA DE COMETAS · COLOMBIA',
+      isYearEndClose: false
+    };
+  }
+  if (month === 10) {
+    return {
+      id: 'halloween',
+      label: 'TEMPORADA HALLOWEEN',
+      ribbon: 'TEMPORADA HALLOWEEN · COLOMBIA',
+      isYearEndClose: false
+    };
+  }
   const events = [
     {
       id: 'childrens-day',
@@ -110,7 +133,12 @@ function calendarSeason(value) {
     const eventDay = dateKey(year, item.month, item.day);
     return currentDay >= dayBefore(year, item.month, item.day, 6) && currentDay <= eventDay;
   });
-  return event ? { id: event.id, label: event.label } : null;
+  return event ? {
+    id: event.id,
+    label: event.label,
+    ribbon: `${event.label} · COLOMBIA`,
+    isYearEndClose: false
+  } : null;
 }
 
 export function getSeasonalExperience(mode, promotions = [], value = new Date()) {

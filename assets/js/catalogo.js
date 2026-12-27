@@ -36,7 +36,7 @@ function openProductVideo(sku) {
   const fileUrl = getPromotionVideoFileUrl(videoUrl);
   $('#product-video-title').textContent = product.name;
   $('#product-video-content').innerHTML = embedUrl
-    ? `<iframe src="${esc(embedUrl)}" title="Video de ${esc(product.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>`
+    ? `<iframe src="${esc(embedUrl)}" title="Video de ${esc(product.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-presentation" allow="fullscreen"></iframe>`
     : fileUrl
       ? `<video src="${esc(fileUrl)}" controls playsinline preload="metadata"></video>`
       : `<a class="button button-outline" href="${esc(videoUrl)}" target="_blank" rel="noopener noreferrer">Abrir video ↗</a>`;
@@ -45,7 +45,7 @@ function openProductVideo(sku) {
 function promotionMediaMarkup(promotion) {
   if (promotion.mediaType === 'video') {
     const embedUrl = getPromotionVideoEmbedUrl(promotion.mediaUrl);
-    if (embedUrl) return `<iframe src="${esc(embedUrl)}" title="Video de ${esc(promotion.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>`;
+    if (embedUrl) return `<iframe src="${esc(embedUrl)}" title="Video de ${esc(promotion.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-presentation" allow="fullscreen"></iframe>`;
     const fileUrl = getPromotionVideoFileUrl(promotion.mediaUrl);
     if (fileUrl) return `<video src="${esc(fileUrl)}" controls playsinline preload="none"></video>`;
     const link = normalizePublicLink(promotion.mediaUrl);

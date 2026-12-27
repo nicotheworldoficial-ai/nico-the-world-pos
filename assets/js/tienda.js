@@ -247,7 +247,7 @@ function renderMerchandisingSections() {
 function promotionMediaMarkup(promotion) {
   if (promotion.mediaType === 'video') {
     const embedUrl = getPromotionVideoEmbedUrl(promotion.mediaUrl);
-    if (embedUrl) return `<iframe src="${esc(embedUrl)}" title="Video de ${esc(promotion.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>`;
+    if (embedUrl) return `<iframe src="${esc(embedUrl)}" title="Video de ${esc(promotion.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-presentation" allow="fullscreen"></iframe>`;
     const fileUrl = getPromotionVideoFileUrl(promotion.mediaUrl);
     if (fileUrl) return `<video src="${esc(fileUrl)}" controls playsinline preload="none"></video>`;
     const link = normalizePublicLink(promotion.mediaUrl);
