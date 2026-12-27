@@ -747,6 +747,51 @@ function renderDeliveries() {
     return `<tr data-delivery-row="${esc(delivery.id)}"><td><a href="${esc(deliveryTrackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener"><b>${esc(delivery.trackingCode)}</b></a><br><small>${fmtDate(delivery.createdAt)}</small></td><td><b>${esc(delivery.customerName)}</b><br><small>${esc(delivery.customerPhone)} · ${esc(delivery.address || 'Recoger en tienda')}</small></td><td>${delivery.fulfillmentType === 'pickup' ? 'Recoger' : 'Domicilio'}<br><small>${esc(zone?.name || '—')} · ${money(delivery.estimatedFee)}</small></td><td>${esc(delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia')}<br><small>Pedido ${money(delivery.orderTotal)}</small></td><td><select data-delivery-courier aria-label="Domiciliario"><option value="">Sin asignar</option>${data.couriers.filter(item => item.active).map(item => `<option value="${esc(item.id)}" ${item.id === delivery.courierId ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select>${courier ? `<small>${esc(courier.phone)}</small>` : ''}</td><td><select data-delivery-status aria-label="Estado">${statuses.map(status => `<option value="${status}" ${status === delivery.status ? 'selected' : ''}>${status.replace('_', ' ')}</option>`).join('')}</select></td><td><input data-delivery-fee type="number" min="0" step="500" value="${esc(delivery.finalFee ?? '')}" placeholder="${Number(delivery.estimatedFee)}"></td><td><button class="small-action" data-save-delivery="${esc(delivery.id)}">Guardar</button></td></tr>`;
   }).join('') || '<tr><td colspan="9">Todavía no hay pedidos de domicilio.</td></tr>';
 }
+async function inspectHeroMediaResolution(file) {
+  const form = $('#settings-form');
+  const input = form.elements.heroImageFile;
+  const submitButton = form.querySelector('button[type=submit],button:not([type])');
+  const status = $('#hero-image-settings-status');
+  const isCurrentFile = () => input.files[0] === file && !submitButton?.disabled;
+  status.textContent = `Revisando resolución local de ${file.name}…`;
+  status.classList.remove('warning');
+  let source = '';
+  let width;
+  let height;
+  try {
+    source = URL.createObjectURL(file);
+    if (file.type.startsWith('video/')) {
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      ({ width, height } = await new Promise((resolve, reject) => {
+        video.onloadedmetadata = () => resolve({ width: video.videoWidth, height: video.videoHeight });
+        video.onerror = () => reject(new Error('El navegador no pudo leer los metadatos de resolución del video.'));
+        video.src = source;
+      }));
+    } else {
+      const image = new Image();
+      ({ width, height } = await new Promise((resolve, reject) => {
+        image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+        image.onerror = () => reject(new Error('El navegador no pudo leer la resolución de la imagen.'));
+        image.src = source;
+      }));
+    }
+    if (!isCurrentFile()) return;
+    const lowResolution = width < 1280;
+    status.textContent = `${file.name} · ${width} × ${height}px · ${(file.size / (1024 * 1024)).toFixed(1)} MiB. ${
+      lowResolution
+        ? 'Resolución menor de 1280px: puede verse pixelado en un banner ancho; se puede guardar de todas formas.'
+        : 'Resolución adecuada para un banner ancho.'
+    } Se enviará el original, sin recorte ni compresión del cliente.`;
+    status.classList.toggle('warning', lowResolution);
+  } catch (error) {
+    if (!isCurrentFile()) return;
+    status.textContent = `${file.name}. No se pudo leer la resolución local (${error.message}); el guardado sigue habilitado.`;
+    status.classList.add('warning');
+  } finally {
+    if (source) URL.revokeObjectURL(source);
+  }
+}
 function syncSettingsPreview() {
   const form = $('#settings-form');
   const preview = $('#store-preview-frame');
@@ -1097,7 +1142,7 @@ async function withBusy(button, action) {
     if (button.closest('#onboarding-panel')) $('#onboarding-note').textContent = error.message;
     if (button.closest('#password-recovery-panel')) $('#password-reset-note').textContent = error.message;
     if (button.closest('#settings-form')) {
-      $('#settings-note').textContent = `${error.message} Los cambios siguen en el formulario; puedes pegar una URL HTTPS pública de imagen/video o elegir otro destino de almacenamiento.`;
+      $('#settings-note').textContent = `${error.message} Los cambios siguen en el formulario; puedes pegar una URL HTTPS pública o enlace compatible, o comprimir el archivo antes de reintentar.`;
       $('#hero-image-settings-status').textContent = error.message;
       $('#hero-image-settings-status').classList.add('warning');
     }
@@ -1105,7 +1150,7 @@ async function withBusy(button, action) {
       $('#product-note').textContent = `${error.message} Los datos no se borraron; puedes conservar el producto y probar una URL pública de imagen.`;
     }
     if (button.closest('#promotion-form')) {
-      $('#promotion-note').textContent = `${error.message} Los datos no se borraron; puedes conservar la promoción y pegar una URL HTTPS pública.`;
+      $('#promotion-note').textContent = `${error.message} Los datos no se borraron; puedes pegar una URL HTTPS/embed compatible o comprimir el archivo antes de reintentar.`;
       $('#promotion-media-status').textContent = error.message;
       $('#promotion-media-status').classList.add('warning');
     }
@@ -2168,14 +2213,17 @@ function init() {
       settingsPreviewHeroFile = null;
       if (settingsPreviewHeroUrl) URL.revokeObjectURL(settingsPreviewHeroUrl);
       settingsPreviewHeroUrl = '';
+      $('#hero-image-settings-status').textContent = event.target.value.trim()
+        ? 'Se usará el enlace de imagen o video indicado; la validación y persistencia se confirman al guardar.'
+        : 'Elige un archivo o pega una URL HTTPS de imagen/video. El guardado no aplica recortes ni compresión.';
+      $('#hero-image-settings-status').classList.remove('warning');
     }
     syncSettingsPreview();
   });
   $('#settings-form').addEventListener('change', event => {
     if (event.target.name === 'heroImageFile' && event.target.files[0]) {
       event.currentTarget.elements.heroMediaType.value = event.target.files[0].type.startsWith('video/') ? 'video' : 'image';
-      $('#hero-image-settings-status').textContent = `${event.target.files[0].name} · ${(event.target.files[0].size / (1024 * 1024)).toFixed(1)} MiB. Se enviará a Storage sin recorte ni compresión del cliente.`;
-      $('#hero-image-settings-status').classList.remove('warning');
+      void inspectHeroMediaResolution(event.target.files[0]);
     }
     syncSettingsPreview();
   });
