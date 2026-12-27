@@ -30,6 +30,12 @@ async function supabaseRequest(path, options = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+function isMissingColumnError(error, column) {
+  const message = String(error?.message || error).toLowerCase();
+  return message.includes(column.toLowerCase())
+    && (/pgrst204|42703|does not exist|schema cache|could not find/.test(message));
+}
+
 async function supabaseAuth(path, body) {
   ensureSupabase();
   const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/${path}`, {
@@ -87,12 +93,24 @@ async function supabaseStoreContext(token) {
   const activeContext = Array.isArray(contexts) ? contexts[0] : contexts;
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
-  const stores = await supabaseRequest(
-    `stores?select=id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link&id=eq.${membership.store_id}`,
-    { token }
-  );
+  const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
+  let stores;
+  let publicHomeContentAvailable = true;
+  try {
+    stores = await supabaseRequest(
+      `stores?select=${storeFields},public_home_content&id=eq.${membership.store_id}`,
+      { token }
+    );
+  } catch (error) {
+    if (!isMissingColumnError(error, 'public_home_content')) throw error;
+    publicHomeContentAvailable = false;
+    stores = await supabaseRequest(
+      `stores?select=${storeFields}&id=eq.${membership.store_id}`,
+      { token }
+    );
+  }
   if (!stores?.length) throw new Error('No se encontró la tienda vinculada.');
-  return { user, membership, store: stores[0], isRoot: activeContext.is_root === true };
+  return { user, membership, store: stores[0], isRoot: activeContext.is_root === true, publicHomeContentAvailable };
 }
 
 async function supabaseResolvedAccount(token) {
@@ -141,6 +159,62 @@ function parsePaymentConfig(value) {
   if (!value) return {};
   if (typeof value === 'object') return value;
   try { return JSON.parse(value); } catch { return {}; }
+}
+
+export const DEFAULT_PUBLIC_HOME_CONTENT = Object.freeze({
+  features: Object.freeze([
+    Object.freeze({ title: 'Catálogo actualizado', description: 'Productos, variantes y disponibilidad en una vitrina con tu marca.' }),
+    Object.freeze({ title: 'Domicilios', description: 'Organiza zonas, tarifas de referencia y coordinación de entregas.' }),
+    Object.freeze({ title: 'Seguimiento', description: 'Comparte códigos para que tus clientes consulten el estado de su entrega.' }),
+    Object.freeze({ title: 'Escalas y promociones', description: 'Publica precios por cantidad y promociones independientes del inventario.' })
+  ]),
+  ctaLabel: 'Explorar productos',
+  ctaAction: 'products'
+});
+
+export function normalizePublicHomeContent(value) {
+  if (value == null || value === '') {
+    return {
+      features: DEFAULT_PUBLIC_HOME_CONTENT.features.map(feature => ({ ...feature })),
+      ctaLabel: DEFAULT_PUBLIC_HOME_CONTENT.ctaLabel,
+      ctaAction: DEFAULT_PUBLIC_HOME_CONTENT.ctaAction
+    };
+  }
+  let content = value;
+  if (typeof content === 'string') content = JSON.parse(content);
+  if (!content || typeof content !== 'object' || Array.isArray(content)) {
+    throw new Error('La presentación pública guardada no tiene un formato válido.');
+  }
+  const features = content.features;
+  if (!Array.isArray(features) || features.length !== 4) {
+    throw new Error('La presentación pública debe tener exactamente cuatro tarjetas.');
+  }
+  const normalizedFeatures = features.map((feature, index) => {
+    if (!feature || typeof feature !== 'object' || Array.isArray(feature)) {
+      throw new Error(`La tarjeta ${index + 1} de la portada no es válida.`);
+    }
+    const title = String(feature.title || '').trim();
+    const description = String(feature.description || '').trim();
+    if (!title || title.length > 60 || !description || description.length > 180) {
+      throw new Error(`Revisa el título y la descripción de la tarjeta ${index + 1}.`);
+    }
+    return { title, description };
+  });
+  const ctaLabel = String(content.cta_label ?? content.ctaLabel ?? '').trim();
+  const ctaAction = String(content.cta_action ?? content.ctaAction ?? '');
+  if (!ctaLabel || ctaLabel.length > 60 || !['products', 'login', 'register-business'].includes(ctaAction)) {
+    throw new Error('El texto o destino del botón principal de la portada no es válido.');
+  }
+  return { features: normalizedFeatures, ctaLabel, ctaAction };
+}
+
+export function serializePublicHomeContent(value) {
+  const content = normalizePublicHomeContent(value);
+  return {
+    features: content.features.map(feature => ({ ...feature })),
+    cta_label: content.ctaLabel,
+    cta_action: content.ctaAction
+  };
 }
 
 export function normalizePublicImageUrl(value) {
@@ -201,6 +275,7 @@ function publicConfig(store) {
     storeLayout: store.store_layout || 'cards',
     bannerTitle: store.banner_title || 'Tu tienda, a tu estilo.',
     bannerSubtitle: store.banner_subtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+    publicHomeContent: normalizePublicHomeContent(store.public_home_content),
     headingFont: store.brand_heading_font === 'rounded' ? 'rounded' : 'sans',
     textureUrl: normalizePublicImageUrl(store.brand_texture_url),
     instagramUrl: normalizePublicLink(store.instagram_url),
@@ -403,6 +478,8 @@ async function supabaseAdminData(token) {
     storeLayout: store.store_layout || 'cards',
     bannerTitle: store.banner_title || 'Tu tienda, a tu estilo.',
     bannerSubtitle: store.banner_subtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+    publicHomeContent: normalizePublicHomeContent(store.public_home_content),
+    publicHomeContentAvailable: context.publicHomeContentAvailable,
     headingFont: store.brand_heading_font === 'rounded' ? 'rounded' : 'sans',
     textureUrl: normalizePublicImageUrl(store.brand_texture_url),
     instagramUrl: normalizePublicLink(store.instagram_url),
@@ -500,7 +577,13 @@ async function supabaseAdminData(token) {
       plan: row.plan,
       planExpiresAt: row.plan_expires_at || '',
       approvedAt: row.approved_at || '',
-      memberCount: Number(row.active_member_count) || 0
+      memberCount: Number(row.member_count ?? row.active_member_count) || 0,
+      createdAt: row.created_at || '',
+      parentStoreId: row.parent_store_id || '',
+      parentStoreSlug: row.parent_store_slug || '',
+      predatesHierarchy: typeof row.predates_hierarchy === 'boolean' ? row.predates_hierarchy : null,
+      storeActive: typeof row.is_store_active === 'boolean' ? row.is_store_active : null,
+      activeUntil: row.active_until || ''
     })),
     purchaseRelationships: (purchaseRelationships || []).map(row => ({
       id: row.relationship_id,
@@ -1278,45 +1361,62 @@ async function supabasePostAction(payload) {
     }
     case 'saveConfig': {
       const config = payload.config || {};
-      const savedStores = await supabaseRequest(`stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,whatsapp,currency,public_payment_link`, {
-        method: 'PATCH',
-        token: payload.token,
-        headersExtra: { Prefer: 'return=representation' },
-        body: {
-          name: config.storeName,
-          brand_initials: config.initials || 'NTW',
-          whatsapp: config.whatsapp || '',
-          currency: config.currency || 'COP',
-          logo_url: normalizePublicImageUrl(config.logo) || null,
-          theme: config.theme || 'oscuro',
-          catalog_layout: config.catalogLayout || 'tarjetas-ntw',
-          store_layout: config.storeLayout || 'cards',
-          banner_title: config.bannerTitle || 'Tu tienda, a tu estilo.',
-          banner_subtitle: config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
-          require_customer_details: config.requireCustomerDetails === true,
-          brand_heading_font: config.headingFont === 'rounded' ? 'rounded' : 'sans',
-          brand_texture_url: config.textureUrl || null,
-          instagram_url: config.instagramUrl || null,
-          tiktok_url: config.tiktokUrl || null,
-          facebook_url: config.facebookUrl || null,
-          youtube_url: config.youtubeUrl || null,
-          primary_color: config.primaryColor || '#111310',
-          accent_color: config.accentColor || '#c8f169',
-          footer: config.footer || '',
-          payment_provider: config.paymentProvider || 'manual',
-          public_payment_link: normalizePublicLink(config.paymentLink) || null,
-          payment_config: {
-            account: config.paymentAccount || '',
-            instructions: config.paymentInstructions || '',
-            receipt_whatsapp: config.paymentReceiptWhatsapp !== false
-          },
-          onboarding_complete: true
-        }
-      });
+      const storeSelect = `stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,whatsapp,currency,public_payment_link`;
+      const body = {
+        name: config.storeName,
+        brand_initials: config.initials || 'NTW',
+        whatsapp: config.whatsapp || '',
+        currency: config.currency || 'COP',
+        logo_url: normalizePublicImageUrl(config.logo) || null,
+        theme: config.theme || 'oscuro',
+        catalog_layout: config.catalogLayout || 'tarjetas-ntw',
+        store_layout: config.storeLayout || 'cards',
+        banner_title: config.bannerTitle || 'Tu tienda, a tu estilo.',
+        banner_subtitle: config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+        require_customer_details: config.requireCustomerDetails === true,
+        brand_heading_font: config.headingFont === 'rounded' ? 'rounded' : 'sans',
+        brand_texture_url: config.textureUrl || null,
+        instagram_url: config.instagramUrl || null,
+        tiktok_url: config.tiktokUrl || null,
+        facebook_url: config.facebookUrl || null,
+        youtube_url: config.youtubeUrl || null,
+        primary_color: config.primaryColor || '#111310',
+        accent_color: config.accentColor || '#c8f169',
+        footer: config.footer || '',
+        payment_provider: config.paymentProvider || 'manual',
+        public_payment_link: normalizePublicLink(config.paymentLink) || null,
+        payment_config: {
+          account: config.paymentAccount || '',
+          instructions: config.paymentInstructions || '',
+          receipt_whatsapp: config.paymentReceiptWhatsapp !== false
+        },
+        onboarding_complete: true
+      };
+      let homeContentSaved = config.publicHomeContentAvailable !== false;
+      if (homeContentSaved) body.public_home_content = serializePublicHomeContent(config.publicHomeContent);
+      let savedStores;
+      try {
+        savedStores = await supabaseRequest(storeSelect, {
+          method: 'PATCH',
+          token: payload.token,
+          headersExtra: { Prefer: 'return=representation' },
+          body
+        });
+      } catch (error) {
+        if (!homeContentSaved || !isMissingColumnError(error, 'public_home_content')) throw error;
+        delete body.public_home_content;
+        homeContentSaved = false;
+        savedStores = await supabaseRequest(storeSelect, {
+          method: 'PATCH',
+          token: payload.token,
+          headersExtra: { Prefer: 'return=representation' },
+          body
+        });
+      }
       if (savedStores?.length !== 1) {
         throw new Error('Supabase no confirmó cambios en la tienda. Verifica que tu usuario tenga rol de propietario o administrador y que la migración de personalización esté aplicada.');
       }
-      return { saved: true };
+      return { saved: true, publicHomeContentSaved: homeContentSaved };
     }
     case 'importProducts': {
       const products = Array.isArray(payload.products) ? payload.products : [];

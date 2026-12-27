@@ -1,4 +1,4 @@
-import { applyBrandContrast, getAdminData, getContrastText, getPublicData, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastText, getPublicData, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -351,6 +351,7 @@ function calculatePosTotal() {
 function renderSettings() {
   const form = $('#settings-form');
   const config = currentData().config || {};
+  const homeContent = normalizePublicHomeContent(config.publicHomeContent);
   form.elements.storeName.value = config.storeName || '';
   form.elements.initials.value = config.initials || 'NTW';
   form.elements.adminEmail.value = config.adminEmail || '';
@@ -368,6 +369,19 @@ function renderSettings() {
   form.elements.footer.value = config.footer || '';
   form.elements.bannerTitle.value = config.bannerTitle || 'Tu tienda, a tu estilo.';
   form.elements.bannerSubtitle.value = config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
+  homeContent.features.forEach((feature, index) => {
+    form.elements[`homeFeatureTitle${index + 1}`].value = feature.title;
+    form.elements[`homeFeatureDescription${index + 1}`].value = feature.description;
+  });
+  form.elements.homeCtaLabel.value = homeContent.ctaLabel;
+  form.elements.homeCtaAction.value = homeContent.ctaAction;
+  const publicHomeContentAvailable = config.publicHomeContentAvailable !== false;
+  const homeContentStatus = $('#public-home-content-status');
+  homeContentStatus.textContent = publicHomeContentAvailable
+    ? 'Edita la información pública que aparece antes del inicio de sesión.'
+    : 'Aplica 20261226090000_public_storefront_content.sql en Supabase para habilitar el guardado de estas tarjetas y del botón principal.';
+  homeContentStatus.classList.toggle('warning', !publicHomeContentAvailable);
+  form.querySelectorAll('[data-home-content]').forEach(control => { control.disabled = !publicHomeContentAvailable; });
   form.elements.requireCustomerDetails.checked = config.requireCustomerDetails === true;
   form.elements.theme.value = config.theme || 'oscuro';
   form.elements.catalogLayout.value = config.catalogLayout || 'tarjetas-ntw';
@@ -434,24 +448,54 @@ function renderEcosystemStores() {
   const stores = currentData().ecosystems || [];
   const list = $('#ecosystem-store-list');
   if (!list) return;
-  const visibleStores = stores.filter(store => store.status !== 'active' || store.memberCount > 0);
-  const emptyActiveStores = stores.length - visibleStores.length;
-  const storeCards = visibleStores.map(store => {
+  const counts = { active: 0, pending: 0, suspended: 0, deleted: 0, unknown: 0 };
+  stores.forEach(store => {
+    if (Object.hasOwn(counts, store.status)) counts[store.status]++;
+    else counts.unknown++;
+  });
+  const memberlessStores = stores.filter(store => store.memberCount === 0).length;
+  const disabledStores = stores.filter(store => store.storeActive === false).length;
+  const unknownOperationalStores = stores.filter(store => store.storeActive == null).length;
+  $('#ecosystem-store-summary').textContent = `${stores.length} tienda(s) hija(s) directa(s) · estado del ecosistema: ${counts.active} activa(s), ${counts.pending} pendiente(s), ${counts.suspended} suspendida(s), ${counts.deleted} eliminada(s), ${counts.unknown} desconocida(s) · ${memberlessStores} sin filas de membresía · stores.active=false: ${disabledStores} · estado operativo no disponible: ${unknownOperationalStores}`;
+  const storeCards = stores.map(store => {
     const expires = store.planExpiresAt ? new Date(store.planExpiresAt) : null;
     const daysLeft = expires && !Number.isNaN(expires.getTime())
       ? Math.max(0, Math.ceil((expires.getTime() - Date.now()) / 86400000))
       : null;
+    const planExpired = expires && !Number.isNaN(expires.getTime()) && expires <= new Date();
     const validity = store.plan === 'pro'
-      ? expires ? `Pro vence ${fmtDate(store.planExpiresAt)} · ${daysLeft} día(s)` : 'Pro sin fecha de vencimiento'
+      ? expires ? planExpired ? `Pro vencido ${fmtDate(store.planExpiresAt)}` : `Pro vence ${fmtDate(store.planExpiresAt)} · ${daysLeft} día(s)` : 'Pro sin fecha de vencimiento'
       : 'Estándar sin vencimiento';
     const state = store.status === 'active' ? 'Activo'
       : store.status === 'pending' ? 'Pendiente de aprobación'
-        : store.status === 'suspended' ? 'Suspendido' : 'Eliminado (reversible)';
+        : store.status === 'suspended' ? 'Suspendido'
+          : store.status === 'deleted' ? 'Eliminado (reversible)' : `Estado: ${esc(store.status || 'desconocido')}`;
     const nextStatus = store.status === 'active' ? 'suspended' : 'active';
-    const action = nextStatus === 'active' ? 'Aprobar / activar' : 'Suspender';
-    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · ${validity} · ${store.memberCount} miembro(s)</small></div><span class="status-pill ${store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive'}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
+    const action = store.status === 'deleted' ? 'Restaurar'
+      : nextStatus === 'active' ? 'Aprobar / activar' : 'Suspender';
+    const lineage = store.predatesHierarchy === true
+      ? 'Alta anterior al corte · verificar origen'
+      : store.predatesHierarchy === false
+        ? 'Alta posterior al corte de jerarquía'
+        : 'Origen de alta no confirmado';
+    const parentSlug = store.parentStoreSlug || currentData().config?.slug || 'no disponible';
+    const memberLabel = store.memberCount === 0
+      ? 'Sin filas de membresía'
+      : `${store.memberCount} fila(s) en store_members`;
+    const created = store.createdAt ? ` · creada ${fmtDate(store.createdAt)}` : '';
+    const operationalState = store.storeActive === false
+      ? 'Deshabilitada en stores.active'
+      : store.storeActive !== true
+        ? 'Estado stores.active no disponible'
+        : store.activeUntil && new Date(store.activeUntil) <= new Date()
+          ? `Vigencia operativa vencida ${fmtDate(store.activeUntil)}`
+          : store.activeUntil
+            ? `Operativa hasta ${fmtDate(store.activeUntil)}`
+            : 'Operativa sin vencimiento';
+    const statusClass = store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive';
+    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small></div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
   }).join('');
-  list.innerHTML = `${storeCards || '<p class="form-note">No hay negocios registrados en este ecosistema todavía.</p>'}${emptyActiveStores ? `<p class="form-note">Se ocultaron ${emptyActiveStores} registro(s) activos sin miembros para no mostrarlos como negocios registrados. No se eliminó ningún dato.</p>` : ''}`;
+  list.innerHTML = storeCards || '<p class="form-note">No hay tiendas hijas directas vinculadas a este ecosistema.</p>';
 }
 function renderPurchaseRelationships() {
   const list = $('#purchase-relationship-list');
@@ -663,6 +707,14 @@ function syncSettingsPreview() {
   $('#store-preview-name').textContent = form.elements.storeName.value || 'Mi tienda';
   $('#store-preview-title').textContent = form.elements.bannerTitle.value || 'Tu tienda, a tu estilo.';
   $('#store-preview-subtitle').textContent = form.elements.bannerSubtitle.value || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
+  const previewFeatures = $('#store-preview-features');
+  previewFeatures.innerHTML = [1, 2, 3, 4].map(index => {
+    const fallback = DEFAULT_PUBLIC_HOME_CONTENT.features[index - 1];
+    const title = form.elements[`homeFeatureTitle${index}`].value || fallback.title;
+    const description = form.elements[`homeFeatureDescription${index}`].value || fallback.description;
+    return `<article><b>${esc(title)}</b><span>${esc(description)}</span></article>`;
+  }).join('');
+  $('#store-preview-home-cta').textContent = form.elements.homeCtaLabel.value || DEFAULT_PUBLIC_HOME_CONTENT.ctaLabel;
   const logo = $('#store-preview-logo');
   logo.replaceChildren();
   const logoStatus = $('#logo-preview-status');
@@ -1761,6 +1813,23 @@ function init() {
     $('#settings-note').textContent = 'Guardando configuración…';
     await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
       const config = Object.fromEntries(new FormData(form).entries());
+      config.publicHomeContentAvailable = currentData().config?.publicHomeContentAvailable !== false;
+      config.publicHomeContent = config.publicHomeContentAvailable
+        ? normalizePublicHomeContent({
+          features: [1, 2, 3, 4].map(index => ({
+            title: config[`homeFeatureTitle${index}`],
+            description: config[`homeFeatureDescription${index}`]
+          })),
+          ctaLabel: config.homeCtaLabel,
+          ctaAction: config.homeCtaAction
+        })
+        : normalizePublicHomeContent(currentData().config?.publicHomeContent);
+      [1, 2, 3, 4].forEach(index => {
+        delete config[`homeFeatureTitle${index}`];
+        delete config[`homeFeatureDescription${index}`];
+      });
+      delete config.homeCtaLabel;
+      delete config.homeCtaAction;
       config.initials = config.initials.trim() || 'NTW';
       config.bannerTitle = config.bannerTitle.trim() || 'Tu tienda, a tu estilo.';
       config.bannerSubtitle = config.bannerSubtitle.trim() || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
@@ -1794,13 +1863,15 @@ function init() {
         config.textureUrl = await uploadImage(textureFile, 'texture');
         form.elements.textureUrl.value = config.textureUrl;
       }
-      await mutate({ action: 'saveConfig', config });
+      const saveResult = await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
       const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'facebookUrl', 'youtubeUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
+      const homeContentMismatch = saveResult.publicHomeContentSaved
+        && JSON.stringify(saved.publicHomeContent) !== JSON.stringify(config.publicHomeContent);
       const paymentReceiptMismatch = saved.paymentReceiptWhatsapp !== config.paymentReceiptWhatsapp;
-      if (mismatchedField || paymentReceiptMismatch) throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || 'paymentReceiptWhatsapp'}». Revisa permisos y vuelve a intentarlo.`);
+      if (mismatchedField || homeContentMismatch || paymentReceiptMismatch) throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || (homeContentMismatch ? 'publicHomeContent' : 'paymentReceiptWhatsapp')}». Revisa permisos y vuelve a intentarlo.`);
       form.elements.logoFile.value = '';
       form.elements.textureFile.value = '';
       settingsPreviewFile = null;
@@ -1810,8 +1881,10 @@ function init() {
       if (settingsPreviewTextureUrl) URL.revokeObjectURL(settingsPreviewTextureUrl);
       settingsPreviewTextureUrl = '';
       syncSettingsPreview();
-      $('#settings-note').textContent = 'Configuración guardada correctamente.';
-      toast('Configuración guardada.');
+      $('#settings-note').textContent = saveResult.publicHomeContentSaved
+        ? 'Configuración y portada guardadas correctamente.'
+        : 'Configuración guardada. Las tarjetas y el botón principal quedan pendientes de aplicar la migración de portada.';
+      toast(saveResult.publicHomeContentSaved ? 'Configuración guardada.' : 'Configuración guardada; portada pendiente de migración.');
     });
   });
   $('#settings-form').addEventListener('input', event => {

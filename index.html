@@ -25,21 +25,14 @@
       <div class="welcome-metrics"><article><b id="welcome-product-count">—</b><span>productos disponibles</span></article><article><b>POS</b><span>ventas e inventario</span></article><article><b>Domicilios</b><span>zonas y seguimiento</span></article></div>
     </section>
     <section class="hero">
-      <div class="hero-copy"><div class="eyebrow"><i></i> INVENTARIO ACTUALIZADO</div><h1 id="store-banner-title">Tu tienda, a tu estilo.</h1><p id="store-banner-subtitle">Productos seleccionados, precios claros y disponibilidad actualizada.</p><a class="button button-lime" href="#productos">Explorar productos <span>↓</span></a></div>
+      <div class="hero-copy"><div class="eyebrow"><i></i> INVENTARIO ACTUALIZADO</div><h1 id="store-banner-title">Tu tienda, a tu estilo.</h1><p id="store-banner-subtitle">Productos seleccionados, precios claros y disponibilidad actualizada.</p><a class="button button-lime" id="store-hero-cta" href="#productos">Explorar productos <span>↓</span></a></div>
       <div class="hero-art" aria-hidden="true"><div class="hero-orbit"></div><div class="hero-device"><span></span></div><div class="hero-sticker"><span id="hero-sticker-initials">NTW</span><br><b>SELECCIÓN</b></div></div>
       <div class="hero-foot"><span>COMPRA FÁCIL · ATENCIÓN DIRECTA</span><span>CATÁLOGO ACTUALIZADO ↘</span></div>
     </section>
     <section class="platform-benefits section-shell" aria-labelledby="platform-benefits-title">
       <div class="section-heading"><div><div class="eyebrow">NTW POS · HERRAMIENTAS PARA TU NEGOCIO</div><h2 id="platform-benefits-title">Todo conectado para vender mejor<span class="lime-period">.</span></h2></div><p>Colombia · Operación en COP</p></div>
       <p class="platform-benefits-intro">Además de una vitrina con tu marca, puedes organizar la operación de tu negocio desde un solo lugar. Las capacidades y límites dependen del plan activo.</p>
-      <div class="platform-feature-grid">
-        <article class="platform-feature-card"><span aria-hidden="true">01</span><h3>Tienda y catálogo</h3><p>Presenta tus productos, sabores, precios y disponibilidad con tu marca.</p></article>
-        <article class="platform-feature-card"><span aria-hidden="true">02</span><h3>POS e inventario</h3><p>Registra ventas, administra existencias y consulta el movimiento de tu tienda.</p></article>
-        <article class="platform-feature-card"><span aria-hidden="true">03</span><h3>Pedidos por WhatsApp</h3><p>Recibe solicitudes desde la tienda y comparte listas de precios actualizadas.</p></article>
-        <article class="platform-feature-card"><span aria-hidden="true">04</span><h3>Domicilios y seguimiento</h3><p>Configura zonas, coordina entregas y comparte códigos de seguimiento.</p></article>
-        <article class="platform-feature-card"><span aria-hidden="true">05</span><h3>Clientes y promociones</h3><p>Organiza contactos y publica promociones según las funciones de tu plan.</p></article>
-        <article class="platform-feature-card"><span aria-hidden="true">06</span><h3>Crece con Pro</h3><p>Más capacidad, promociones programadas y herramientas avanzadas disponibles con activación Pro.</p></article>
-      </div>
+      <div class="platform-feature-grid" id="public-home-features"></div>
       <div class="platform-plan-row">
         <article class="platform-plan-card"><span class="plan-label">ESTÁNDAR</span><h3>Lo esencial para empezar</h3><p>Vitrina con marca propia, pedidos por WhatsApp, POS, inventario, CRM básico, promociones acotadas y configuración manual de cobros.</p></article>
         <article class="platform-plan-card platform-plan-card-pro"><span class="plan-label">PRO</span><h3>Más capacidad para crecer</h3><p>Personalización avanzada, promociones programadas, operación ampliada de domicilios y preparación para roles y enlaces comerciales de pago.</p></article>
@@ -126,8 +119,8 @@
       <div class="dialog-heading"><div><div class="eyebrow">CUENTA · <span data-store-name>Nico the World</span></div><h2 id="account-dialog-title">Inicia sesión</h2></div><button type="button" class="icon-button" data-close-account aria-label="Cerrar">×</button></div>
       <div class="auth-mode-switch" role="group" aria-label="Acceso a la cuenta"><button type="button" class="selected" data-auth-mode="login">Iniciar sesión</button><button type="button" data-auth-mode="register">Registrarse</button></div>
       <div class="register-type-switch hidden" data-account-register-only role="group" aria-label="Tipo de cuenta">
-        <button type="button" class="selected" data-register-type="person" aria-pressed="true">Cliente</button>
-        <button type="button" data-register-type="business" aria-pressed="false">Negocio</button>
+        <button type="button" class="selected" data-register-type="person" aria-pressed="true"><strong>Cliente</strong><small>Explora y compra en la tienda</small></button>
+        <button type="button" data-register-type="business" aria-pressed="false"><strong>Negocio</strong><small>Administra tu propia tienda</small></button>
       </div>
       <label data-register-person-only class="hidden">Nombre completo<input name="name" maxlength="100" autocomplete="name"></label>
       <label data-register-person-only class="hidden">WhatsApp (opcional)<input name="phone" type="tel" inputmode="tel" maxlength="24" autocomplete="tel" placeholder="Ej. 573001234567"></label>

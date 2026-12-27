@@ -197,8 +197,9 @@
               <p class="form-note span-two">Solo esta cuenta maestra puede administrar planes. El acceso a productos, clientes y proveedores de otros negocios sigue aislado por RLS.</p>
             </form>
             <div class="ecosystem-management" id="ecosystem-management">
-              <h3>Negocios registrados en este ecosistema</h3>
-              <p class="form-note">Solo muestra estado operativo, plan y cantidad de miembros. Los registros activos sin miembros no aparecen como negocios registrados; no expone correos, clientes, pedidos ni proveedores privados.</p>
+              <h3>Tiendas hijas de este ecosistema</h3>
+              <p class="form-note">El listado incluye todas las filas hijas directas (activas, pendientes, suspendidas y eliminadas); la tienda padre y nico-the-world no cuentan como hijas. Miembros cuenta todas las filas de store_members, no solo miembros activos ni altas confirmadas. La fecha de creación no demuestra por sí sola si una fila es una semilla, un registro heredado o un negocio real; el origen queda sin confirmar hasta verificarlo.</p>
+              <div class="ecosystem-count-summary" id="ecosystem-store-summary" aria-live="polite"></div>
               <div class="ecosystem-store-list" id="ecosystem-store-list" aria-live="polite"></div>
               <h3>Solicitudes de vínculo mayorista</h3>
               <div class="ecosystem-store-list" id="purchase-relationship-list" aria-live="polite"></div>
@@ -208,14 +209,15 @@
           </section>
           <form id="settings-form" class="panel-card settings-form">
             <p class="login-note span-two" id="settings-note" role="status"></p>
-            <div class="public-home-settings-heading span-two"><div class="eyebrow">PRESENTACIÓN PÚBLICA</div><h2>Personaliza el inicio de tu tienda</h2><p>Configura el nombre, logo, colores, título y descripción que se muestran antes de iniciar sesión. Las tarjetas de funciones y planes son informativas de NTW POS; las capacidades operativas dependen del plan activo.</p></div>
+            <div class="public-home-settings-heading span-two"><div class="eyebrow">PRESENTACIÓN PÚBLICA</div><h2>Personaliza el inicio de tu tienda</h2><p>Configura el nombre, logo, colores, título, descripción, tarjetas y acceso principal que se muestran antes de iniciar sesión. La comparativa de planes es informativa de NTW POS; las capacidades operativas dependen del plan activo.</p></div>
             <section class="store-preview span-two" id="store-preview-frame" aria-label="Vista previa de la marca">
               <div class="store-preview-heading"><span class="eyebrow">VISTA PREVIA DEL INICIO PÚBLICO</span><span class="preview-chip">Visible antes del inicio de sesión</span></div>
               <div class="store-preview-brand"><span class="preview-logo" id="store-preview-logo">NTW</span><strong id="store-preview-name">Mi tienda</strong></div>
               <h2 id="store-preview-title">Tu tienda, a tu estilo.</h2>
               <p id="store-preview-subtitle">Productos seleccionados, precios claros y disponibilidad actualizada.</p>
               <div class="store-preview-products" id="store-preview-products" data-layout="cards" aria-label="Ejemplo de productos"><article class="preview-product-card"><span class="preview-product-thumb">NTW</span><span><b>Producto destacado</b><small>Menta · Frutos rojos</small></span><strong>$40.000</strong></article><article class="preview-product-card"><span class="preview-product-thumb">NTW</span><span><b>Disponible hoy</b><small>Stock actualizado</small></span><strong>$55.000</strong></article><article class="preview-product-card"><span class="preview-product-thumb">NTW</span><span><b>Precio claro</b><small>Compra al detal</small></span><strong>$32.000</strong></article></div>
-              <div class="preview-feature-strip"><span>POS e inventario</span><span>Catálogo por WhatsApp</span><span>Domicilios y seguimiento</span></div>
+              <div class="preview-feature-grid" id="store-preview-features"></div>
+              <span class="preview-home-cta" id="store-preview-home-cta">Explorar productos</span>
             </section>
             <label>Nombre del negocio<input name="storeName" maxlength="100" required></label><label>Siglas<input name="initials" maxlength="12" required></label>
             <label>Correo administrador autorizado<input name="adminEmail" type="email" required></label><label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
@@ -225,6 +227,17 @@
             <div class="logo-palette-tools span-two"><div><strong>Paleta derivada del logo</strong><small id="logo-palette-status" role="status" aria-live="polite">Sube un logo PNG para sugerir una paleta derivada.</small></div><button class="small-action" id="apply-logo-palette" type="button" disabled>Aplicar paleta sugerida</button></div>
             <label data-pro-feature="advanced-branding">Textura decorativa PNG (URL)<input name="textureUrl" type="url" placeholder="https://…/textura.png"><small>Opcional. Una textura suave se muestra con baja opacidad · Pro.</small></label><label data-pro-feature="advanced-branding">Subir textura PNG<input name="textureFile" type="file" accept="image/png"><small>PNG, máximo 2 MiB. Se guarda bajo el identificador de esta tienda.</small></label>
             <label>Título principal del inicio<input name="bannerTitle" maxlength="100" placeholder="Tu tienda, a tu estilo."></label><label>Descripción del inicio<textarea name="bannerSubtitle" maxlength="240" placeholder="Productos seleccionados, precios claros y disponibilidad actualizada."></textarea></label>
+            <fieldset class="home-content-editor span-two" id="public-home-content-editor">
+              <legend>Tarjetas plus y acceso principal</legend>
+              <p class="form-note" id="public-home-content-status">Edita la información pública que aparece antes del inicio de sesión.</p>
+              <div class="home-content-fields">
+                <article class="home-feature-editor-card"><strong>Tarjeta 1 · Catálogo</strong><label>Título<input name="homeFeatureTitle1" data-home-content maxlength="60" required></label><label>Descripción<textarea name="homeFeatureDescription1" data-home-content maxlength="180" required></textarea></label></article>
+                <article class="home-feature-editor-card"><strong>Tarjeta 2 · Domicilios</strong><label>Título<input name="homeFeatureTitle2" data-home-content maxlength="60" required></label><label>Descripción<textarea name="homeFeatureDescription2" data-home-content maxlength="180" required></textarea></label></article>
+                <article class="home-feature-editor-card"><strong>Tarjeta 3 · Seguimiento</strong><label>Título<input name="homeFeatureTitle3" data-home-content maxlength="60" required></label><label>Descripción<textarea name="homeFeatureDescription3" data-home-content maxlength="180" required></textarea></label></article>
+                <article class="home-feature-editor-card"><strong>Tarjeta 4 · Escalas y promociones</strong><label>Título<input name="homeFeatureTitle4" data-home-content maxlength="60" required></label><label>Descripción<textarea name="homeFeatureDescription4" data-home-content maxlength="180" required></textarea></label></article>
+              </div>
+              <div class="home-content-cta-fields"><label>Texto del botón principal<input name="homeCtaLabel" data-home-content maxlength="60" required></label><label>Acción del botón<select name="homeCtaAction" data-home-content><option value="products">Explorar productos</option><option value="login">Iniciar sesión</option><option value="register-business">Registrar un negocio</option></select></label></div>
+            </fieldset>
             <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
             <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
             <label data-pro-feature="advanced-branding">Tipografía de encabezados<select name="headingFont"><option value="sans">Clásica</option><option value="rounded">Redondeada</option></select><small>Personalización avanzada · Pro</small></label>

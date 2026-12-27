@@ -1,4 +1,4 @@
-import { applyBrandContrast, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { applyBrandContrast, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
@@ -596,6 +596,23 @@ function applyStoreBrand() {
   document.body.classList.toggle('brand-texture-enabled', Boolean(textureUrl));
   $('#store-products-label').textContent = `SELECCIÓN ${config.initials || 'NTW'}`;
   $('#hero-sticker-initials').textContent = config.initials || 'NTW';
+  const homeContent = normalizePublicHomeContent(config.publicHomeContent);
+  $('#public-home-features').innerHTML = homeContent.features.map((feature, index) =>
+    `<article class="platform-feature-card"><span aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><h3>${esc(feature.title)}</h3><p>${esc(feature.description)}</p></article>`
+  ).join('');
+  const homeCta = $('#store-hero-cta');
+  homeCta.textContent = homeContent.ctaLabel;
+  homeCta.dataset.action = homeContent.ctaAction;
+  if (homeContent.ctaAction === 'products') {
+    homeCta.href = '#productos';
+  } else if (homeContent.ctaAction === 'login') {
+    homeCta.href = '#account-dialog';
+  } else {
+    const businessRegistration = new URL('admin/', location.href);
+    businessRegistration.searchParams.set('registro', 'negocio');
+    businessRegistration.searchParams.set('ecosistema', config.slug);
+    homeCta.href = businessRegistration.href;
+  }
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
   applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
@@ -638,6 +655,11 @@ function init() {
   $('#store-price-modes').addEventListener('click', event => {
     const button = event.target.closest('[data-price-mode]');
     if (button) setSaleType(button.dataset.priceMode);
+  });
+  $('#store-hero-cta').addEventListener('click', event => {
+    if (event.currentTarget.dataset.action !== 'login') return;
+    event.preventDefault();
+    audienceUI?.openAccount('login');
   });
   $('#products').addEventListener('click', event => {
     const button = event.target.closest('[data-add]');
