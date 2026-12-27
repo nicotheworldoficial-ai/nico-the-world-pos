@@ -1199,8 +1199,6 @@ body.brand-texture-enabled::before {
   .catalog-access-gate .dialog-actions { display: grid; grid-template-columns: 1fr; }
   .catalog-access-gate .dialog-actions>* { width: 100%; justify-content: center; }
   .account-dialog .register-type-switch button { padding-inline: 7px; }
-  .admin-page .site-header { grid-template-areas: "brand cart" "tools tools"; }
-  .admin-page .site-header>.account-actions { grid-area: tools; justify-self: end; }
   .payment-block { gap: 7px; }
   .payment-block #payment-public-link,
   .payment-block #copy-payment { min-height: 34px; padding-inline: 8px; font-size: 9px; }
@@ -1293,15 +1291,16 @@ body.brand-texture-enabled::before {
 @media (max-width: 1100px) {
   .site-header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "brand cart" "tools tools" "nav nav";
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "brand tools cart" "nav nav nav";
     justify-content: stretch;
   }
   .site-header>.brand { grid-area: brand; }
   .site-header>.main-nav { grid-area: nav; justify-content: center; }
-  .site-header>.header-tools { grid-area: tools; justify-self: center; margin-left: 0; }
+  .site-header>.header-tools { grid-area: tools; justify-self: end; margin-left: 0; }
+  .site-header>.account-actions { grid-area: tools; justify-self: end; }
   .site-header>.cart-button { grid-area: cart; justify-self: end; }
-  .site-header>.header-tools:has(+ .cart-button) { grid-area: tools; }
+  .admin-page .site-header>#logout { grid-area: cart; justify-self: end; }
   .site-footer.site-footer-rich { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
@@ -1309,9 +1308,10 @@ body.brand-texture-enabled::before {
     min-height: 0;
     padding: 9px 4%;
     gap: 8px 10px;
-    grid-template-areas: "brand cart" "tools tools" "nav nav";
+    grid-template-areas: "brand tools cart" "nav nav nav";
   }
-  .site-header>.header-tools { width: 100%; justify-content: space-between; gap: 5px; }
+  .site-header>.header-tools { width: auto; justify-content: flex-end; gap: 5px; }
+  .site-header>.account-actions { justify-self: end; }
   .audience-switch button { min-height: 32px; padding-inline: 8px; font-size: 9px; }
   .account-action { min-height: 32px; padding-inline: 8px; font-size: 9px; }
   .site-header>.main-nav {
@@ -1325,4 +1325,93 @@ body.brand-texture-enabled::before {
   .site-header>.main-nav a:last-child { display: initial; }
   .site-footer.site-footer-rich { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .plan-comparison { grid-template-columns: 1fr; }
+}
+
+.platform-benefits { padding-top: 52px; padding-bottom: 58px; }
+.platform-benefits .section-heading { margin-bottom: 10px; }
+.platform-benefits-intro { max-width: 720px; margin: 0 0 20px; color: var(--muted); font-size: 12px; }
+.platform-feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.platform-feature-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.platform-feature-card>span { color: var(--brand-accent); font: 700 9px var(--mono); letter-spacing: .12em; }
+.platform-feature-card h3 { margin: 11px 0 6px; color: var(--text); font: 700 16px/1.2 var(--display); }
+.platform-feature-card p { margin: 0; color: var(--muted); font-size: 10px; }
+.platform-plan-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.platform-plan-card {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.platform-plan-card-pro { border-color: color-mix(in srgb, var(--brand-accent) 58%, var(--line)); }
+.platform-plan-card h3 { margin: 9px 0 5px; color: var(--text); font: 700 17px var(--display); }
+.platform-plan-card p { margin: 0; color: var(--muted); font-size: 10px; }
+.platform-benefits-action { margin-top: 17px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.platform-benefits-action p { margin: 0; color: var(--text); font-size: 11px; font-weight: 700; }
+.public-home-settings-heading { padding-bottom: 4px; }
+.public-home-settings-heading h2 { margin: 5px 0; color: var(--text); font: 700 20px var(--display); }
+.public-home-settings-heading p { max-width: 760px; margin: 0; color: var(--muted); font-size: 10px; }
+.preview-feature-strip { margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.preview-feature-strip span { padding: 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-size: 8px; text-align: center; }
+
+.account-dialog {
+  max-height: min(88dvh, 760px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.account-dialog form { display: grid; gap: 13px; padding: clamp(18px, 4vw, 28px); }
+.account-dialog form>.dialog-heading { margin-bottom: 2px; }
+.account-dialog .icon-button { display: grid; flex: 0 0 38px; place-items: center; background: var(--panel2); color: var(--text); }
+.account-dialog form>label {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.account-dialog form>label input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  height: 43px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  outline: 0;
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 12px;
+}
+.account-dialog form>label input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 16%, transparent); }
+.account-dialog form>label small { color: var(--muted); font-size: 9px; font-weight: 400; }
+.account-dialog .auth-mode-switch { width: 100%; }
+.account-dialog .auth-mode-switch button { flex: 1; min-height: 38px; }
+.account-dialog .register-type-switch { width: 100%; }
+.account-dialog .dialog-actions { display: grid; grid-template-columns: 1fr; margin: 2px 0 0; }
+.account-dialog .dialog-actions .button { width: 100%; min-height: 46px; }
+.account-dialog #account-reset { padding: 8px; }
+.account-dialog #account-auth-note { margin: 0; }
+.account-dialog [data-account-consent] { padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel2); }
+.account-dialog .register-business-note { display: grid; gap: 7px; }
+.account-dialog .register-business-note p { margin: 0; }
+.account-dialog .account-session { margin: 0 18px 18px; }
+
+@media (max-width: 760px) {
+  .platform-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .platform-benefits { padding: 36px 5% 42px; }
+  .platform-feature-grid,
+  .platform-plan-row { grid-template-columns: 1fr; }
+  .platform-feature-card,
+  .platform-plan-card { padding: 14px; }
+  .platform-benefits-action { align-items: stretch; flex-direction: column; }
+  .platform-benefits-action .button { width: 100%; }
+  .preview-feature-strip { grid-template-columns: 1fr; }
 }

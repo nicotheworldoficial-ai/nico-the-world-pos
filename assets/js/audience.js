@@ -51,19 +51,19 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
 
   function chooseRegisterType(type) {
     registerType = type === 'business' ? 'business' : 'person';
+    const registering = $('#account-auth-form').dataset.mode === 'register';
     document.querySelectorAll('[data-register-type]').forEach(button => {
       const selected = button.dataset.registerType === registerType;
       button.classList.toggle('selected', selected);
       button.setAttribute('aria-pressed', String(selected));
     });
     document.querySelectorAll('[data-register-person-only]').forEach(node => {
-      node.classList.toggle('hidden', registerType !== 'person');
+      node.classList.toggle('hidden', !registering || registerType !== 'person');
     });
     document.querySelectorAll('[data-register-business-only]').forEach(node => {
-      node.classList.toggle('hidden', registerType !== 'business');
+      node.classList.toggle('hidden', !registering || registerType !== 'business');
     });
     $('#account-submit').classList.toggle('hidden', registerType !== 'person');
-    const registering = $('#account-auth-form').dataset.mode === 'register';
     $('#account-auth-form').elements.name.required = registering && registerType === 'person';
     $('#account-auth-form').elements.consentAccepted.required = registering && registerType === 'person';
   }

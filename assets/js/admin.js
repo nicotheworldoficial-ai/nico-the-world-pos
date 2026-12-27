@@ -434,7 +434,9 @@ function renderEcosystemStores() {
   const stores = currentData().ecosystems || [];
   const list = $('#ecosystem-store-list');
   if (!list) return;
-  list.innerHTML = stores.length ? stores.map(store => {
+  const visibleStores = stores.filter(store => store.status !== 'active' || store.memberCount > 0);
+  const emptyActiveStores = stores.length - visibleStores.length;
+  const storeCards = visibleStores.map(store => {
     const expires = store.planExpiresAt ? new Date(store.planExpiresAt) : null;
     const daysLeft = expires && !Number.isNaN(expires.getTime())
       ? Math.max(0, Math.ceil((expires.getTime() - Date.now()) / 86400000))
@@ -448,7 +450,8 @@ function renderEcosystemStores() {
     const nextStatus = store.status === 'active' ? 'suspended' : 'active';
     const action = nextStatus === 'active' ? 'Aprobar / activar' : 'Suspender';
     return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · ${validity} · ${store.memberCount} miembro(s)</small></div><span class="status-pill ${store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive'}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
-  }).join('') : '<p class="form-note">No hay negocios vinculados a este ecosistema todavía.</p>';
+  }).join('');
+  list.innerHTML = `${storeCards || '<p class="form-note">No hay negocios registrados en este ecosistema todavía.</p>'}${emptyActiveStores ? `<p class="form-note">Se ocultaron ${emptyActiveStores} registro(s) activos sin miembros para no mostrarlos como negocios registrados. No se eliminó ningún dato.</p>` : ''}`;
 }
 function renderPurchaseRelationships() {
   const list = $('#purchase-relationship-list');

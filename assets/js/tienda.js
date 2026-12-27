@@ -58,12 +58,10 @@ function loadStoreLocalData() {
 
 function renderCustomerProfile() {
   const hasProfile = Boolean(customerProfile.name && customerProfile.phone);
-  $('#customer-profile-name').textContent = hasProfile ? customerProfile.name : 'Cotizar sin registro';
+  $('#customer-profile-name').textContent = hasProfile ? customerProfile.name : 'Inicia sesión para cotizar';
   $('#customer-profile-note').textContent = hasProfile
     ? `${customerProfile.phone} · Datos guardados en este navegador para esta tienda.`
-    : config.requireCustomerDetails
-      ? 'Esta tienda solicita nombre y WhatsApp para crear una cotización.'
-      : 'Puedes agregar tus datos para recibir una atención personalizada.';
+    : 'Inicia sesión o regístrate para pedir en esta tienda.';
   $('#edit-customer').textContent = hasProfile ? 'Editar mis datos' : 'Agregar mis datos';
   $('#forget-customer').classList.toggle('hidden', !hasProfile);
 }
@@ -183,6 +181,7 @@ function renderProducts() {
   const matches = filteredProducts();
   const saleType = $('#sale-type').value;
   $('#products').dataset.storeLayout = config.storeLayout || 'cards';
+  $('#welcome-product-count').textContent = String(products.length);
   const previousChoices = new Map([...$('#products').querySelectorAll('.product-card')].map(card => [
     card.dataset.sku,
     {
@@ -335,9 +334,11 @@ function setSaleType(type) {
   try { localStorage.setItem(previousKey, JSON.stringify(cart)); }
   catch (error) { console.warn('No se pudo guardar el carrito anterior.', error); }
   $('#sale-type').value = type;
-  document.documentElement.dataset.audience = type === 'Mayorista' ? 'negocios' : 'personas';
-  audienceUI?.setAudience(type === 'Mayorista' ? 'negocios' : 'personas');
-  document.querySelectorAll('[data-business-only]').forEach(node => node.classList.toggle('hidden', type !== 'Mayorista'));
+  document.querySelectorAll('[data-price-mode]').forEach(button => {
+    const selected = button.dataset.priceMode === type;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
   loadCart();
   renderProducts();
   renderCart();
