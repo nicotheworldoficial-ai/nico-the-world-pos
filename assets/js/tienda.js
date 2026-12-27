@@ -1,4 +1,4 @@
-import { applyBrandContrast, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
@@ -58,10 +58,12 @@ function loadStoreLocalData() {
 
 function renderCustomerProfile() {
   const hasProfile = Boolean(customerProfile.name && customerProfile.phone);
-  $('#customer-profile-name').textContent = hasProfile ? customerProfile.name : 'Inicia sesión para cotizar';
+  $('#customer-profile-name').textContent = hasProfile ? customerProfile.name : orderAuthorization.authenticated ? 'Agrega tus datos para cotizar' : 'Inicia sesión para cotizar';
   $('#customer-profile-note').textContent = hasProfile
     ? `${customerProfile.phone} · Datos guardados en este navegador para esta tienda.`
-    : 'Inicia sesión o regístrate para pedir en esta tienda.';
+    : orderAuthorization.authenticated
+      ? 'Tu sesión está activa. Agrega nombre y WhatsApp para preparar un pedido.'
+      : 'Inicia sesión o regístrate para pedir en esta tienda.';
   $('#edit-customer').textContent = hasProfile ? 'Editar mis datos' : 'Agregar mis datos';
   $('#forget-customer').classList.toggle('hidden', !hasProfile);
 }
@@ -96,19 +98,23 @@ function renderPurchaseAccess() {
   }
   const wholesale = $('#sale-type').value === 'Mayorista';
   const canRequestLink = wholesale && Boolean(orderAuthorization.buyerStoreId) && !orderAuthorization.isRoot;
-  note.classList.toggle('hidden', orderAuthorization.allowed);
+  note.classList.toggle('hidden', orderAuthorization.allowed || orderAuthorization.isRoot);
   if (orderAuthorization.isRoot) {
     message.textContent = 'Modo operador NTW POS: la cuenta raíz no puede comprar a su propia tienda.';
     action.textContent = 'Volver a administración';
   } else if (canRequestLink) {
-    message.textContent = 'Tu negocio requiere un vínculo mayorista aprobado para pedir a esta tienda.';
+    message.textContent = 'Tu sesión está activa. Para pedir al por mayor, hace falta aprobar el vínculo con esta tienda.';
     action.textContent = 'Solicitar vínculo';
   } else if (wholesale) {
-    message.textContent = 'Explora el catálogo. Inicia sesión como Negocio para solicitar compra mayorista.';
-    action.textContent = 'Iniciar sesión de Negocio';
+    message.textContent = orderAuthorization.authenticated
+      ? 'Tu sesión está activa; esta acción requiere una cuenta Negocio con vínculo aprobado.'
+      : 'La vitrina es pública. Para pedir al por mayor, accede con una cuenta Negocio.';
+    action.textContent = 'Acceso de Negocio';
   } else {
-    message.textContent = 'Explora la vitrina en modo lectura. Inicia sesión o regístrate para pedir.';
-    action.textContent = 'Iniciar sesión';
+    message.textContent = orderAuthorization.authenticated
+      ? 'Tu sesión está activa; esta cuenta no tiene permiso para realizar pedidos al detal en esta tienda.'
+      : 'La vitrina es pública y puedes explorarla. Inicia sesión para realizar pedidos.';
+    action.textContent = orderAuthorization.authenticated ? 'Cambiar cuenta' : 'Iniciar sesión';
   }
   document.querySelectorAll('[data-add]').forEach(button => {
     const product = products.find(item => item.sku === button.closest('[data-sku]')?.dataset.sku);
@@ -120,6 +126,7 @@ function renderPurchaseAccess() {
   $('#send-order').disabled = !orderAuthorization.allowed || !cartRows().length;
   $('#open-cart').classList.toggle('hidden', !orderAuthorization.authenticated || isRoot);
   $('#welcome-dashboard').classList.toggle('hidden', orderAuthorization.authenticated);
+  renderCustomerProfile();
 }
 async function refreshOrderAccess() {
   const token = orderToken();
@@ -258,7 +265,11 @@ async function requestPromotion(promotionId, card) {
   if (!promotion || !tier) return;
   const access = await refreshOrderAccess();
   if (!access.allowed) {
-    toast(access.isRoot ? 'La cuenta raíz no puede comprar a su propia tienda.' : 'Inicia sesión y valida el acceso antes de pedir una promoción.');
+    toast(access.isRoot
+      ? 'La cuenta raíz no puede comprar a su propia tienda.'
+      : access.authenticated
+        ? 'Tu sesión está activa, pero esta cuenta no tiene permisos para pedir esta promoción.'
+        : 'Inicia sesión para realizar pedidos; puedes seguir explorando la vitrina.');
     return;
   }
   if (config.requireCustomerDetails && (!customerProfile.name || !customerProfile.phone)) {
@@ -380,7 +391,9 @@ function setSaleType(type) {
 }
 function cartKeyFor(sku, variant) { return `${sku}::${variant}`; }
 function addItem(card) {
-  if (!orderAuthorization.allowed) return toast('Inicia sesión y valida el acceso de compra antes de añadir productos.');
+  if (!orderAuthorization.allowed) return toast(orderAuthorization.authenticated
+    ? 'Tu sesión está activa, pero esta cuenta no tiene permisos de compra para esta tienda.'
+    : 'Inicia sesión para realizar pedidos; puedes seguir explorando la vitrina.');
   const product = products.find(item => item.sku === card.dataset.sku);
   if (!product) return;
   const variant = $('.variant-choice', card).value;
@@ -419,7 +432,9 @@ async function sendOrder() {
   const access = await refreshOrderAccess();
   if (!access.allowed) {
     if (access.isRoot) return toast('La cuenta raíz no puede comprar a su propia tienda.');
-    return toast('Inicia sesión o solicita la aprobación del vínculo mayorista antes de pedir.');
+    return toast(access.authenticated
+      ? 'Tu sesión está activa; verifica el permiso o vínculo requerido para pedir.'
+      : 'Inicia sesión para realizar pedidos; puedes seguir explorando la vitrina.');
   }
   const rows = cartRows();
   if (!rows.length) return toast('Añade productos antes de enviar el pedido.');
@@ -632,23 +647,74 @@ function applyStoreBrand() {
   $('#hero-sticker-initials').textContent = config.initials || 'NTW';
   const heroArt = $('#hero-art');
   const heroImage = $('#hero-product-image');
-  let safeHeroImageUrl = '';
-  try {
-    const candidate = new URL(normalizePublicImageUrl(config.heroImageUrl));
-    if (candidate.protocol === 'https:' || candidate.origin === location.origin) safeHeroImageUrl = candidate.href;
-  } catch { /* An unset or invalid hero image keeps the default illustration. */ }
-  heroArt.classList.toggle('has-custom-image', Boolean(safeHeroImageUrl));
-  heroImage.hidden = !safeHeroImageUrl;
-  if (safeHeroImageUrl) {
-    heroImage.src = safeHeroImageUrl;
-    heroImage.onerror = () => {
-      heroImage.hidden = true;
-      heroArt.classList.remove('has-custom-image');
-      heroImage.removeAttribute('src');
-    };
-  } else {
+  const heroVideo = $('#hero-product-video');
+  const heroFrame = $('#hero-product-frame');
+  const heroLayer = $('#hero-media-layer');
+  const heroSection = heroArt.closest('.hero');
+  const clearHeroMedia = () => {
+    heroSection.classList.remove('has-hero-media');
+    heroLayer.classList.add('hidden');
+    heroArt.classList.remove('hidden');
+    heroImage.hidden = true;
     heroImage.removeAttribute('src');
-    heroImage.onerror = null;
+    heroVideo.pause();
+    heroVideo.hidden = true;
+    heroVideo.removeAttribute('src');
+    heroFrame.hidden = true;
+    heroFrame.removeAttribute('src');
+  };
+  clearHeroMedia();
+  const heroMediaType = config.heroMediaType || getHeroMediaType(config.heroImageUrl);
+  if (config.heroImageUrl && heroMediaType === 'video') {
+    const embedUrl = getPromotionVideoEmbedUrl(config.heroImageUrl);
+    const videoUrl = getPromotionVideoFileUrl(config.heroImageUrl);
+    if (embedUrl) {
+      const safeEmbed = new URL(embedUrl);
+      if (safeEmbed.hostname === 'www.youtube-nocookie.com') {
+        const videoId = safeEmbed.pathname.split('/').filter(Boolean).pop();
+        safeEmbed.searchParams.set('autoplay', '1');
+        safeEmbed.searchParams.set('mute', '1');
+        safeEmbed.searchParams.set('controls', '0');
+        safeEmbed.searchParams.set('loop', '1');
+        safeEmbed.searchParams.set('playlist', videoId);
+        safeEmbed.searchParams.set('playsinline', '1');
+      } else if (safeEmbed.hostname === 'player.vimeo.com') {
+        safeEmbed.searchParams.set('autoplay', '1');
+        safeEmbed.searchParams.set('muted', '1');
+        safeEmbed.searchParams.set('background', '1');
+        safeEmbed.searchParams.set('loop', '1');
+      }
+      heroFrame.src = safeEmbed.href;
+      heroFrame.hidden = false;
+      heroLayer.classList.remove('hidden');
+      heroArt.classList.add('hidden');
+      heroSection.classList.add('has-hero-media');
+    } else if (videoUrl) {
+      heroVideo.src = videoUrl;
+      heroVideo.hidden = false;
+      heroLayer.classList.remove('hidden');
+      heroArt.classList.add('hidden');
+      heroSection.classList.add('has-hero-media');
+      heroVideo.onerror = () => {
+        clearHeroMedia();
+        console.warn('No se pudo reproducir el video de portada.');
+      };
+    }
+  } else if (config.heroImageUrl) {
+    try {
+      const candidate = new URL(normalizePublicImageUrl(config.heroImageUrl));
+      if (candidate.protocol === 'https:' || candidate.origin === location.origin) {
+        heroImage.src = candidate.href;
+        heroImage.hidden = false;
+        heroImage.onerror = () => {
+          clearHeroMedia();
+          console.warn('No se pudo cargar la imagen de portada.');
+        };
+        heroLayer.classList.remove('hidden');
+        heroArt.classList.add('hidden');
+        heroSection.classList.add('has-hero-media');
+      }
+    } catch { /* An unset or invalid hero URL keeps the default illustration. */ }
   }
   const homeContent = normalizePublicHomeContent(config.publicHomeContent);
   $('#public-home-features').innerHTML = homeContent.features.map((feature, index) =>
@@ -667,10 +733,10 @@ function applyStoreBrand() {
     businessRegistration.searchParams.set('ecosistema', config.slug);
     homeCta.href = businessRegistration.href;
   }
+  document.documentElement.dataset.theme = config.theme || 'minimal';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
-  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
-  document.documentElement.dataset.theme = config.theme || 'minimal';
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', config.theme || 'minimal');
   document.documentElement.dataset.storeLayout = config.storeLayout || 'cards';
 }
 function init() {

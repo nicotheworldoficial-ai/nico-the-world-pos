@@ -240,10 +240,10 @@ function applyCatalogBrand() {
   } catch { /* An unset or invalid optional texture is omitted. */ }
   document.documentElement.style.setProperty('--brand-texture-image', textureUrl ? `url(${JSON.stringify(textureUrl)})` : 'none');
   document.body.classList.toggle('brand-texture-enabled', Boolean(textureUrl));
+  document.documentElement.dataset.theme = config.theme || 'minimal';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
-  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
-  document.documentElement.dataset.theme = config.theme || 'minimal';
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', config.theme || 'minimal');
   const printLogo = $('#print-logo');
   printLogo.replaceChildren();
   if (config.logo) {

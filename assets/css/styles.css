@@ -1003,6 +1003,13 @@ html[data-theme="oscuro"] .panel-card { box-shadow: var(--shadow-card); }
   .scan-button { padding-inline: 9px; font-size: 9px; }
 }
 
+.store-preview-hero-media { position: relative; min-height: 150px; justify-content: center; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.store-preview-hero-media img,
+.store-preview-hero-media video,
+.store-preview-hero-media iframe { width: min(100%, 560px); max-width: 100%; height: 150px; border: 0; object-fit: cover; }
+.store-preview-hero-media iframe { background: #101110; }
+.store-preview-hero-media span { position: absolute; z-index: 1; right: 8px; bottom: 6px; max-width: calc(100% - 16px); padding: 3px 6px; border-radius: 4px; background: var(--bg); color: var(--text); }
+
 :root[data-brand-font="rounded"] { --display: 'Nunito', var(--sans); }
 .store-preview[data-heading-font="rounded"] { --display: 'Nunito', var(--sans); }
 .store-preview { position: relative; overflow: hidden; }
@@ -1516,3 +1523,194 @@ body.brand-texture-enabled::before {
   .catalog-canva-frame { min-height: 360px; }
   .catalog-canva-actions { align-items: flex-start; flex-direction: column; }
 }
+
+:root[data-theme="claro"] {
+  color-scheme: light;
+  --bg: #F5F7FA;
+  --panel: #FFFFFF;
+  --panel2: #EEF2F7;
+  --text: #121A29;
+  --muted: #465267;
+  --line: #929EAF;
+}
+:root[data-theme="oscuro"] {
+  color-scheme: dark;
+  --bg: #0F172A;
+  --panel: #1E293B;
+  --panel2: #29364B;
+  --text: #F8FAFC;
+  --muted: #C5D1E0;
+  --line: #64748B;
+}
+:root[data-theme="minimal"] {
+  color-scheme: dark;
+  --bg: #101110;
+  --panel: #181A18;
+  --panel2: #20231F;
+  --text: #F2F3EE;
+  --muted: #C2C7BE;
+  --line: #697066;
+}
+
+.hero { position: relative; isolation: isolate; }
+.hero-media-layer {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  background: #101110;
+}
+.hero-media-layer img,
+.hero-media-layer video,
+.hero-media-layer iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+  pointer-events: none;
+}
+.hero-media-layer iframe { transform: scale(1.08); }
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(15 23 42 / 96%) 0%, rgb(15 23 42 / 88%) 52%, rgb(15 23 42 / 72%) 100%);
+}
+.hero.has-hero-media::before { opacity: 1; }
+.hero-copy,
+.hero-art,
+.hero-foot { position: relative; z-index: 2; }
+.hero.has-hero-media .hero-copy { grid-column: 1 / -1; max-width: min(760px, 82vw); }
+.hero.has-hero-media .hero-art { visibility: hidden; }
+.hero.has-hero-media .hero-copy p { color: var(--text); }
+.hero.has-hero-media .hero-foot { border-color: var(--line); color: var(--text); }
+html[data-theme="claro"] .hero::before {
+  background: linear-gradient(90deg, rgb(245 247 250 / 97%) 0%, rgb(245 247 250 / 91%) 52%, rgb(245 247 250 / 78%) 100%);
+}
+html[data-theme="claro"] .hero h1,
+html[data-theme="claro"] .hero-copy p,
+html[data-theme="claro"] .hero-foot { color: var(--text); }
+@media (max-width: 680px) {
+  .hero.has-hero-media .hero-copy { max-width: 100%; }
+}
+
+.main-nav a:hover,
+.main-nav a.active,
+.cart-button b,
+.lime-period,
+.text-button,
+.hero h1 em,
+.hero-sticker b,
+.empty-state>b,
+.site-footer a:hover,
+.footer-legal a:hover,
+.footer-column .footer-contact-link,
+.welcome-metrics b,
+.plan-label,
+.plan-badge,
+.plan-limit,
+.feature-locked small,
+.platform-feature-card>span,
+.plan-card summary::after,
+.plan-disclosure,
+.home-feature-editor-card>strong,
+.merchandising-image-fallback,
+.promotion-video-link,
+.account-dialog .dialog-heading .eyebrow,
+.payment-block>b { color: var(--brand-accent-text); }
+.button-outline { border-color: var(--line); background: var(--panel); color: var(--brand-primary-text); }
+.button-outline:hover { border-color: var(--brand-primary-text); background: var(--panel2); }
+.text-button:hover,
+.small-action:hover { color: var(--brand-accent-text); border-color: var(--brand-accent-text); }
+.button-lime { background: var(--brand-primary); color: var(--brand-primary-ink); }
+.brand-mark:not(.has-logo-image),
+.login-mark,
+.cart-button span,
+.preview-logo,
+.print-logo,
+.chat-toggle { background: var(--brand-primary); color: var(--brand-primary-ink); }
+.category-pill.selected,
+.price-mode-switch button.selected,
+.price-modes button.selected,
+.layout-modes button.selected { background: var(--brand-primary); color: var(--brand-primary-ink); }
+.main-nav a.active { box-shadow: 0 1px var(--brand-accent-text); }
+.catalog-prices strong,
+.pos-total strong,
+.channel-link-card code,
+.admin-tab:hover,
+.admin-tab.active,
+.thumb,
+.quote-number,
+.quote-total b { color: var(--brand-primary-text); }
+.product-card,
+.catalog-card,
+.panel-card,
+.small-action,
+.category-pill,
+.price-modes,
+.layout-modes,
+.search-box,
+.select-filter,
+.cart-button { border-color: var(--line); }
+.product-card:hover,
+.button:focus-visible,
+.small-action:focus-visible,
+.account-action:focus-visible,
+.cart-button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--brand-accent-text);
+  outline-offset: 2px;
+}
+html[data-theme="oscuro"] .admin-tab.active,
+html[data-theme="oscuro"] .admin-tab:hover { color: var(--brand-accent-text); }
+.thumb:not(img) { background: var(--brand-primary); }
+.store-preview-hero-media {
+  position: relative;
+  min-height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 10px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+  color: var(--muted);
+  font-size: 8px;
+}
+.store-preview-hero-media img,
+.store-preview-hero-media video,
+.store-preview-hero-media iframe {
+  width: min(100%, 560px);
+  max-width: 100%;
+  height: 150px;
+  max-height: 150px;
+  border: 0;
+  object-fit: cover;
+}
+.store-preview-hero-media img[hidden] { display: none; }
+.store-preview-hero-media iframe { background: #101110; }
+.store-preview-hero-media span {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  bottom: 6px;
+  max-width: calc(100% - 16px);
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+}
+.contrast-status.success { border-color: #17633B; background: #ECFDF3; color: #124D30; }
+.contrast-status.warning,
+#logo-preview-status.warning,
+#promotion-media-status.warning,
+#hero-image-settings-status.warning { border-color: #70480B; background: #FFF7E6; color: #5B3907; }

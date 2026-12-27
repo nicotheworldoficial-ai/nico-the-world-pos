@@ -1,4 +1,4 @@
-import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastText, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -64,9 +64,6 @@ async function suggestPaletteFromLogo(file) {
   if (!file || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
     throw new Error('Selecciona una imagen PNG, JPG o WebP para extraer su paleta.');
   }
-  if (file.size > 2 * 1024 * 1024) {
-    throw new Error('La imagen de referencia debe pesar como máximo 2 MiB (2.097.152 bytes).');
-  }
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
   canvas.width = 48;
@@ -113,7 +110,6 @@ function applySuggestedPalette(palette, label) {
     throw new Error('La paleta no alcanza el contraste mínimo; elige otra combinación.');
   }
   const form = $('#settings-form');
-  form.elements.theme.value = 'oscuro';
   form.elements.primaryColor.value = palette.primary;
   form.elements.accentColor.value = palette.accent;
   $('#logo-palette-status').textContent = `${label}: fondo ${palette.primary} · acento ${palette.accent} · contraste validado.`;
@@ -387,10 +383,11 @@ function renderSettings() {
   form.elements.logoFile.value = '';
   form.elements.paletteSourceFile.value = '';
   form.elements.heroImageUrl.value = config.heroImageUrl || '';
+  form.elements.heroMediaType.value = config.heroMediaType || getHeroMediaType(config.heroImageUrl);
   form.elements.heroImageFile.value = '';
   const heroImageAvailable = config.heroImageAvailable !== false;
   $('#hero-image-settings-status').textContent = heroImageAvailable
-    ? 'Archivo: solo PNG, JPG o WebP, máximo 2 MiB (2.097.152 bytes). También puedes pegar una URL HTTPS pública de imagen.'
+    ? 'Medio listo para guardar por URL o archivo. Para videos, elige YouTube/Vimeo o MP4/WebM.'
     : 'Aplica 20261226100000_store_hero_image.sql después de 20261226090000_public_storefront_content.sql para habilitar esta imagen.';
   $('#hero-image-settings-status').classList.toggle('warning', !heroImageAvailable);
   form.querySelectorAll('[data-hero-image]').forEach(control => { control.disabled = !heroImageAvailable; });
@@ -460,10 +457,10 @@ function renderSettings() {
   renderSuppliers();
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   showBrandLogo(document.querySelector('.site-header .brand-mark'), config.logo, config.initials, config.storeName);
+  document.documentElement.dataset.theme = config.theme || 'minimal';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
-  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
-  document.documentElement.dataset.theme = config.theme || 'minimal';
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', config.theme || 'minimal');
   document.documentElement.dataset.brandFont = config.headingFont === 'rounded' ? 'rounded' : 'sans';
   syncSettingsPreview();
   renderChannelLinks();
@@ -767,35 +764,61 @@ function syncSettingsPreview() {
     settingsPreviewHeroFile = heroFile;
     settingsPreviewHeroUrl = heroFile ? URL.createObjectURL(heroFile) : '';
   }
-  const inputHeroImageUrl = settingsPreviewHeroUrl || normalizePublicImageUrl(form.elements.heroImageUrl.value);
-  let safeHeroImageUrl = '';
-  if (inputHeroImageUrl) {
+  const inputHeroImageUrl = settingsPreviewHeroUrl || String(form.elements.heroImageUrl.value || '').trim();
+  const heroMediaType = heroFile?.type.startsWith('video/') ? 'video' : form.elements.heroMediaType.value;
+  const heroPreview = $('#store-preview-hero-image');
+  const heroVideoPreview = $('#store-preview-hero-video');
+  const heroFramePreview = $('#store-preview-hero-frame');
+  const heroPreviewStatus = $('#hero-image-preview-status');
+  heroPreview.hidden = true;
+  heroVideoPreview.hidden = true;
+  heroFramePreview.hidden = true;
+  heroPreview.removeAttribute('src');
+  heroVideoPreview.pause();
+  heroVideoPreview.removeAttribute('src');
+  heroFramePreview.removeAttribute('src');
+  if (inputHeroImageUrl && heroMediaType === 'video') {
+    const embedUrl = getPromotionVideoEmbedUrl(inputHeroImageUrl);
+    const fileUrl = settingsPreviewHeroUrl || getPromotionVideoFileUrl(inputHeroImageUrl);
+    if (embedUrl && !settingsPreviewHeroUrl) {
+      heroFramePreview.hidden = false;
+      heroFramePreview.src = embedUrl;
+      heroPreviewStatus.textContent = 'Vista previa del video de portada.';
+      heroPreviewStatus.classList.remove('warning');
+    } else if (fileUrl) {
+      heroVideoPreview.hidden = false;
+      heroVideoPreview.src = fileUrl;
+      heroPreviewStatus.textContent = 'Video listo para la portada. La persistencia se confirma al guardar.';
+      heroPreviewStatus.classList.remove('warning');
+    } else {
+      heroPreviewStatus.textContent = 'Enlace de video inválido. Usa YouTube, Vimeo o una URL HTTPS directa MP4/WebM.';
+      heroPreviewStatus.classList.add('warning');
+    }
+  } else if (inputHeroImageUrl) {
+    let safeHeroImageUrl = '';
     try {
-      const heroImageUrl = new URL(inputHeroImageUrl, location.href);
+      const heroImageUrl = new URL(normalizePublicImageUrl(inputHeroImageUrl), location.href);
       if (heroImageUrl.protocol === 'https:' || heroImageUrl.protocol === 'blob:' || heroImageUrl.origin === location.origin) {
         safeHeroImageUrl = heroImageUrl.href;
       }
     } catch { /* An invalid optional URL leaves the default device illustration in place. */ }
-  }
-  const heroPreview = $('#store-preview-hero-image');
-  const heroPreviewStatus = $('#hero-image-preview-status');
-  if (safeHeroImageUrl) {
-    heroPreview.hidden = false;
-    if (heroPreview.src !== safeHeroImageUrl) {
+    if (!safeHeroImageUrl) {
+      heroPreviewStatus.textContent = 'La imagen debe ser una URL HTTPS pública válida.';
+      heroPreviewStatus.classList.add('warning');
+    } else {
+      heroPreview.hidden = false;
       heroPreview.src = safeHeroImageUrl;
       heroPreview.onload = () => {
-        heroPreviewStatus.textContent = 'Así se verá la imagen en la portada.';
+        heroPreviewStatus.textContent = 'Vista previa de imagen lista. La persistencia se confirma al guardar.';
         heroPreviewStatus.classList.remove('warning');
       };
       heroPreview.onerror = () => {
         heroPreview.hidden = true;
-        heroPreviewStatus.textContent = 'No se pudo cargar el PNG. Revisa el enlace o selecciona otro archivo.';
+        heroPreviewStatus.textContent = 'No se pudo cargar la imagen. Revisa el enlace o selecciona otro archivo.';
         heroPreviewStatus.classList.add('warning');
       };
     }
   } else {
-    heroPreview.removeAttribute('src');
-    heroPreview.hidden = true;
     heroPreviewStatus.textContent = 'Se mostrará el dispositivo ilustrado predeterminado.';
     heroPreviewStatus.classList.remove('warning');
   }
@@ -816,13 +839,12 @@ function syncSettingsPreview() {
   const theme = form.elements.theme.value || 'minimal';
   const primary = form.elements.primaryColor.value || '#334155';
   const accent = form.elements.accentColor.value || '#C8F169';
-  const previewSurface = theme === 'claro' ? '#F4F6F1' : theme === 'minimal' ? primary : '#0F172A';
-  const previewText = theme === 'claro' ? '#20251D' : theme === 'minimal' ? getContrastText(primary) : '#F8FAFC';
-  const accentText = getContrastText(accent);
-  const primaryText = getContrastText(primary);
-  const accentRatio = contrastRatio(accent, accentText);
-  const surfaceRatio = contrastRatio(previewSurface, previewText);
-  const primaryRatio = contrastRatio(primary, primaryText);
+  const surfaces = theme === 'claro' ? ['#F5F7FA', '#FFFFFF', '#EEF2F7'] : ['#0F172A', '#1E293B', '#29364B'];
+  const accentText = getContrastSafeColor(accent, surfaces);
+  const primaryText = getContrastSafeColor(primary, surfaces);
+  const accentRatio = Math.min(...surfaces.map(surface => contrastRatio(accentText, surface)));
+  const primaryRatio = Math.min(...surfaces.map(surface => contrastRatio(primaryText, surface)));
+  const brandPairRatio = contrastRatio(primary, accent);
   preview.dataset.theme = theme;
   preview.dataset.headingFont = form.elements.headingFont.value || 'sans';
   preview.dataset.textureEnabled = String(Boolean(safeTextureUrl));
@@ -831,9 +853,10 @@ function syncSettingsPreview() {
   preview.style.setProperty('--brand-accent', accent);
   preview.style.setProperty('--brand-accent-ink', accentText);
   preview.style.setProperty('--brand-primary-ink', primaryText);
-  document.documentElement.style.setProperty('--brand-accent-ink', accentText);
-  document.documentElement.style.setProperty('--brand-primary-ink', primaryText);
-  applyBrandContrast(primary, accent);
+  preview.style.setProperty('--brand-accent-text', accentText);
+  preview.style.setProperty('--brand-primary-text', primaryText);
+  document.documentElement.dataset.theme = theme;
+  applyBrandContrast(primary, accent, theme);
   $('#store-preview-name').textContent = form.elements.storeName.value || 'Mi tienda';
   $('#store-preview-title').textContent = form.elements.bannerTitle.value || 'Tu tienda, a tu estilo.';
   $('#store-preview-subtitle').textContent = form.elements.bannerSubtitle.value || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
@@ -877,10 +900,10 @@ function syncSettingsPreview() {
   const contrastStatus = $('#palette-contrast-status');
   const ratios = [
     `texto/acento ${accentRatio.toFixed(1)}:1`,
-    `texto/fondo ${surfaceRatio.toFixed(1)}:1`,
-    `texto/marca ${primaryRatio.toFixed(1)}:1`
+    `texto/marca ${primaryRatio.toFixed(1)}:1`,
+    `marca/acento ${brandPairRatio.toFixed(1)}:1`
   ];
-  const contrastPasses = [accentRatio, surfaceRatio, primaryRatio].every(ratio => ratio >= 4.5);
+  const contrastPasses = accentRatio >= 4.5 && primaryRatio >= 4.5 && brandPairRatio >= 3;
   contrastStatus.classList.toggle('warning', !contrastPasses);
   contrastStatus.classList.toggle('success', contrastPasses);
   contrastStatus.textContent = `${contrastPasses ? 'Contraste AA aprobado' : 'Contraste bajo: ajusta los colores'} · ${ratios.join(' · ')} (mínimo 4.5:1).`;
@@ -898,21 +921,23 @@ function syncPromotionMediaGuidance() {
   const form = $('#promotion-form');
   const input = form.elements.mediaFile;
   const isVideo = form.elements.mediaType.value === 'video';
-  input.accept = 'image/jpeg,image/png,image/webp,image/gif';
-  input.disabled = isVideo;
+  input.accept = isVideo ? 'video/mp4,video/webm' : 'image/jpeg,image/png,image/webp,image/gif';
+  input.disabled = false;
   form.elements.mediaUrl.placeholder = isVideo
-    ? 'https://youtu.be/… o https://vimeo.com/…'
+    ? 'https://youtu.be/…, https://vimeo.com/… o URL MP4/WebM'
     : 'https://…';
-  if (isVideo && input.files.length) input.value = '';
   const file = input.files[0];
   const status = $('#promotion-media-status');
-  const tooLarge = Boolean(file && file.size > 2 * 1024 * 1024);
-  status.classList.toggle('warning', tooLarge);
-  status.textContent = isVideo
-    ? 'Video sin carga de archivos: pega un enlace HTTPS público de YouTube o Vimeo. MP4/WebM directos se reproducen bajo demanda.'
-    : file
-      ? `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MiB. ${tooLarge ? 'Supera el límite de 2 MiB (2.097.152 bytes).' : 'Imagen lista para subir.'}`
-      : 'Sube JPG/PNG/WebP/GIF de máximo 2 MiB o pega una URL HTTPS pública.';
+  const expectedTypes = isVideo ? ['video/mp4', 'video/webm'] : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const invalidFile = Boolean(file && !expectedTypes.includes(file.type));
+  status.classList.toggle('warning', invalidFile);
+  status.textContent = file
+    ? invalidFile
+      ? `Tipo de archivo no compatible con ${isVideo ? 'Video' : 'Imagen'}. Cambia el tipo o elige otro archivo.`
+      : `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MiB. Listo para enviar a Storage; el servidor confirmará el límite y la persistencia.`
+    : isVideo
+      ? 'Sube MP4/WebM o pega un enlace HTTPS público de YouTube, Vimeo o MP4/WebM. Bucket store-media admite hasta 50 MiB.'
+      : 'Sube JPG/PNG/WebP/GIF o pega una URL HTTPS pública. Sin límite fijo en el formulario.';
 }
 function stopBarcodeScanner() {
   if (scannerTimer) clearTimeout(scannerTimer);
@@ -1071,31 +1096,38 @@ async function withBusy(button, action) {
     toast(error.message);
     if (button.closest('#onboarding-panel')) $('#onboarding-note').textContent = error.message;
     if (button.closest('#password-recovery-panel')) $('#password-reset-note').textContent = error.message;
-    if (button.closest('#settings-form')) $('#settings-note').textContent = error.message;
+    if (button.closest('#settings-form')) {
+      $('#settings-note').textContent = `${error.message} Los cambios siguen en el formulario; puedes pegar una URL HTTPS pública de imagen/video o elegir otro destino de almacenamiento.`;
+      $('#hero-image-settings-status').textContent = error.message;
+      $('#hero-image-settings-status').classList.add('warning');
+    }
+    if (button.closest('#product-form')) {
+      $('#product-note').textContent = `${error.message} Los datos no se borraron; puedes conservar el producto y probar una URL pública de imagen.`;
+    }
+    if (button.closest('#promotion-form')) {
+      $('#promotion-note').textContent = `${error.message} Los datos no se borraron; puedes conservar la promoción y pegar una URL HTTPS pública.`;
+      $('#promotion-media-status').textContent = error.message;
+      $('#promotion-media-status').classList.add('warning');
+    }
   }
   finally { button.disabled = false; }
 }
 async function filePayload(file, kind = 'product') {
   if (!file) return '';
-  if (file.size > 2 * 1024 * 1024) throw new Error('La imagen debe pesar como máximo 2 MiB (2.097.152 bytes).');
   if (['logo', 'texture'].includes(kind) && file.type !== 'image/png') {
     throw new Error('El logo y la textura deben ser PNG.');
   }
-  if (kind === 'hero' && !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-    throw new Error('La imagen de portada debe ser PNG, JPG o WebP.');
+  if (kind === 'hero' && !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'].includes(file.type)) {
+    throw new Error('La portada admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.');
   }
-  if (kind !== 'logo' && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) throw new Error('Formato permitido: JPG, PNG, WebP o GIF.');
+  if (kind !== 'hero' && !['logo', 'texture'].includes(kind) && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+    throw new Error('Formato permitido: JPG, PNG, WebP o GIF.');
+  }
   if (file.type === 'image/png') {
     const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
     if ([137, 80, 78, 71, 13, 10, 26, 10].some((byte, index) => signature[index] !== byte)) throw new Error('El archivo no contiene una imagen PNG válida.');
   }
-  const data = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1]);
-    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
-    reader.readAsDataURL(file);
-  });
-  return { name: file.name, type: file.type, data, kind };
+  return { name: file.name, type: file.type, file, kind };
 }
 async function uploadImage(file, kind = 'product') {
   const image = await filePayload(file, kind);
@@ -1103,19 +1135,16 @@ async function uploadImage(file, kind = 'product') {
   const result = await mutate({ action: 'uploadImage', image });
   return result.imageUrl;
 }
-async function promotionMediaPayload(file) {
+async function promotionMediaPayload(file, mediaType) {
   if (!file) return null;
-  if (file.size > 2 * 1024 * 1024) throw new Error('La imagen promocional debe pesar como máximo 2 MiB (2.097.152 bytes).');
-  if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+  const allowed = mediaType === 'video'
+    ? ['video/mp4', 'video/webm']
+    : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  if (!allowed.includes(file.type)) {
+    if (mediaType === 'video') throw new Error('Para subir video usa MP4/WebM; también puedes pegar un enlace HTTPS compatible.');
     throw new Error('Solo se pueden subir imágenes JPG, PNG, WebP o GIF.');
   }
-  const data = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1]);
-    reader.onerror = () => reject(new Error('No se pudo leer el archivo promocional.'));
-    reader.readAsDataURL(file);
-  });
-  return { name: file.name, type: file.type, data };
+  return { name: file.name, type: file.type, file, mediaType };
 }
 function sharePromotion(promotion) {
   const text = promotionText(promotion);
@@ -1435,8 +1464,11 @@ function init() {
         retail: Number(fields.retail), resale: Number(fields.resale), status: fields.status
       };
       if (form.elements.imageFile.files[0]) {
-        $('#product-note').textContent = 'Subiendo imagen a Supabase Storage…';
+        $('#product-note').textContent = 'Subiendo imagen original a Supabase Storage…';
         product.image = await uploadImage(form.elements.imageFile.files[0]);
+        form.elements.image.value = product.image;
+        form.elements.imageFile.value = '';
+        $('#product-note').textContent = 'Imagen guardada en Storage; guardando el producto…';
       }
       await mutate({ action: 'saveProduct', product });
       $('#product-dialog').close();
@@ -1656,7 +1688,6 @@ function init() {
     renderPromotionTiers(tiers);
   });
   $('#promotion-form').elements.mediaType.addEventListener('change', () => {
-    $('#promotion-form').elements.mediaFile.value = '';
     syncPromotionMediaGuidance();
   });
   $('#promotion-form').elements.mediaFile.addEventListener('change', syncPromotionMediaGuidance);
@@ -1680,14 +1711,12 @@ function init() {
       const mediaType = form.elements.mediaType.value;
       const mediaFile = form.elements.mediaFile.files[0];
       if (mediaFile) {
-        if (mediaType === 'video') throw new Error('No se suben archivos de video. Pega un enlace HTTPS compatible.');
-        if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mediaFile.type)) {
-          throw new Error('Formato de imagen no admitido. Usa JPG, PNG, WebP o GIF.');
-        }
-        if (mediaFile.size > 2 * 1024 * 1024) throw new Error('La imagen promocional debe pesar como máximo 2 MiB (2.097.152 bytes).');
-        $('#promotion-note').textContent = 'Subiendo archivo promocional…';
-        const media = await promotionMediaPayload(mediaFile);
+        $('#promotion-note').textContent = `Subiendo ${mediaType === 'video' ? 'video' : 'imagen'} original a Supabase Storage…`;
+        const media = await promotionMediaPayload(mediaFile, mediaType);
         mediaUrl = (await mutate({ action: 'uploadPromotionMedia', media })).mediaUrl;
+        form.elements.mediaUrl.value = mediaUrl;
+        form.elements.mediaFile.value = '';
+        $('#promotion-media-status').textContent = 'Medio cargado en Storage; guardando la promoción…';
       }
       if (!mediaUrl) throw new Error(mediaType === 'video'
         ? 'Pega un enlace HTTPS público de YouTube/Vimeo o MP4/WebM.'
@@ -1955,7 +1984,9 @@ function init() {
       'black-amber': { primary: '#11100D', accent: '#FBBF24' },
       'soft-blue': { primary: '#18253A', accent: '#8FB8E8' },
       'soft-magenta': { primary: '#302231', accent: '#D7A0C9' },
-      'soft-red': { primary: '#3A2327', accent: '#E7A0A0' }
+      'soft-red': { primary: '#3A2327', accent: '#E7A0A0' },
+      'soft-smoke': { primary: '#2A3035', accent: '#D8E0E6' },
+      'high-contrast': { primary: '#111111', accent: '#FFD400' }
     };
     const palette = palettes[button.dataset.palette];
     if (!palette) return;
@@ -2017,10 +2048,11 @@ function init() {
       const rawHeroImageUrl = config.heroImageAvailable
         ? String(config.heroImageUrl || '').trim()
         : currentData().config?.heroImageUrl || '';
-      config.heroImageUrl = normalizePublicImageUrl(rawHeroImageUrl);
-      if (rawHeroImageUrl && !normalizePublicLink(config.heroImageUrl)) {
-        throw new Error('La imagen principal debe usar una URL HTTPS pública.');
-      }
+      config.heroMediaType = config.heroImageAvailable
+        ? form.elements.heroMediaType.value
+        : currentData().config?.heroMediaType || getHeroMediaType(rawHeroImageUrl);
+      config.heroImageUrl = rawHeroImageUrl ? normalizeHeroMediaUrl(rawHeroImageUrl, config.heroMediaType) : '';
+      if (!config.heroImageUrl) config.heroMediaType = 'image';
       config.initials = config.initials.trim() || 'NTW';
       config.bannerTitle = config.bannerTitle.trim() || 'Tu tienda, a tu estilo.';
       config.bannerSubtitle = config.bannerSubtitle.trim() || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
@@ -2051,15 +2083,29 @@ function init() {
       delete config.logoFile;
       delete config.textureFile;
       delete config.heroImageFile;
-      if (logoFile) config.logo = await uploadImage(logoFile, 'logo');
+      if (logoFile) {
+        $('#settings-note').textContent = 'Subiendo logo original a Storage…';
+        config.logo = await uploadImage(logoFile, 'logo');
+        form.elements.logo.value = config.logo;
+        form.elements.logoFile.value = '';
+      }
       if (textureFile) {
+        $('#settings-note').textContent = 'Subiendo textura original a Storage…';
         config.textureUrl = await uploadImage(textureFile, 'texture');
         form.elements.textureUrl.value = config.textureUrl;
+        form.elements.textureFile.value = '';
       }
       if (heroImageFile) {
+        config.heroMediaType = heroImageFile.type.startsWith('video/') ? 'video' : 'image';
+        $('#hero-image-settings-status').textContent = 'Subiendo medio original a Storage…';
+        $('#settings-note').textContent = 'Subiendo medio de portada…';
         config.heroImageUrl = await uploadImage(heroImageFile, 'hero');
         form.elements.heroImageUrl.value = config.heroImageUrl;
+        form.elements.heroMediaType.value = config.heroMediaType;
+        form.elements.heroImageFile.value = '';
+        $('#hero-image-settings-status').textContent = 'Medio cargado en Storage; guardando la referencia de portada…';
       }
+      $('#settings-note').textContent = 'Guardando configuración y referencias de medios…';
       const saveResult = await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
@@ -2078,11 +2124,12 @@ function init() {
           canvaCatalogUrl: config.publicHomeContent.canvaCatalogUrl,
           canvaCatalogMode: config.publicHomeContent.canvaCatalogMode
         });
-      const heroImageMismatch = saveResult.heroImageSaved
-        && String(saved.heroImageUrl || '') !== String(config.heroImageUrl || '');
+      const heroMediaMismatch = saveResult.heroImageSaved
+        && (String(saved.heroImageUrl || '') !== String(config.heroImageUrl || '')
+          || saved.heroMediaType !== config.heroMediaType);
       const paymentReceiptMismatch = saved.paymentReceiptWhatsapp !== config.paymentReceiptWhatsapp;
-      if (mismatchedField || homeContentMismatch || dynamicHomeContentMismatch || heroImageMismatch || paymentReceiptMismatch) {
-        throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || (homeContentMismatch ? 'publicHomeContent' : dynamicHomeContentMismatch ? 'secciones dinámicas' : heroImageMismatch ? 'heroImageUrl' : 'paymentReceiptWhatsapp')}». Revisa permisos y vuelve a intentarlo.`);
+      if (mismatchedField || homeContentMismatch || dynamicHomeContentMismatch || heroMediaMismatch || paymentReceiptMismatch) {
+        throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || (homeContentMismatch ? 'publicHomeContent' : dynamicHomeContentMismatch ? 'secciones dinámicas' : heroMediaMismatch ? 'heroMedia' : 'paymentReceiptWhatsapp')}». Revisa permisos y vuelve a intentarlo.`);
       }
       form.elements.logoFile.value = '';
       form.elements.textureFile.value = '';
@@ -2097,6 +2144,10 @@ function init() {
       if (settingsPreviewHeroUrl) URL.revokeObjectURL(settingsPreviewHeroUrl);
       settingsPreviewHeroUrl = '';
       syncSettingsPreview();
+      $('#hero-image-settings-status').textContent = config.heroImageUrl
+        ? `Medio de portada (${config.heroMediaType}) persistido en la tienda.`
+        : 'Configuración guardada. No hay medio personalizado en la portada.';
+      $('#hero-image-settings-status').classList.remove('warning');
       const pendingFeatures = [
         !saveResult.publicHomeContentSaved && 'Las tarjetas y el botón principal requieren la migración de portada.',
         !saveResult.dynamicHomeContentSaved && 'Los bloques dinámicos y Canva requieren la migración 20261226110000_store_dynamic_sections.sql.',
@@ -2104,7 +2155,7 @@ function init() {
       ].filter(Boolean);
       const savedMessage = pendingFeatures.length
         ? `Configuración guardada. ${pendingFeatures.join(' ')}`
-        : 'Configuración, portada e imagen guardadas correctamente.';
+        : 'Configuración y medios guardados correctamente.';
       $('#settings-note').textContent = savedMessage;
       toast(pendingFeatures.length ? 'Configuración guardada con elementos pendientes.' : 'Configuración guardada.');
     });
@@ -2120,7 +2171,14 @@ function init() {
     }
     syncSettingsPreview();
   });
-  $('#settings-form').addEventListener('change', syncSettingsPreview);
+  $('#settings-form').addEventListener('change', event => {
+    if (event.target.name === 'heroImageFile' && event.target.files[0]) {
+      event.currentTarget.elements.heroMediaType.value = event.target.files[0].type.startsWith('video/') ? 'video' : 'image';
+      $('#hero-image-settings-status').textContent = `${event.target.files[0].name} · ${(event.target.files[0].size / (1024 * 1024)).toFixed(1)} MiB. Se enviará a Storage sin recorte ni compresión del cliente.`;
+      $('#hero-image-settings-status').classList.remove('warning');
+    }
+    syncSettingsPreview();
+  });
   $('#settings-form').elements.logoFile.addEventListener('change', async event => {
     const file = event.currentTarget.files[0];
     suggestedLogoPalette = null;

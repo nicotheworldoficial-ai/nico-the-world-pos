@@ -428,6 +428,15 @@ export function getPromotionVideoFileUrl(value) {
   }
 }
 
+export function getHeroMediaType(value) {
+  return getPromotionVideoEmbedUrl(value) || getPromotionVideoFileUrl(value) ? 'video' : 'image';
+}
+
+export function normalizeHeroMediaUrl(value, mediaType = 'image') {
+  if (mediaType === 'video') return normalizePromotionMediaUrl(value, 'video');
+  return normalizePublicHttpsImageUrl(value);
+}
+
 export function getContrastText(color) {
   const match = String(color || '').match(/^#?([0-9a-f]{6})$/i);
   if (!match) return '#FFFFFF';
@@ -439,9 +448,50 @@ export function getContrastText(color) {
   return darkContrast >= whiteContrast ? '#111310' : '#FFFFFF';
 }
 
-export function applyBrandContrast(primary, accent) {
+function contrastRatio(first, second) {
+  const luminance = color => {
+    const match = String(color || '').match(/^#?([0-9a-f]{6})$/i);
+    if (!match) return 0;
+    return match[1].match(/.{2}/g).map(value => parseInt(value, 16) / 255).map(value =>
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+    ).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  };
+  const [lighter, darker] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function getContrastSafeColor(color, surfaces, minimum = 4.5) {
+  const normalized = String(color || '').match(/^#?([0-9a-f]{6})$/i)?.[1];
+  const surfaceList = (Array.isArray(surfaces) ? surfaces : [surfaces]).filter(Boolean);
+  if (!normalized || !surfaceList.length) return `#${normalized || '111310'}`;
+  const source = `#${normalized}`;
+  if (surfaceList.every(surface => contrastRatio(source, surface) >= minimum)) return source;
+
+  const targets = ['#FFFFFF', '#111310'].map(target => ({
+    color: target,
+    minimumContrast: Math.min(...surfaceList.map(surface => contrastRatio(target, surface)))
+  })).sort((first, second) => second.minimumContrast - first.minimumContrast);
+  const targetChannels = targets[0].color.slice(1).match(/.{2}/g).map(value => parseInt(value, 16));
+  const sourceChannels = normalized.match(/.{2}/g).map(value => parseInt(value, 16));
+  for (let step = 1; step <= 100; step += 1) {
+    const amount = step / 100;
+    const candidate = `#${sourceChannels.map((channel, index) =>
+      Math.round(channel + (targetChannels[index] - channel) * amount).toString(16).padStart(2, '0')
+    ).join('')}`;
+    if (surfaceList.every(surface => contrastRatio(candidate, surface) >= minimum)) return candidate;
+  }
+  return targets[0].color;
+}
+
+export function applyBrandContrast(primary, accent, theme = document.documentElement.dataset.theme) {
+  const isLight = theme === 'claro';
+  const surfaces = isLight
+    ? ['#F5F7FA', '#FFFFFF', '#EEF2F7']
+    : ['#0F172A', '#1E293B', '#29364B'];
   document.documentElement.style.setProperty('--brand-primary-ink', getContrastText(primary));
   document.documentElement.style.setProperty('--brand-accent-ink', getContrastText(accent));
+  document.documentElement.style.setProperty('--brand-primary-text', getContrastSafeColor(primary, surfaces));
+  document.documentElement.style.setProperty('--brand-accent-text', getContrastSafeColor(accent, surfaces));
 }
 
 function publicConfig(store) {
@@ -456,6 +506,7 @@ function publicConfig(store) {
     footer: store.footer || '',
     logo: normalizePublicImageUrl(store.logo_url),
     heroImageUrl: normalizePublicImageUrl(store.hero_image_url),
+    heroMediaType: getHeroMediaType(store.hero_image_url),
     theme: store.theme || 'oscuro',
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
     storeLayout: store.store_layout || 'cards',
@@ -660,6 +711,7 @@ async function supabaseAdminData(token) {
     footer: store.footer || '',
     logo: normalizePublicImageUrl(store.logo_url),
     heroImageUrl: normalizePublicImageUrl(store.hero_image_url),
+    heroMediaType: getHeroMediaType(store.hero_image_url),
     heroImageAvailable: context.heroImageAvailable,
     theme: store.theme || 'oscuro',
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
@@ -843,63 +895,63 @@ async function storageUploadError(response, bucket, storeId) {
 }
 
 async function supabaseUploadImage(token, storeId, image) {
-  if (!image.data || !image.type || !image.name) throw new Error('Archivo de imagen no válido.');
-  const heroTypes = ['image/jpeg', 'image/png', 'image/webp'];
-  if (image.kind === 'hero' ? !heroTypes.includes(image.type) : !/^image\/(jpeg|png|webp|gif)$/.test(image.type)) {
+  const file = image.file;
+  if (!(file instanceof Blob) || !file.type || !file.name) throw new Error('Archivo de medio no válido.');
+  const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const heroTypes = [...imageTypes, 'video/mp4', 'video/webm'];
+  if (image.kind === 'hero' ? !heroTypes.includes(file.type) : !imageTypes.includes(file.type)) {
     throw new Error(image.kind === 'hero'
-      ? 'La imagen de portada debe ser PNG, JPG o WebP.'
+      ? 'La portada admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.'
       : 'Formato de imagen no permitido.');
   }
-  if (['logo', 'texture'].includes(image.kind) && image.type !== 'image/png') {
+  if (['logo', 'texture'].includes(image.kind) && file.type !== 'image/png') {
     throw new Error('El logo y la textura deben ser archivos PNG.');
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
-    throw new Error('No se pudo validar la tienda para subir la imagen. Inicia sesión nuevamente.');
+    throw new Error('No se pudo validar la tienda para subir el medio. Inicia sesión nuevamente.');
   }
-  const binary = atob(image.data);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-  if (bytes.byteLength > 2 * 1024 * 1024) throw new Error('La imagen debe pesar como máximo 2 MiB.');
-  const safeName = image.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
+  const safeName = file.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
   const folder = image.kind === 'logo' ? 'logos' : image.kind === 'texture' ? 'textures' : image.kind === 'hero' ? 'hero' : 'products';
   const path = `${storeId}/${folder}/${Date.now()}-${safeName}`;
-  const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/product-images/${path}`, {
+  const bucket = image.kind === 'hero' ? 'store-media' : 'product-images';
+  const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/${bucket}/${path}`, {
     method: 'POST',
     headers: {
       apikey: SUPABASE_CONFIG.anonKey,
       Authorization: `Bearer ${token}`,
-      'Content-Type': image.type,
+      'Content-Type': file.type,
       'x-upsert': 'false'
     },
-    body: bytes
+    body: file
   });
-  if (!response.ok) await storageUploadError(response, 'product-images', storeId);
-  return { imageUrl: `${SUPABASE_CONFIG.url}/storage/v1/object/public/product-images/${path}` };
+  if (!response.ok) await storageUploadError(response, bucket, storeId);
+  return { imageUrl: `${SUPABASE_CONFIG.url}/storage/v1/object/public/${bucket}/${path}` };
 }
 
 async function supabaseUploadPromotionMedia(token, storeId, media) {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-  if (!media.data || !media.type || !media.name || !allowed.includes(media.type)) {
-    throw new Error('Solo se pueden subir imágenes JPG, PNG, WebP o GIF.');
+  const file = media.file;
+  const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const videoTypes = ['video/mp4', 'video/webm'];
+  const allowed = media.mediaType === 'video' ? videoTypes : imageTypes;
+  if (!(file instanceof Blob) || !file.type || !file.name || !allowed.includes(file.type)) {
+    throw new Error(media.mediaType === 'video'
+      ? 'Para promocionar videos sube MP4/WebM o pega un enlace HTTPS de video válido.'
+      : 'Solo se pueden subir imágenes JPG, PNG, WebP o GIF.');
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
     throw new Error('No se pudo validar la tienda para subir la promoción. Inicia sesión nuevamente.');
   }
-  const binary = atob(media.data);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-  if (bytes.byteLength > 2 * 1024 * 1024) throw new Error('La imagen promocional debe pesar como máximo 2 MiB (2.097.152 bytes).');
-  const safeName = media.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
+  const safeName = file.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
   const path = `${storeId}/promotions/${Date.now()}-${safeName}`;
   const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/store-media/${path}`, {
     method: 'POST',
     headers: {
       apikey: SUPABASE_CONFIG.anonKey,
       Authorization: `Bearer ${token}`,
-      'Content-Type': media.type,
+      'Content-Type': file.type,
       'x-upsert': 'false'
     },
-    body: bytes
+    body: file
   });
   if (!response.ok) await storageUploadError(response, 'store-media', storeId);
   return { mediaUrl: `${SUPABASE_CONFIG.url}/storage/v1/object/public/store-media/${path}` };
@@ -1598,7 +1650,7 @@ async function supabasePostAction(payload) {
           includeDynamic: dynamicHomeContentSaved
         });
       }
-      if (heroImageSaved) body.hero_image_url = normalizePublicHttpsImageUrl(config.heroImageUrl) || null;
+      if (heroImageSaved) body.hero_image_url = normalizeHeroMediaUrl(config.heroImageUrl, config.heroMediaType) || null;
       let savedStores;
       while (true) {
         try {
