@@ -1,4 +1,4 @@
-import { applyBrandContrast, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { applyBrandContrast, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
@@ -204,16 +204,50 @@ function renderProducts() {
         <div class="product-price-row"><div class="product-price">${money(price)}<small>PRECIO ${saleType === 'Mayorista' ? 'MAYORISTA' : 'AL DETAL'}</small></div><button class="add-cart" data-add aria-label="Añadir al pedido" ${product.stock <= 0 || !orderAuthorization.allowed ? 'disabled' : ''}>+</button></div>
       </div></article>`;
   }).join('');
+  renderMerchandisingSections();
 }
 function activePrice(product, type) {
   return type === 'Mayorista' ? Number(product.wholesale) : Number(product.retail);
 }
+function renderMerchandisingSection(sectionId, listId, skus, eyebrow, title, upcoming = false) {
+  const section = $(`#${sectionId}`);
+  const selected = new Set(skus);
+  const items = products.filter(product => selected.has(product.sku));
+  section.classList.toggle('hidden', !items.length);
+  $(`#${listId}`).innerHTML = items.map(product => {
+    const image = normalizePublicLink(product.image);
+    const price = upcoming ? '' : `<strong>${money(activePrice(product, $('#sale-type').value))}</strong>`;
+    return `<article class="merchandising-card">${image ? `<img src="${esc(image)}" alt="${esc(product.name)}" loading="lazy">` : `<span class="merchandising-image-fallback">${esc(config.initials || 'NTW')}</span>`}<div><span class="eyebrow">${eyebrow}</span><h3>${esc(product.name)}</h3><p>${esc(product.brand || product.category || 'Producto')} · ${esc(product.variants || 'Variantes por confirmar')}</p>${upcoming ? '<small>Consulta disponibilidad y fecha de llegada.</small>' : `<small>${Number(product.stock) > 0 ? `${Number(product.stock)} disponibles` : 'Agotado'}</small>`}</div><div class="merchandising-card-action">${price}<a class="small-action" href="#productos">${upcoming ? 'Consultar en tienda' : 'Ver producto'} ↓</a></div></article>`;
+  }).join('');
+  if (!items.length) section.classList.add('hidden');
+  const heading = section.querySelector('h2');
+  if (heading) heading.textContent = title;
+}
+function renderMerchandisingSections() {
+  const sections = normalizePublicHomeContent(config.publicHomeContent).sections;
+  renderMerchandisingSection('upcoming-section', 'upcoming-products', sections.upcomingSkus, 'PRÓXIMOS INGRESOS', 'Próximos ingresos', true);
+  renderMerchandisingSection('featured-section', 'featured-products', sections.featuredSkus, 'SELECCIÓN DE LA TIENDA', 'Destacados / Más vendidos');
+  $('#upcoming-section').classList.toggle('hidden', !sections.showUpcoming || !products.some(product => sections.upcomingSkus.includes(product.sku)));
+  $('#featured-section').classList.toggle('hidden', !sections.showFeatured || !products.some(product => sections.featuredSkus.includes(product.sku)));
+}
+function promotionMediaMarkup(promotion) {
+  if (promotion.mediaType === 'video') {
+    const embedUrl = getPromotionVideoEmbedUrl(promotion.mediaUrl);
+    if (embedUrl) return `<iframe src="${esc(embedUrl)}" title="Video de ${esc(promotion.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>`;
+    const fileUrl = getPromotionVideoFileUrl(promotion.mediaUrl);
+    if (fileUrl) return `<video src="${esc(fileUrl)}" controls playsinline preload="none"></video>`;
+    const link = normalizePublicLink(promotion.mediaUrl);
+    return link ? `<a class="promotion-video-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Ver video ↗</a>` : '';
+  }
+  let imageUrl = '';
+  try { imageUrl = normalizePromotionMediaUrl(promotion.mediaUrl, 'image'); } catch { return ''; }
+  return `<img src="${esc(imageUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
+}
 function renderPromotions() {
-  $('#promotions-section').classList.toggle('hidden', !promotions.length);
+  const showPromotions = normalizePublicHomeContent(config.publicHomeContent).sections.showPromotions;
+  $('#promotions-section').classList.toggle('hidden', !showPromotions || !promotions.length);
   $('#store-promotions').innerHTML = promotions.map(promotion => {
-    const media = promotion.mediaType === 'video'
-      ? `<video src="${esc(promotion.mediaUrl)}" muted playsinline controls preload="metadata"></video>`
-      : `<img src="${esc(promotion.mediaUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
+    const media = promotionMediaMarkup(promotion);
     const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
     return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}" ${orderAuthorization.allowed ? '' : 'disabled'}>Pedir esta promo por WhatsApp ↗</button></div></article>`;
   }).join('');

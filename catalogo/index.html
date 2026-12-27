@@ -36,9 +36,21 @@
       </div>
       <div class="control-actions"><button class="button button-outline" id="copy-link">Copiar enlace</button><button class="button button-outline" id="share-whatsapp">Compartir por WhatsApp</button><button class="button button-lime" id="print-catalog">Descargar PDF / Imprimir ↓</button></div>
     </section>
+    <section class="catalog-dynamic-section hidden" id="catalog-upcoming-section">
+      <div class="eyebrow">NOVEDADES DE LA TIENDA</div><h2>Próximos ingresos</h2>
+      <div class="merchandising-grid" id="catalog-upcoming-products"></div>
+    </section>
+    <section class="catalog-dynamic-section hidden" id="catalog-featured-section">
+      <div class="eyebrow">SELECCIÓN DE LA TIENDA</div><h2>Destacados / Más vendidos</h2>
+      <div class="merchandising-grid" id="catalog-featured-products"></div>
+    </section>
     <section class="catalog-promotions hidden" id="catalog-promotions-section">
       <div class="section-heading"><div><div class="eyebrow">OFERTAS SELECCIONADAS</div><h2>Promociones destacadas</h2></div></div>
       <div class="promotion-grid" id="catalog-promotions"></div>
+    </section>
+    <section class="catalog-dynamic-section hidden" id="catalog-canva-section">
+      <div class="catalog-canva-actions"><div><div class="eyebrow">CATÁLOGO COMPARTIDO</div><h2>Catálogo dinámico en Canva</h2><p>Vista pública segura; el contenido se carga desde canva.com.</p></div><a class="button button-outline" id="catalog-canva-link" target="_blank" rel="noopener noreferrer">Abrir Canva ↗</a></div>
+      <iframe class="catalog-canva-frame hidden" id="catalog-canva-frame" title="Catálogo público de Canva" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>
     </section>
     <section class="print-sheet" id="print-sheet">
       <div class="print-heading"><div class="print-logo" id="print-logo">NTW</div><div><h2 data-store-name>Nico the World</h2><span id="catalog-subtitle">MAYORISTA + PRECIO SUGERIDO</span></div><time id="catalog-date"></time></div>

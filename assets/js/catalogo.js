@@ -1,4 +1,4 @@
-import { applyBrandContrast, getPublicData, getPublicPromotions, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { applyBrandContrast, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicPromotions, normalizeCanvaCatalogUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
@@ -16,13 +16,25 @@ function toast(text) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => node.classList.remove('show'), 2500);
 }
+function promotionMediaMarkup(promotion) {
+  if (promotion.mediaType === 'video') {
+    const embedUrl = getPromotionVideoEmbedUrl(promotion.mediaUrl);
+    if (embedUrl) return `<iframe src="${esc(embedUrl)}" title="Video de ${esc(promotion.title)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>`;
+    const fileUrl = getPromotionVideoFileUrl(promotion.mediaUrl);
+    if (fileUrl) return `<video src="${esc(fileUrl)}" controls playsinline preload="none"></video>`;
+    const link = normalizePublicLink(promotion.mediaUrl);
+    return link ? `<a class="promotion-video-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Ver video ↗</a>` : '';
+  }
+  let imageUrl = '';
+  try { imageUrl = normalizePromotionMediaUrl(promotion.mediaUrl, 'image'); } catch { return ''; }
+  return `<img src="${esc(imageUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
+}
 function renderPromotions() {
   const section = $('#catalog-promotions-section');
-  section.classList.toggle('hidden', !promotions.length);
+  const showPromotions = normalizePublicHomeContent(config.publicHomeContent).sections.showPromotions;
+  section.classList.toggle('hidden', !showPromotions || !promotions.length);
   $('#catalog-promotions').innerHTML = promotions.map(promotion => {
-    const media = promotion.mediaType === 'video'
-      ? `<video src="${esc(promotion.mediaUrl)}" muted playsinline controls preload="metadata"></video>`
-      : `<img src="${esc(promotion.mediaUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
+    const media = promotionMediaMarkup(promotion);
     const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
     return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
   }).join('');
@@ -109,7 +121,59 @@ function render() {
   }
   $('#catalog-footer').textContent = config.footer || 'Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.';
   $('#catalog-date').textContent = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date());
+  renderCatalogSections();
+  renderCanvaCatalog();
   requestAnimationFrame(() => items.classList.remove('is-transitioning'));
+}
+function renderCatalogMerchandising(sectionId, listId, skus, upcoming = false) {
+  const selected = new Set(skus);
+  const items = products.filter(product => selected.has(product.sku));
+  const section = $(`#${sectionId}`);
+  section.classList.toggle('hidden', !items.length);
+  $(`#${listId}`).innerHTML = items.map(product => {
+    const image = normalizePublicLink(product.image);
+    const price = mode === 'availability' ? '' : `<strong>${money(mode === 'retail' ? product.retail : product.wholesale)}</strong>`;
+    return `<article class="merchandising-card">${image ? `<img src="${esc(image)}" alt="${esc(product.name)}" loading="lazy">` : `<span class="merchandising-image-fallback">${esc(config.initials || 'NTW')}</span>`}<div><span class="eyebrow">${upcoming ? 'PRÓXIMOS INGRESOS' : 'DESTACADO'}</span><h3>${esc(product.name)}</h3><p>${esc(product.brand || product.category || 'Producto')} · ${esc(product.variants || 'Variantes por confirmar')}</p>${upcoming ? '<small>Consulta disponibilidad y fecha de llegada.</small>' : `<small>${Number(product.stock) > 0 ? `${Number(product.stock)} disponibles` : 'Agotado'}</small>`}</div><div class="merchandising-card-action">${price}<a class="small-action" href="../#productos">${upcoming ? 'Ver en tienda' : 'Explorar tienda'} ↓</a></div></article>`;
+  }).join('');
+}
+function renderCatalogSections() {
+  const sections = normalizePublicHomeContent(config.publicHomeContent).sections;
+  renderCatalogMerchandising('catalog-upcoming-section', 'catalog-upcoming-products', sections.upcomingSkus, true);
+  renderCatalogMerchandising('catalog-featured-section', 'catalog-featured-products', sections.featuredSkus);
+  $('#catalog-upcoming-section').classList.toggle('hidden', !sections.showUpcoming || !products.some(product => sections.upcomingSkus.includes(product.sku)));
+  $('#catalog-featured-section').classList.toggle('hidden', !sections.showFeatured || !products.some(product => sections.featuredSkus.includes(product.sku)));
+}
+function renderCanvaCatalog() {
+  const section = $('#catalog-canva-section');
+  const content = normalizePublicHomeContent(config.publicHomeContent);
+  if (!content.canvaCatalogUrl) {
+    section.classList.add('hidden');
+    $('#catalog-canva-frame').removeAttribute('src');
+    return;
+  }
+  let safeUrl = '';
+  try {
+    safeUrl = normalizeCanvaCatalogUrl(content.canvaCatalogUrl, content.canvaCatalogMode);
+  } catch (error) {
+    console.warn('Se omitió el enlace de Canva porque no pasó la validación.', error);
+  }
+  if (!safeUrl) {
+    section.classList.add('hidden');
+    $('#catalog-canva-frame').removeAttribute('src');
+    return;
+  }
+  section.classList.remove('hidden');
+  $('#catalog-canva-link').href = safeUrl;
+  const frame = $('#catalog-canva-frame');
+  if (content.canvaCatalogMode === 'embed') {
+    const embedUrl = new URL(safeUrl);
+    embedUrl.searchParams.set('embed', '1');
+    frame.src = embedUrl.href;
+    frame.classList.remove('hidden');
+  } else {
+    frame.removeAttribute('src');
+    frame.classList.add('hidden');
+  }
 }
 function shareUrl() {
   const url = new URL(location.href);

@@ -1400,6 +1400,35 @@ body.brand-texture-enabled::before {
 .home-feature-editor-card textarea { min-height: 68px; resize: vertical; }
 .home-content-cta-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
 .home-content-editor [data-home-content]:disabled { opacity: .55; cursor: not-allowed; }
+.dynamic-home-editor { min-width: 0; margin: 14px 0 0; padding: 13px; border: 1px dashed var(--line); border-radius: var(--radius-sm); }
+.dynamic-home-editor legend { padding: 0 7px; color: var(--text); font-size: 11px; font-weight: 800; }
+.dynamic-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 11px; }
+.dynamic-home-grid>label:not(.check-label) { min-width: 0; display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.dynamic-home-grid select[multiple] { min-height: 104px; padding: 7px; }
+.dynamic-home-grid small { color: var(--muted); font-size: 9px; font-weight: 400; }
+.dynamic-home-grid [data-dynamic-home-content]:disabled { opacity: .55; cursor: not-allowed; }
+.store-preview-merchandising { margin-top: 9px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-size: 8px; }
+.merchandising-section { padding: 38px 9% 20px; }
+.merchandising-section .section-heading { margin-bottom: 14px; }
+.merchandising-section .section-heading h2 { margin: 7px 0 0; color: var(--text); font: 700 clamp(24px, 3vw, 34px)/1.15 var(--display); letter-spacing: -.05em; }
+.merchandising-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.merchandising-card { min-width: 0; display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.merchandising-card>img,.merchandising-image-fallback { width: 82px; height: 82px; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--panel2); object-fit: cover; }
+.merchandising-image-fallback { color: var(--brand-accent); font: 700 12px var(--mono); }
+.merchandising-card>div:nth-child(2) { min-width: 0; }
+.merchandising-card h3 { margin: 4px 0; color: var(--text); font: 700 13px var(--display); }
+.merchandising-card p,.merchandising-card small { display: block; margin: 0; color: var(--muted); font-size: 9px; }
+.merchandising-card-action { display: grid; justify-items: end; gap: 8px; }
+.merchandising-card-action>strong { color: var(--text); font-size: 12px; }
+.merchandising-card-action .small-action { white-space: nowrap; }
+.promotion-media iframe { width: 100%; height: 100%; min-height: 190px; border: 0; background: var(--panel2); }
+.promotion-video-link { min-height: 190px; display: grid; place-items: center; padding: 16px; color: var(--brand-accent); text-align: center; }
+.promotion-admin-media iframe { width: 100%; height: 100%; min-height: 160px; border: 0; }
+.catalog-dynamic-section { margin: 18px 0; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
+.catalog-dynamic-section h2 { margin: 4px 0 12px; color: var(--text); font: 700 17px var(--display); }
+.catalog-canva-frame { width: 100%; min-height: 520px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.catalog-canva-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.catalog-canva-actions p { margin: 0; color: var(--muted); font-size: 10px; }
 .ecosystem-count-summary { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); color: var(--text); font-size: 10px; font-weight: 700; }
 .ecosystem-store-card>div:first-child { min-width: 0; }
 .ecosystem-store-card>div:first-child small { display: block; line-height: 1.55; }
@@ -1476,4 +1505,14 @@ body.brand-texture-enabled::before {
   .preview-feature-strip { grid-template-columns: 1fr; }
   .home-content-fields,
   .home-content-cta-fields { grid-template-columns: 1fr; }
+}
+@media (max-width: 680px) {
+  .dynamic-home-grid,.merchandising-grid { grid-template-columns: 1fr; }
+  .merchandising-section { padding: 30px 4% 14px; }
+  .merchandising-card { grid-template-columns: 62px minmax(0, 1fr); gap: 9px; padding: 9px; }
+  .merchandising-card>img,.merchandising-image-fallback { width: 62px; height: 62px; }
+  .merchandising-card-action { grid-column: 2; display: flex; justify-content: space-between; align-items: center; }
+  .catalog-dynamic-section { padding: 12px; }
+  .catalog-canva-frame { min-height: 360px; }
+  .catalog-canva-actions { align-items: flex-start; flex-direction: column; }
 }

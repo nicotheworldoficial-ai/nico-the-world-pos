@@ -36,6 +36,12 @@ function isMissingColumnError(error, column) {
     && (/pgrst204|42703|does not exist|schema cache|could not find/.test(message));
 }
 
+function isPublicHomeContentConstraintError(error) {
+  const message = String(error?.message || error).toLowerCase();
+  return message.includes('stores_public_home_content_check')
+    && (/23514|check constraint|violates/.test(message));
+}
+
 async function supabaseAuth(path, body) {
   ensureSupabase();
   const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/${path}`, {
@@ -168,6 +174,15 @@ function parsePaymentConfig(value) {
   try { return JSON.parse(value); } catch { return {}; }
 }
 
+function hasDynamicHomeContent(value) {
+  try {
+    const content = typeof value === 'string' ? JSON.parse(value) : value;
+    return Boolean(content && typeof content === 'object' && !Array.isArray(content) && Object.hasOwn(content, 'sections'));
+  } catch {
+    return false;
+  }
+}
+
 export const DEFAULT_PUBLIC_HOME_CONTENT = Object.freeze({
   features: Object.freeze([
     Object.freeze({ title: 'Catálogo actualizado', description: 'Productos, variantes y disponibilidad en una vitrina con tu marca.' }),
@@ -176,15 +191,72 @@ export const DEFAULT_PUBLIC_HOME_CONTENT = Object.freeze({
     Object.freeze({ title: 'Escalas y promociones', description: 'Publica precios por cantidad y promociones independientes del inventario.' })
   ]),
   ctaLabel: 'Explorar productos',
-  ctaAction: 'products'
+  ctaAction: 'products',
+  sections: Object.freeze({
+    showUpcoming: false,
+    upcomingSkus: Object.freeze([]),
+    showFeatured: false,
+    featuredSkus: Object.freeze([]),
+    showPromotions: true
+  }),
+  canvaCatalogUrl: '',
+  canvaCatalogMode: 'link'
 });
+
+function normalizeMerchandisingSkus(value, label) {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > 8) {
+    throw new Error(`${label} admite hasta ocho productos.`);
+  }
+  const skus = value.map(item => String(item || '').trim());
+  if (skus.some(sku => !sku || sku.length > 80) || new Set(skus).size !== skus.length) {
+    throw new Error(`Revisa los SKU seleccionados en ${label.toLowerCase()}.`);
+  }
+  return skus;
+}
+
+export function normalizeCanvaCatalogUrl(value, mode = 'link') {
+  const source = String(value || '').trim();
+  if (!source) return '';
+  let url;
+  try {
+    url = new URL(source);
+  } catch {
+    throw new Error('Pega un enlace HTTPS de vista o publicación de Canva.');
+  }
+  if (
+    url.protocol !== 'https:'
+    || !['canva.com', 'www.canva.com'].includes(url.hostname.toLowerCase())
+    || url.port
+    || url.username
+    || url.password
+  ) {
+    throw new Error('El catálogo solo admite enlaces HTTPS de canva.com.');
+  }
+  const path = url.pathname.match(/^\/design\/[A-Za-z0-9_-]+\/(view|share(?:\/preview)?)\/?$/);
+  if (!path || (mode === 'embed' && path[1] !== 'view')) {
+    throw new Error('Usa un enlace público de vista de Canva; para insertar, selecciona el enlace «view».');
+  }
+  url.search = '';
+  url.hash = '';
+  return url.href;
+}
 
 export function normalizePublicHomeContent(value) {
   if (value == null || value === '') {
     return {
       features: DEFAULT_PUBLIC_HOME_CONTENT.features.map(feature => ({ ...feature })),
       ctaLabel: DEFAULT_PUBLIC_HOME_CONTENT.ctaLabel,
-      ctaAction: DEFAULT_PUBLIC_HOME_CONTENT.ctaAction
+      ctaAction: DEFAULT_PUBLIC_HOME_CONTENT.ctaAction,
+      sections: {
+        showUpcoming: DEFAULT_PUBLIC_HOME_CONTENT.sections.showUpcoming,
+        upcomingSkus: [],
+        showFeatured: DEFAULT_PUBLIC_HOME_CONTENT.sections.showFeatured,
+        featuredSkus: [],
+        showPromotions: DEFAULT_PUBLIC_HOME_CONTENT.sections.showPromotions
+      },
+      canvaCatalogUrl: '',
+      canvaCatalogMode: 'link'
     };
   }
   let content = value;
@@ -212,15 +284,53 @@ export function normalizePublicHomeContent(value) {
   if (!ctaLabel || ctaLabel.length > 60 || !['products', 'login', 'register-business'].includes(ctaAction)) {
     throw new Error('El texto o destino del botón principal de la portada no es válido.');
   }
-  return { features: normalizedFeatures, ctaLabel, ctaAction };
+  const sectionSource = content.sections ?? {};
+  if (!sectionSource || typeof sectionSource !== 'object' || Array.isArray(sectionSource)) {
+    throw new Error('La configuración de bloques dinámicos no es válida.');
+  }
+  const readSectionFlag = (snakeName, camelName, defaultValue) => {
+    const flag = sectionSource[snakeName] ?? sectionSource[camelName];
+    if (flag === undefined) return defaultValue;
+    if (typeof flag !== 'boolean') throw new Error('Las opciones de visibilidad deben ser booleanas.');
+    return flag;
+  };
+  const sections = {
+    showUpcoming: readSectionFlag('show_upcoming', 'showUpcoming', false),
+    upcomingSkus: normalizeMerchandisingSkus(sectionSource.upcoming_skus ?? sectionSource.upcomingSkus, 'Próximos ingresos'),
+    showFeatured: readSectionFlag('show_featured', 'showFeatured', false),
+    featuredSkus: normalizeMerchandisingSkus(sectionSource.featured_skus ?? sectionSource.featuredSkus, 'Destacados'),
+    showPromotions: readSectionFlag('show_promotions', 'showPromotions', true)
+  };
+  const canvaCatalogMode = String(content.canva_catalog_mode ?? content.canvaCatalogMode ?? 'link');
+  if (!['link', 'embed'].includes(canvaCatalogMode)) {
+    throw new Error('Selecciona un modo válido para el catálogo de Canva.');
+  }
+  const canvaCatalogUrl = normalizeCanvaCatalogUrl(
+    content.canva_catalog_url ?? content.canvaCatalogUrl,
+    canvaCatalogMode
+  );
+  return { features: normalizedFeatures, ctaLabel, ctaAction, sections, canvaCatalogUrl, canvaCatalogMode };
 }
 
-export function serializePublicHomeContent(value) {
+export function serializePublicHomeContent(value, { includeDynamic = true } = {}) {
   const content = normalizePublicHomeContent(value);
-  return {
+  const serialized = {
     features: content.features.map(feature => ({ ...feature })),
     cta_label: content.ctaLabel,
     cta_action: content.ctaAction
+  };
+  if (!includeDynamic) return serialized;
+  return {
+    ...serialized,
+    sections: {
+      show_upcoming: content.sections.showUpcoming,
+      upcoming_skus: [...content.sections.upcomingSkus],
+      show_featured: content.sections.showFeatured,
+      featured_skus: [...content.sections.featuredSkus],
+      show_promotions: content.sections.showPromotions
+    },
+    canva_catalog_url: content.canvaCatalogUrl,
+    canva_catalog_mode: content.canvaCatalogMode
   };
 }
 
@@ -257,6 +367,62 @@ export function normalizePublicLink(value) {
   try {
     const url = new URL(source);
     return url.protocol === 'https:' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+export function normalizePromotionMediaUrl(value, mediaType = 'image') {
+  const source = String(value || '').trim();
+  if (!source) return '';
+  let url;
+  try {
+    url = new URL(source);
+  } catch {
+    throw new Error('La promoción requiere una URL HTTPS pública.');
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw new Error('La promoción requiere una URL HTTPS pública.');
+  }
+  if (mediaType !== 'video') return url.href;
+
+  const hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (/\.(mp4|webm)$/i.test(url.pathname) && !url.search && !url.hash) return url.href;
+  let videoId = '';
+  if (hostname === 'youtu.be') {
+    videoId = url.pathname.split('/').filter(Boolean)[0] || '';
+  } else if (['youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(hostname)) {
+    videoId = url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1] || '';
+  } else if (hostname === 'vimeo.com' || hostname === 'player.vimeo.com') {
+    videoId = url.pathname.match(/(?:^|\/)(?:video\/)?(\d+)\/?$/)?.[1] || '';
+    if (videoId) return `https://vimeo.com/${videoId}`;
+  }
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    throw new Error('Para video usa un enlace de YouTube/Vimeo o una URL HTTPS directa a MP4/WebM sin parámetros.');
+  }
+  return `https://www.youtube.com/watch?v=${videoId}`;
+}
+
+export function getPromotionVideoEmbedUrl(value) {
+  let normalized;
+  try {
+    normalized = normalizePromotionMediaUrl(value, 'video');
+  } catch {
+    return '';
+  }
+  const url = new URL(normalized);
+  if (url.hostname === 'vimeo.com') {
+    const videoId = url.pathname.match(/^\/(\d+)$/)?.[1];
+    return videoId ? `https://player.vimeo.com/video/${videoId}` : '';
+  }
+  const videoId = url.searchParams.get('v');
+  return videoId ? `https://www.youtube-nocookie.com/embed/${videoId}` : '';
+}
+
+export function getPromotionVideoFileUrl(value) {
+  try {
+    const url = new URL(normalizePromotionMediaUrl(value, 'video'));
+    return /\.(mp4|webm)$/i.test(url.pathname) ? url.href : '';
   } catch {
     return '';
   }
@@ -502,6 +668,7 @@ async function supabaseAdminData(token) {
     bannerSubtitle: store.banner_subtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
     publicHomeContent: normalizePublicHomeContent(store.public_home_content),
     publicHomeContentAvailable: context.publicHomeContentAvailable,
+    dynamicHomeContentAvailable: hasDynamicHomeContent(store.public_home_content),
     headingFont: store.brand_heading_font === 'rounded' ? 'rounded' : 'sans',
     textureUrl: normalizePublicImageUrl(store.brand_texture_url),
     instagramUrl: normalizePublicLink(store.instagram_url),
@@ -677,9 +844,14 @@ async function storageUploadError(response, bucket, storeId) {
 
 async function supabaseUploadImage(token, storeId, image) {
   if (!image.data || !image.type || !image.name) throw new Error('Archivo de imagen no válido.');
-  if (!/^image\/(jpeg|png|webp|gif)$/.test(image.type)) throw new Error('Formato de imagen no permitido.');
-  if (['logo', 'texture', 'hero'].includes(image.kind) && image.type !== 'image/png') {
-    throw new Error('El logo, la textura y la imagen principal deben ser archivos PNG.');
+  const heroTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (image.kind === 'hero' ? !heroTypes.includes(image.type) : !/^image\/(jpeg|png|webp|gif)$/.test(image.type)) {
+    throw new Error(image.kind === 'hero'
+      ? 'La imagen de portada debe ser PNG, JPG o WebP.'
+      : 'Formato de imagen no permitido.');
+  }
+  if (['logo', 'texture'].includes(image.kind) && image.type !== 'image/png') {
+    throw new Error('El logo y la textura deben ser archivos PNG.');
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
     throw new Error('No se pudo validar la tienda para subir la imagen. Inicia sesión nuevamente.');
@@ -706,9 +878,9 @@ async function supabaseUploadImage(token, storeId, image) {
 }
 
 async function supabaseUploadPromotionMedia(token, storeId, media) {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'];
+  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   if (!media.data || !media.type || !media.name || !allowed.includes(media.type)) {
-    throw new Error('Selecciona una imagen JPG/PNG/WebP/GIF o un video MP4/WebM.');
+    throw new Error('Solo se pueden subir imágenes JPG, PNG, WebP o GIF.');
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
     throw new Error('No se pudo validar la tienda para subir la promoción. Inicia sesión nuevamente.');
@@ -716,7 +888,7 @@ async function supabaseUploadPromotionMedia(token, storeId, media) {
   const binary = atob(media.data);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-  if (bytes.byteLength > 50 * 1024 * 1024) throw new Error('El archivo promocional supera el límite de 50 MiB del bucket.');
+  if (bytes.byteLength > 2 * 1024 * 1024) throw new Error('La imagen promocional debe pesar como máximo 2 MiB (2.097.152 bytes).');
   const safeName = media.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
   const path = `${storeId}/promotions/${Date.now()}-${safeName}`;
   const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/store-media/${path}`, {
@@ -1206,12 +1378,16 @@ async function supabasePostAction(payload) {
       return supabaseUploadPromotionMedia(payload.token, storeId, payload.media || {});
     case 'savePromotion': {
       const promotion = payload.promotion || {};
+      const mediaType = String(promotion.mediaType || '');
+      if (!['image', 'video'].includes(mediaType)) throw new Error('Selecciona un tipo de medio válido para la promoción.');
+      const mediaUrl = normalizePromotionMediaUrl(promotion.mediaUrl, mediaType);
+      if (!mediaUrl) throw new Error('La promoción requiere un medio HTTPS válido.');
       const row = {
         store_id: storeId,
         product_id: promotion.productId || null,
         title: String(promotion.title || '').trim(),
-        media_type: promotion.mediaType,
-        media_url: String(promotion.mediaUrl || '').trim(),
+        media_type: mediaType,
+        media_url: mediaUrl,
         price_tiers: Array.isArray(promotion.priceTiers) ? promotion.priceTiers : [],
         whatsapp_copy: String(promotion.whatsappCopy || '').trim(),
         active: promotion.active === true,
@@ -1415,8 +1591,13 @@ async function supabasePostAction(payload) {
         onboarding_complete: true
       };
       let homeContentSaved = config.publicHomeContentAvailable !== false;
+      let dynamicHomeContentSaved = homeContentSaved && config.dynamicHomeContentAvailable !== false;
       let heroImageSaved = config.heroImageAvailable !== false;
-      if (homeContentSaved) body.public_home_content = serializePublicHomeContent(config.publicHomeContent);
+      if (homeContentSaved) {
+        body.public_home_content = serializePublicHomeContent(config.publicHomeContent, {
+          includeDynamic: dynamicHomeContentSaved
+        });
+      }
       if (heroImageSaved) body.hero_image_url = normalizePublicHttpsImageUrl(config.heroImageUrl) || null;
       let savedStores;
       while (true) {
@@ -1439,13 +1620,18 @@ async function supabasePostAction(payload) {
             heroImageSaved = false;
             continue;
           }
+          if (dynamicHomeContentSaved && isPublicHomeContentConstraintError(error)) {
+            body.public_home_content = serializePublicHomeContent(config.publicHomeContent, { includeDynamic: false });
+            dynamicHomeContentSaved = false;
+            continue;
+          }
           throw error;
         }
       }
       if (savedStores?.length !== 1) {
         throw new Error('Supabase no confirmó cambios en la tienda. Verifica que tu usuario tenga rol de propietario o administrador y que la migración de personalización esté aplicada.');
       }
-      return { saved: true, publicHomeContentSaved: homeContentSaved, heroImageSaved };
+      return { saved: true, publicHomeContentSaved: homeContentSaved, dynamicHomeContentSaved, heroImageSaved };
     }
     case 'importProducts': {
       const products = Array.isArray(payload.products) ? payload.products : [];

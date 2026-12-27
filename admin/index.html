@@ -136,9 +136,10 @@
             <input type="hidden" name="id">
             <label>Título promocional<input name="title" maxlength="140" placeholder="Hoy Rifbar 40.000 puff" required></label>
             <label>Producto del catálogo<select name="productId"><option value="">Promoción independiente</option></select></label>
-            <label>Tipo de medio<select name="mediaType"><option value="image">Imagen</option><option value="video">Video</option></select></label>
-            <label>Subir imagen o video<input name="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><small>50 MiB máx. (límite actual del bucket) · JPG/PNG/WebP/GIF o MP4/WebM.</small><span class="form-note" id="promotion-media-status" role="status">Elige un archivo o pega una URL pública.</span></label>
-            <label class="span-two">O pega URL pública de imagen o video<input name="mediaUrl" type="url" placeholder="https://…"></label>
+            <label>Tipo de medio<select name="mediaType"><option value="image">Imagen</option><option value="video">Video enlazado</option></select></label>
+            <label>Subir imagen<input name="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><small>Solo imágenes JPG/PNG/WebP/GIF de hasta 2 MiB (2.097.152 bytes). No se suben archivos de video.</small><span class="form-note" id="promotion-media-status" role="status">Elige una imagen o pega un enlace HTTPS.</span></label>
+            <label class="span-two">URL HTTPS pública de imagen o video<input name="mediaUrl" type="url" placeholder="https://…"></label>
+            <p class="form-note span-two">Para videos usa un enlace público de YouTube o Vimeo; el reproductor se inserta en modo ligero y sin reproducción automática. También se conservan enlaces MP4/WebM públicos con carga bajo demanda.</p>
             <div class="span-two"><div class="panel-title"><div><div class="eyebrow">PRECIOS DE LA PROMOCIÓN</div><h2>Escalas independientes</h2></div><button class="small-action" id="add-promotion-tier" type="button">+ Agregar escala</button></div><div class="promotion-tier-list" id="promotion-tiers"></div></div>
             <label class="span-two">Texto para WhatsApp<textarea name="whatsappCopy" maxlength="1200" placeholder="Opcional · se genera automáticamente con el título y las escalas."></textarea></label>
             <label>Visible desde<input name="startsAt" type="datetime-local"></label><label>Visible hasta<input name="endsAt" type="datetime-local"></label>
@@ -217,6 +218,7 @@
               <p id="store-preview-subtitle">Productos seleccionados, precios claros y disponibilidad actualizada.</p>
               <div class="store-preview-hero-media"><img id="store-preview-hero-image" alt="" hidden><span id="hero-image-preview-status">Se mostrará el dispositivo ilustrado predeterminado.</span></div>
               <div class="store-preview-products" id="store-preview-products" data-layout="cards" aria-label="Ejemplo de productos"><article class="preview-product-card"><span class="preview-product-thumb">NTW</span><span><b>Producto destacado</b><small>Menta · Frutos rojos</small></span><strong>$40.000</strong></article><article class="preview-product-card"><span class="preview-product-thumb">NTW</span><span><b>Disponible hoy</b><small>Stock actualizado</small></span><strong>$55.000</strong></article><article class="preview-product-card"><span class="preview-product-thumb">NTW</span><span><b>Precio claro</b><small>Compra al detal</small></span><strong>$32.000</strong></article></div>
+              <div class="store-preview-merchandising" id="store-preview-merchandising" aria-live="polite">Sin bloques dinámicos visibles.</div>
               <div class="preview-feature-grid" id="store-preview-features"></div>
               <span class="preview-home-cta" id="store-preview-home-cta">Explorar productos</span>
             </section>
@@ -225,10 +227,11 @@
             <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
             <label>Logo visible en el inicio · URL pública<input name="logo" type="url" placeholder="https://…/logo.png"><small>Se admiten URL directas y enlaces compartidos de Google Drive.</small></label><label>Logo visible en el inicio · subir PNG<input name="logoFile" type="file" accept="image/png"><small>PNG con transparencia, máximo 2 MiB.</small></label>
             <p class="form-note span-two" id="logo-preview-status" role="status"></p>
-            <label class="span-two">Imagen del dispositivo en el inicio · URL HTTPS<input name="heroImageUrl" data-hero-image type="url" placeholder="https://…/imagen.png"><small>Déjala vacía para volver a la ilustración predeterminada.</small></label>
-            <label class="span-two">Cambiar imagen del dispositivo · PNG<input name="heroImageFile" data-hero-image type="file" accept="image/png"><small>PNG con transparencia, máximo 2 MiB. La carga se limita a miembros de esta tienda; la imagen seleccionada será pública.</small></label>
+            <label class="span-two">Imagen de portada · URL HTTPS<input name="heroImageUrl" data-hero-image type="url" placeholder="https://…/imagen"><small>Enlace HTTPS público a una imagen. Se recomienda PNG, JPG o WebP; el navegador comprobará la vista previa.</small></label>
+            <label class="span-two">Subir imagen de portada<input name="heroImageFile" data-hero-image type="file" accept="image/png,image/jpeg,image/webp"><small>Solo PNG, JPG o WebP; máximo 2 MiB (2.097.152 bytes). No se aceptan GIF ni videos. La imagen subida será pública.</small></label>
             <p class="form-note span-two" id="hero-image-settings-status" role="status"></p>
-            <div class="logo-palette-tools span-two"><div><strong>Paleta derivada del logo</strong><small id="logo-palette-status" role="status" aria-live="polite">Sube un logo PNG para sugerir una paleta derivada.</small></div><button class="small-action" id="apply-logo-palette" type="button" disabled>Aplicar paleta sugerida</button></div>
+            <label class="span-two">Imagen de referencia para la paleta<input name="paletteSourceFile" type="file" accept="image/png,image/jpeg,image/webp"><small>PNG, JPG o WebP hasta 2 MiB. Se analiza localmente en este navegador; no se sube ni se guarda.</small></label>
+            <div class="logo-palette-tools span-two"><div><strong>Paleta suave con contraste protegido</strong><small id="logo-palette-status" role="status" aria-live="polite">Elige un logo o fondo para sugerir colores derivados.</small></div><button class="small-action" id="apply-logo-palette" type="button" disabled>Aplicar paleta sugerida</button></div>
             <label data-pro-feature="advanced-branding">Textura decorativa PNG (URL)<input name="textureUrl" type="url" placeholder="https://…/textura.png"><small>Opcional. Una textura suave se muestra con baja opacidad · Pro.</small></label><label data-pro-feature="advanced-branding">Subir textura PNG<input name="textureFile" type="file" accept="image/png"><small>PNG, máximo 2 MiB. Se guarda bajo el identificador de esta tienda.</small></label>
             <label>Título principal del inicio<input name="bannerTitle" maxlength="100" placeholder="Tu tienda, a tu estilo."></label><label>Descripción del inicio<textarea name="bannerSubtitle" maxlength="240" placeholder="Productos seleccionados, precios claros y disponibilidad actualizada."></textarea></label>
             <fieldset class="home-content-editor span-two" id="public-home-content-editor">
@@ -241,13 +244,26 @@
                 <article class="home-feature-editor-card"><strong>Tarjeta 4 · Escalas y promociones</strong><label>Título<input name="homeFeatureTitle4" data-home-content maxlength="60" required></label><label>Descripción<textarea name="homeFeatureDescription4" data-home-content maxlength="180" required></textarea></label></article>
               </div>
               <div class="home-content-cta-fields"><label>Texto del botón principal<input name="homeCtaLabel" data-home-content maxlength="60" required></label><label>Acción del botón<select name="homeCtaAction" data-home-content><option value="products">Explorar productos</option><option value="login">Iniciar sesión</option><option value="register-business">Registrar un negocio</option></select></label></div>
+              <fieldset class="dynamic-home-editor" id="dynamic-home-editor">
+                <legend>Secciones dinámicas de tienda y catálogo</legend>
+                <p class="form-note" id="dynamic-home-content-status" role="status">Configura qué bloques se muestran antes de guardar.</p>
+                <div class="dynamic-home-grid">
+                  <label class="check-label"><input name="showUpcoming" data-dynamic-home-content type="checkbox"> Mostrar próximos ingresos</label>
+                  <label>Productos en próximos ingresos<select name="upcomingSkus" data-dynamic-home-content multiple size="5"></select><small>Hasta ocho productos activos; con stock 0 se mostrarán agotados.</small></label>
+                  <label class="check-label"><input name="showFeatured" data-dynamic-home-content type="checkbox"> Mostrar destacados / más vendidos</label>
+                  <label>Productos destacados<select name="featuredSkus" data-dynamic-home-content multiple size="5"></select><small>Hasta ocho productos activos de esta tienda.</small></label>
+                  <label class="check-label"><input name="showPromotions" data-dynamic-home-content type="checkbox" checked> Mostrar promociones activas</label>
+                  <label>Enlace público de Canva<input name="canvaCatalogUrl" data-dynamic-home-content type="url" placeholder="https://www.canva.com/design/…/view"><small>Solo enlaces públicos HTTPS de canva.com. No pegues enlaces de edición ni contraseñas.</small></label>
+                  <label>Presentación de Canva<select name="canvaCatalogMode" data-dynamic-home-content><option value="link">Abrir enlace seguro</option><option value="embed">Vista insertada (solo enlace view)</option></select></label>
+                </div>
+              </fieldset>
             </fieldset>
             <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
             <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
             <label data-pro-feature="advanced-branding">Tipografía de encabezados<select name="headingFont"><option value="sans">Clásica</option><option value="rounded">Redondeada</option></select><small>Personalización avanzada · Pro</small></label>
-            <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
+            <label>Plantilla predeterminada del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select><small>Se guarda por tienda y se usa como plantilla inicial.</small></label>
             <label>Presentación de productos<select name="storeLayout"><option value="cards">Tarjetas</option><option value="list">Lista</option><option value="compact">Cuadrícula compacta</option></select></label>
-            <div class="palette-presets span-two" role="group" aria-label="Paletas de alto contraste"><span>Paletas sugeridas</span><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button></div>
+            <div class="palette-presets span-two" role="group" aria-label="Paletas suaves con contraste validado"><span>Paletas suaves</span><button class="small-action" data-palette="soft-blue" type="button">Azul suave</button><button class="small-action" data-palette="soft-magenta" type="button">Magenta suave</button><button class="small-action" data-palette="soft-red" type="button">Rojo suave</button><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button></div>
             <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
             <label>Instagram (URL pública)<input name="instagramUrl" type="url" placeholder="https://instagram.com/tu-tienda"></label><label>TikTok (URL pública)<input name="tiktokUrl" type="url" placeholder="https://tiktok.com/@tu-tienda"></label>
