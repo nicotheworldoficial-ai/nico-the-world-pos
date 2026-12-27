@@ -1,0 +1,131 @@
+const BOGOTA_TIME_ZONE = 'America/Bogota';
+// Persist this preference alongside the theme without requiring a schema change.
+const PAUSED_THEME_SUFFIX = '|ntw-season=paused';
+
+export function normalizeSeasonalMode(value) {
+  return value === 'paused' ? 'paused' : 'automatic';
+}
+export function parseStoreTheme(value) {
+  const storedValue = String(value || 'oscuro').trim() || 'oscuro';
+  if (storedValue.endsWith(PAUSED_THEME_SUFFIX)) {
+    return {
+      theme: storedValue.slice(0, -PAUSED_THEME_SUFFIX.length) || 'oscuro',
+      seasonalMode: 'paused'
+    };
+  }
+  return { theme: storedValue, seasonalMode: 'automatic' };
+}
+export function serializeStoreTheme(theme, seasonalMode) {
+  const baseTheme = parseStoreTheme(theme).theme;
+  return normalizeSeasonalMode(seasonalMode) === 'paused'
+    ? `${baseTheme}${PAUSED_THEME_SUFFIX}`
+    : baseTheme;
+}
+
+export function bogotaDateParts(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error('La fecha de temporada no es válida.');
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: BOGOTA_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  return Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
+}
+
+function dateKey(year, month, day) {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function weekdayInMonth(year, month, weekday, occurrence) {
+  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  return 1 + (weekday - firstWeekday + 7) % 7 + (occurrence - 1) * 7;
+}
+
+function lastWeekdayInMonth(year, month, weekday) {
+  const lastDay = new Date(Date.UTC(year, month, 0));
+  return lastDay.getUTCDate() - (lastDay.getUTCDay() - weekday + 7) % 7;
+}
+
+function dayBefore(year, month, day, count) {
+  return new Date(Date.UTC(year, month - 1, day - count)).toISOString().slice(0, 10);
+}
+
+export function isBlackFridayWindow(value = new Date()) {
+  const { year, month, day } = bogotaDateParts(value);
+  const currentDay = dateKey(year, month, day);
+  const friday = dateKey(year, 11, lastWeekdayInMonth(year, 11, 5));
+  const saturday = new Date(`${friday}T00:00:00Z`);
+  saturday.setUTCDate(saturday.getUTCDate() + 1);
+  return currentDay === friday || currentDay === saturday.toISOString().slice(0, 10);
+}
+
+export function getActivePromotions(promotions, value = new Date()) {
+  const now = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  if (!Number.isFinite(now)) throw new Error('La fecha de promociones no es válida.');
+  return (Array.isArray(promotions) ? promotions : []).filter(promotion => {
+    if (!promotion || promotion.active === false) return false;
+    const startsAt = promotion.startsAt ? Date.parse(promotion.startsAt) : null;
+    const endsAt = promotion.endsAt ? Date.parse(promotion.endsAt) : null;
+    if ((startsAt !== null && !Number.isFinite(startsAt)) || (endsAt !== null && !Number.isFinite(endsAt))) return false;
+    return (startsAt === null || startsAt <= now) && (endsAt === null || endsAt > now);
+  });
+}
+
+function calendarSeason(value) {
+  const { year, month, day } = bogotaDateParts(value);
+  const currentDay = dateKey(year, month, day);
+  if (month === 12 || month === 1) {
+    return { id: 'year-end', label: 'FIN DE AÑO · NAVIDAD' };
+  }
+  if (month === 10) return { id: 'halloween', label: 'TEMPORADA HALLOWEEN' };
+  const events = [
+    {
+      id: 'childrens-day',
+      label: 'TEMPORADA DÍA DEL NIÑO',
+      month: 4,
+      day: lastWeekdayInMonth(year, 4, 6)
+    },
+    {
+      id: 'mothers-day',
+      label: 'TEMPORADA DÍA DE LA MADRE',
+      month: 5,
+      day: weekdayInMonth(year, 5, 0, 2)
+    },
+    {
+      id: 'fathers-day',
+      label: 'TEMPORADA DÍA DEL PADRE',
+      month: 6,
+      day: weekdayInMonth(year, 6, 0, 3)
+    }
+  ];
+  const event = events.find(item => {
+    const eventDay = dateKey(year, item.month, item.day);
+    return currentDay >= dayBefore(year, item.month, item.day, 6) && currentDay <= eventDay;
+  });
+  return event ? { id: event.id, label: event.label } : null;
+}
+
+export function getSeasonalExperience(mode, promotions = [], value = new Date()) {
+  const seasonalMode = normalizeSeasonalMode(mode);
+  const activePromotions = getActivePromotions(promotions, value);
+  if (seasonalMode === 'automatic' && isBlackFridayWindow(value) && activePromotions.length) {
+    const { year, month, day } = bogotaDateParts(value);
+    const currentDay = dateKey(year, month, day);
+    const isFriday = currentDay === dateKey(year, 11, lastWeekdayInMonth(year, 11, 5));
+    return {
+      id: 'black-friday',
+      label: isFriday ? 'VIERNES NEGRO · OFERTAS ACTIVAS' : 'DÍA NEGRO · OFERTAS EXTENDIDAS',
+      isBlackFriday: true,
+      activePromotions
+    };
+  }
+  const season = seasonalMode === 'automatic' ? calendarSeason(value) : null;
+  return {
+    id: season?.id || '',
+    label: season?.label || '',
+    isBlackFriday: false,
+    activePromotions
+  };
+}

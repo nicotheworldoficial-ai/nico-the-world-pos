@@ -1,5 +1,6 @@
 import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
+import { getActivePromotions, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 let cart = {};
@@ -187,6 +188,10 @@ function renderFilters() {
 function renderProducts() {
   const matches = filteredProducts();
   const saleType = $('#sale-type').value;
+  const seasonal = getSeasonalExperience(config.seasonalMode, publicSeasonalPromotions());
+  const promotedSkus = new Set(seasonal.isBlackFriday
+    ? seasonal.activePromotions.map(promotion => promotion.productSku).filter(Boolean)
+    : []);
   $('#products').dataset.storeLayout = config.storeLayout || 'cards';
   $('#welcome-product-count').textContent = String(products.length);
   const previousChoices = new Map([...$('#products').querySelectorAll('.product-card')].map(card => [
@@ -204,9 +209,11 @@ function renderProducts() {
     const price = activePrice(product, saleType);
     const previous = previousChoices.get(product.sku);
     const quantity = Math.min(previous?.quantity || 1, Math.max(1, Number(product.stock) || 1));
-    return `<article class="product-card" data-sku="${esc(product.sku)}">
+    const hasBlackFridayOffer = promotedSkus.has(product.sku);
+    return `<article class="product-card ${hasBlackFridayOffer ? 'is-black-friday' : ''}" data-sku="${esc(product.sku)}">
       <div class="product-photo">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<span class="photo-mark">${esc(config.initials || 'NTW')}</span>`}<span class="tag">${esc(product.category || 'Producto')}</span><span class="stock-indicator ${stockState}">${stockText}</span></div>
       <div class="product-copy"><h3>${esc(product.name)}</h3><p class="subtle">${esc(product.brand)} · SKU ${esc(product.sku)}</p>
+        ${hasBlackFridayOffer ? '<span class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</span>' : ''}
         <div class="product-options">${options(product, previous?.variant)}<input class="quantity-choice" type="number" min="1" max="${Math.max(1, product.stock)}" value="${quantity}" aria-label="Cantidad"></div>
         <div class="product-price-row"><div class="product-price">${money(price)}<small>PRECIO ${saleType === 'Mayorista' ? 'MAYORISTA' : 'AL DETAL'}</small></div><button class="add-cart" data-add aria-label="Añadir al pedido" ${product.stock <= 0 || !orderAuthorization.allowed ? 'disabled' : ''}>+</button></div>
       </div></article>`;
@@ -252,15 +259,34 @@ function promotionMediaMarkup(promotion) {
 }
 function renderPromotions() {
   const showPromotions = normalizePublicHomeContent(config.publicHomeContent).sections.showPromotions;
-  $('#promotions-section').classList.toggle('hidden', !showPromotions || !promotions.length);
-  $('#store-promotions').innerHTML = promotions.map(promotion => {
+  const visiblePromotions = publicSeasonalPromotions();
+  const seasonal = getSeasonalExperience(config.seasonalMode, visiblePromotions);
+  const activePromotions = getActivePromotions(visiblePromotions);
+  $('#promotions-section').classList.toggle('hidden', !showPromotions || !activePromotions.length);
+  $('#store-promotions').innerHTML = activePromotions.map(promotion => {
     const media = promotionMediaMarkup(promotion);
     const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
-    return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}" ${orderAuthorization.allowed ? '' : 'disabled'}>Pedir esta promo por WhatsApp ↗</button></div></article>`;
+    return `<article class="promotion-card ${seasonal.isBlackFriday ? 'is-black-friday' : ''}" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy">${seasonal.isBlackFriday ? '<span class="campaign-offer-badge">VIERNES NEGRO · OFERTA ACTIVA</span>' : ''}<span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}" ${orderAuthorization.allowed ? '' : 'disabled'}>Pedir esta promo por WhatsApp ↗</button></div></article>`;
   }).join('');
 }
+function publicSeasonalPromotions() {
+  return normalizePublicHomeContent(config.publicHomeContent).sections.showPromotions ? promotions : [];
+}
+function updateSeasonalPresentation() {
+  const seasonal = getSeasonalExperience(config.seasonalMode, publicSeasonalPromotions());
+  const theme = seasonal.isBlackFriday ? 'oscuro' : config.theme || 'minimal';
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  if (seasonal.id) root.dataset.season = seasonal.id;
+  else delete root.dataset.season;
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', theme);
+  const badge = $('#store-seasonal-badge');
+  badge.textContent = seasonal.label;
+  badge.hidden = !seasonal.label;
+  badge.classList.toggle('is-black-friday', seasonal.isBlackFriday);
+}
 async function requestPromotion(promotionId, card) {
-  const promotion = promotions.find(item => item.id === promotionId);
+  const promotion = getActivePromotions(publicSeasonalPromotions()).find(item => item.id === promotionId);
   const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
   if (!promotion || !tier) return;
   const access = await refreshOrderAccess();
@@ -328,11 +354,14 @@ async function loadPublicExtras() {
   ]);
   if (promoResult.status === 'fulfilled') {
     promotions = promoResult.value;
-    renderPromotions();
   } else {
     console.error('No se pudieron cargar las promociones públicas.', promoResult.reason);
+    promotions = [];
     toast('Las promociones no están disponibles en este momento.');
   }
+  updateSeasonalPresentation();
+  renderPromotions();
+  renderProducts();
   if (zonesResult.status === 'fulfilled') {
     deliveryZones = zonesResult.value;
     renderDeliveryZones();
@@ -733,10 +762,9 @@ function applyStoreBrand() {
     businessRegistration.searchParams.set('ecosistema', config.slug);
     homeCta.href = businessRegistration.href;
   }
-  document.documentElement.dataset.theme = config.theme || 'minimal';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
-  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', config.theme || 'minimal');
+  updateSeasonalPresentation();
   document.documentElement.dataset.storeLayout = config.storeLayout || 'cards';
 }
 function init() {
@@ -830,7 +858,7 @@ function init() {
     pendingQuote = false;
     $('#customer-dialog').close();
     if (promotionRequest) {
-      const promotion = promotions.find(item => item.id === promotionRequest.promotionId);
+      const promotion = getActivePromotions(publicSeasonalPromotions()).find(item => item.id === promotionRequest.promotionId);
       const tier = promotion?.priceTiers[promotionRequest.tierIndex];
       if (promotion && tier) sendPromotionRequest(promotion, tier);
     } else if (quotePending) createQuote();

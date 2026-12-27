@@ -1,4 +1,5 @@
 import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { getSeasonalExperience, normalizeSeasonalMode } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -435,6 +436,7 @@ function renderSettings() {
   form.querySelectorAll('[data-dynamic-home-content]').forEach(control => { control.disabled = !dynamicHomeContentAvailable; });
   form.elements.requireCustomerDetails.checked = config.requireCustomerDetails === true;
   form.elements.theme.value = config.theme || 'oscuro';
+  form.elements.seasonalMode.value = normalizeSeasonalMode(config.seasonalMode);
   form.elements.catalogLayout.value = config.catalogLayout || 'tarjetas-ntw';
   form.elements.storeLayout.value = config.storeLayout || 'cards';
   form.elements.primaryColor.value = config.primaryColor || '#334155';
@@ -882,6 +884,9 @@ function syncSettingsPreview() {
     } catch { /* An empty or malformed optional URL disables the preview texture. */ }
   }
   const theme = form.elements.theme.value || 'minimal';
+  const seasonalMode = normalizeSeasonalMode(form.elements.seasonalMode.value);
+  const seasonalPromotions = form.elements.showPromotions.checked ? currentData().promotions || [] : [];
+  const seasonal = getSeasonalExperience(seasonalMode, seasonalPromotions);
   const primary = form.elements.primaryColor.value || '#334155';
   const accent = form.elements.accentColor.value || '#C8F169';
   const surfaces = theme === 'claro' ? ['#F5F7FA', '#FFFFFF', '#EEF2F7'] : ['#0F172A', '#1E293B', '#29364B'];
@@ -891,6 +896,7 @@ function syncSettingsPreview() {
   const primaryRatio = Math.min(...surfaces.map(surface => contrastRatio(primaryText, surface)));
   const brandPairRatio = contrastRatio(primary, accent);
   preview.dataset.theme = theme;
+  preview.dataset.season = seasonal.id;
   preview.dataset.headingFont = form.elements.headingFont.value || 'sans';
   preview.dataset.textureEnabled = String(Boolean(safeTextureUrl));
   preview.style.setProperty('--preview-texture-image', safeTextureUrl ? `url(${JSON.stringify(safeTextureUrl)})` : 'none');
@@ -905,6 +911,17 @@ function syncSettingsPreview() {
   $('#store-preview-name').textContent = form.elements.storeName.value || 'Mi tienda';
   $('#store-preview-title').textContent = form.elements.bannerTitle.value || 'Tu tienda, a tu estilo.';
   $('#store-preview-subtitle').textContent = form.elements.bannerSubtitle.value || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
+  const seasonalBadge = $('#store-preview-seasonal-badge');
+  seasonalBadge.textContent = seasonal.label;
+  seasonalBadge.hidden = !seasonal.label;
+  const seasonalStatus = $('#seasonal-mode-status');
+  seasonalStatus.textContent = seasonalMode === 'paused'
+    ? 'Temporada pausada para esta tienda. La paleta base y las promociones se conservan.'
+    : seasonal.isBlackFriday
+      ? `${seasonal.label}. Se mantendrá solo mientras haya promociones vigentes.`
+      : seasonal.label
+        ? `${seasonal.label} activa según el calendario de America/Bogota.`
+        : 'Modo automático activo en America/Bogota. Viernes Negro solo aparece en viernes/sábado y con promociones vigentes.';
   const previewFeatures = $('#store-preview-features');
   previewFeatures.innerHTML = [1, 2, 3, 4].map(index => {
     const fallback = DEFAULT_PUBLIC_HOME_CONTENT.features[index - 1];
@@ -2104,6 +2121,7 @@ function init() {
       config.storeLayout = config.storeLayout || 'cards';
       config.headingFont = form.elements.headingFont.value || 'sans';
       config.requireCustomerDetails = form.elements.requireCustomerDetails.checked;
+      config.seasonalMode = normalizeSeasonalMode(form.elements.seasonalMode.value);
       config.paymentReceiptWhatsapp = form.elements.paymentReceiptWhatsapp.checked;
       if (currentData().config?.plan !== 'pro' && currentData().config?.masterAccount !== true) {
         config.headingFont = currentData().config.headingFont || 'sans';
@@ -2154,7 +2172,7 @@ function init() {
       const saveResult = await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
-      const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'facebookUrl', 'youtubeUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
+      const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'facebookUrl', 'youtubeUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
       const homeContentMismatch = saveResult.publicHomeContentSaved
         && JSON.stringify({ features: saved.publicHomeContent.features, ctaLabel: saved.publicHomeContent.ctaLabel, ctaAction: saved.publicHomeContent.ctaAction })

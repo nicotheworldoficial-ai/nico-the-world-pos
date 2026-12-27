@@ -214,6 +214,7 @@
             <section class="store-preview span-two" id="store-preview-frame" aria-label="Vista previa de la marca">
               <div class="store-preview-heading"><span class="eyebrow">VISTA PREVIA DEL INICIO PÚBLICO</span><span class="preview-chip">Visible antes del inicio de sesión</span></div>
               <div class="store-preview-brand"><span class="preview-logo" id="store-preview-logo">NTW</span><strong id="store-preview-name">Mi tienda</strong></div>
+              <span class="seasonal-badge hidden" id="store-preview-seasonal-badge" aria-live="polite"></span>
               <h2 id="store-preview-title">Tu tienda, a tu estilo.</h2>
               <p id="store-preview-subtitle">Productos seleccionados, precios claros y disponibilidad actualizada.</p>
               <div class="store-preview-hero-media"><img id="store-preview-hero-image" alt="" hidden><video id="store-preview-hero-video" controls muted playsinline preload="metadata" hidden></video><iframe id="store-preview-hero-frame" title="Vista previa de video de portada" loading="lazy" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen" hidden></iframe><span id="hero-image-preview-status">Se mostrará el dispositivo ilustrado predeterminado.</span></div>
@@ -261,6 +262,8 @@
             </fieldset>
             <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
             <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
+            <label>Temporada de la tienda<select name="seasonalMode"><option value="automatic">Automático · calendario Colombia</option><option value="paused">Pausar temporada</option></select><small>Usa America/Bogota. Pausar conserva tu paleta y las promociones. Viernes Negro solo se activa con ofertas vigentes.</small></label>
+            <p class="form-note span-two" id="seasonal-mode-status" role="status" aria-live="polite"></p>
             <label data-pro-feature="advanced-branding">Tipografía de encabezados<select name="headingFont"><option value="sans">Clásica</option><option value="rounded">Redondeada</option></select><small>Personalización avanzada · Pro</small></label>
             <label>Plantilla predeterminada del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select><small>Se guarda por tienda y se usa como plantilla inicial.</small></label>
             <label>Presentación de productos<select name="storeLayout"><option value="cards">Tarjetas</option><option value="list">Lista</option><option value="compact">Cuadrícula compacta</option></select></label>

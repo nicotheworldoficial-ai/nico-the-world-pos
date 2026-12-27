@@ -1,5 +1,6 @@
 import { applyBrandContrast, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicPromotions, normalizeCanvaCatalogUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
+import { getActivePromotions, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 let products = [];
@@ -32,15 +33,21 @@ function promotionMediaMarkup(promotion) {
 function renderPromotions() {
   const section = $('#catalog-promotions-section');
   const showPromotions = normalizePublicHomeContent(config.publicHomeContent).sections.showPromotions;
-  section.classList.toggle('hidden', !showPromotions || !promotions.length);
-  $('#catalog-promotions').innerHTML = promotions.map(promotion => {
+  const visiblePromotions = publicSeasonalPromotions();
+  const seasonal = getSeasonalExperience(config.seasonalMode, visiblePromotions);
+  const activePromotions = getActivePromotions(visiblePromotions);
+  section.classList.toggle('hidden', !showPromotions || !activePromotions.length);
+  $('#catalog-promotions').innerHTML = activePromotions.map(promotion => {
     const media = promotionMediaMarkup(promotion);
     const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
-    return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
+    return `<article class="promotion-card ${seasonal.isBlackFriday ? 'is-black-friday' : ''}" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy">${seasonal.isBlackFriday ? '<span class="campaign-offer-badge">VIERNES NEGRO · OFERTA ACTIVA</span>' : ''}<span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
   }).join('');
 }
+function publicSeasonalPromotions() {
+  return normalizePublicHomeContent(config.publicHomeContent).sections.showPromotions ? promotions : [];
+}
 async function requestPromotion(promotionId, card) {
-  const promotion = promotions.find(item => item.id === promotionId);
+  const promotion = getActivePromotions(promotions).find(item => item.id === promotionId);
   const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
   const phone = String(config.whatsapp || '').replace(/\D/g, '');
   if (!promotion || !tier) return;
@@ -86,6 +93,10 @@ async function requestPromotion(promotionId, card) {
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 }
 function render() {
+  const seasonal = getSeasonalExperience(config.seasonalMode, publicSeasonalPromotions());
+  const promotedSkus = new Set(seasonal.isBlackFriday
+    ? seasonal.activePromotions.map(promotion => promotion.productSku).filter(Boolean)
+    : []);
   const title = mode === 'wholesale' ? 'NEGOCIOS / DISTRIBUIDORES · MAYORISTA + SUGERIDO' : mode === 'retail' ? 'PERSONAS / COMPRA · PRECIOS AL DETAL' : 'DISPONIBILIDAD · SIN PRECIOS';
   $('#catalog-subtitle').textContent = title;
   const items = $('#catalog-items');
@@ -107,16 +118,18 @@ function render() {
   if (layout === 'tabla-mayorista') {
     const priceHeaders = mode === 'wholesale' ? '<th>Mayorista</th><th>Sugerido</th>' : mode === 'retail' ? '<th>Detal</th>' : '<th>Disponibilidad</th>';
     items.innerHTML = products.length ? `<div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>Producto</th><th>Marca</th><th>Sabores / variantes</th><th>Stock</th>${priceHeaders}</tr></thead><tbody>${products.map(product => {
+      const hasBlackFridayOffer = promotedSkus.has(product.sku);
       const prices = mode === 'wholesale' ? `<td>${money(product.wholesale)}</td><td>${money(product.resale)}</td>` : mode === 'retail' ? `<td>${money(product.retail)}</td>` : `<td>${Number(product.stock) > 0 ? 'Disponible' : 'Agotado'}</td>`;
-      return `<tr><td><div class="catalog-table-product">${product.image ? `<img src="${esc(product.image)}" alt="" loading="lazy">` : `<span>${esc(config.initials || 'NTW')}</span>`}<b>${esc(product.name)}<small>${esc(product.sku)}</small></b></div></td><td>${esc(product.brand || '—')}</td><td>${esc(product.variants || 'Estándar')}</td><td>${Number(product.stock) > 0 ? `${Number(product.stock)} disp.` : 'Agotado'}</td>${prices}</tr>`;
+      return `<tr class="${hasBlackFridayOffer ? 'is-black-friday' : ''}"><td><div class="catalog-table-product">${product.image ? `<img src="${esc(product.image)}" alt="" loading="lazy">` : `<span>${esc(config.initials || 'NTW')}</span>`}<b>${esc(product.name)}<small>${esc(product.sku)}</small>${hasBlackFridayOffer ? '<small class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</small>' : ''}</b></div></td><td>${esc(product.brand || '—')}</td><td>${esc(product.variants || 'Estándar')}</td><td>${Number(product.stock) > 0 ? `${Number(product.stock)} disp.` : 'Agotado'}</td>${prices}</tr>`;
     }).join('')}</tbody></table></div>` : '<p class="catalog-empty">No hay productos activos para mostrar.</p>';
   } else {
     items.innerHTML = products.length ? products.map(product => {
+    const hasBlackFridayOffer = promotedSkus.has(product.sku);
     const price = mode === 'availability' ? '' : mode === 'retail'
       ? `<strong>${money(product.retail)}</strong>`
       : `<strong>${money(product.wholesale)}</strong><span>Sugerido: ${money(product.resale)}</span>`;
     const stock = product.stock > 0 ? `${product.stock} disponibles` : 'Agotado';
-    return `<article class="catalog-card">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<div class="catalog-photo-fallback">${esc(config.initials || 'NTW')}</div>`}<div><h3>${esc(product.name)}</h3><p>${esc(product.brand)} · ${esc(product.category)} · SKU ${esc(product.sku)}</p><p>${esc(product.variants || 'Sin variantes')}</p><p class="catalog-stock">${stock}</p></div><div class="catalog-prices">${price}</div></article>`;
+    return `<article class="catalog-card ${hasBlackFridayOffer ? 'is-black-friday' : ''}">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<div class="catalog-photo-fallback">${esc(config.initials || 'NTW')}</div>`}<div><h3>${esc(product.name)}</h3>${hasBlackFridayOffer ? '<span class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</span>' : ''}<p>${esc(product.brand)} · ${esc(product.category)} · SKU ${esc(product.sku)}</p><p>${esc(product.variants || 'Sin variantes')}</p><p class="catalog-stock">${stock}</p></div><div class="catalog-prices">${price}</div></article>`;
     }).join('') : '<p class="catalog-empty">No hay productos activos para mostrar.</p>';
   }
   $('#catalog-footer').textContent = config.footer || 'Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.';
@@ -174,6 +187,19 @@ function renderCanvaCatalog() {
     frame.removeAttribute('src');
     frame.classList.add('hidden');
   }
+}
+function updateSeasonalPresentation() {
+  const seasonal = getSeasonalExperience(config.seasonalMode, publicSeasonalPromotions());
+  const theme = seasonal.isBlackFriday ? 'oscuro' : config.theme || 'minimal';
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  if (seasonal.id) root.dataset.season = seasonal.id;
+  else delete root.dataset.season;
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', theme);
+  const badge = $('#catalog-seasonal-badge');
+  badge.textContent = seasonal.label;
+  badge.hidden = !seasonal.label;
+  badge.classList.toggle('is-black-friday', seasonal.isBlackFriday);
 }
 function shareUrl() {
   const url = new URL(location.href);
@@ -240,10 +266,9 @@ function applyCatalogBrand() {
   } catch { /* An unset or invalid optional texture is omitted. */ }
   document.documentElement.style.setProperty('--brand-texture-image', textureUrl ? `url(${JSON.stringify(textureUrl)})` : 'none');
   document.body.classList.toggle('brand-texture-enabled', Boolean(textureUrl));
-  document.documentElement.dataset.theme = config.theme || 'minimal';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
-  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', config.theme || 'minimal');
+  updateSeasonalPresentation();
   const printLogo = $('#print-logo');
   printLogo.replaceChildren();
   if (config.logo) {
@@ -314,9 +339,15 @@ function init() {
       render();
       getPublicPromotions(config.slug).then(items => {
         promotions = items;
+        updateSeasonalPresentation();
+        render();
         renderPromotions();
       }).catch(error => {
         console.error('No se pudieron cargar las promociones públicas.', error);
+        promotions = [];
+        updateSeasonalPresentation();
+        render();
+        renderPromotions();
         toast('Las promociones no están disponibles en este momento.');
       });
       if (data.demo) toast('Catálogo de demostración');
@@ -327,7 +358,14 @@ function init() {
           config = fresh.config;
           applyCatalogBrand();
           render();
-          promotions = await getPublicPromotions(config.slug);
+          try {
+            promotions = await getPublicPromotions(config.slug);
+          } catch (error) {
+            console.warn('No se pudieron actualizar las promociones públicas.', error);
+            promotions = [];
+          }
+          updateSeasonalPresentation();
+          render();
           renderPromotions();
         } catch (error) {
           console.warn('No se pudo actualizar el catálogo automáticamente.', error);
