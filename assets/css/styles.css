@@ -185,6 +185,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .hero h1 em { color: var(--brand-primary); }
 .hero-copy p { color: var(--muted); font-size: 14px; }
 .hero-art { filter: drop-shadow(0 20px 24px rgb(23 32 51 / 10%)); }
+.hero-product-image { z-index: 1; width: 76%; height: 92%; object-fit: contain; filter: drop-shadow(0 20px 24px rgb(23 32 51 / 22%)); }
+.hero-product-image[hidden] { display: none; }
+.hero-art.has-custom-image .hero-device { display: none; }
 .hero-orbit { border-color: color-mix(in srgb, var(--brand-primary) 15%, transparent); box-shadow: 0 0 70px rgb(23 32 51 / 7%); }
 .hero-device { border-color: #CBD5E1; background: linear-gradient(90deg, #CBD5E1, #F8FAFC 48%, #94A3B8); box-shadow: 12px 20px 44px rgb(23 32 51 / 14%); }
 .hero-device:before { background: #64748B; }
@@ -1351,6 +1354,31 @@ body.brand-texture-enabled::before {
 .platform-plan-card-pro { border-color: color-mix(in srgb, var(--brand-accent) 58%, var(--line)); }
 .platform-plan-card h3 { margin: 9px 0 5px; color: var(--text); font: 700 17px var(--display); }
 .platform-plan-card p { margin: 0; color: var(--muted); font-size: 10px; }
+.platform-plan-card ul,
+.plan-card ul { display: grid; gap: 8px; padding-left: 18px; color: var(--muted); font-size: 10px; }
+.platform-plan-card summary,
+.plan-card summary { position: relative; display: grid; gap: 5px; padding-right: 25px; cursor: pointer; list-style: none; }
+.platform-plan-card summary::-webkit-details-marker,
+.plan-card summary::-webkit-details-marker { display: none; }
+.platform-plan-card summary::after,
+.plan-card summary::after { position: absolute; top: 0; right: 0; color: var(--brand-accent); content: '+'; font-size: 22px; font-weight: 500; line-height: 1; }
+.platform-plan-card[open] summary::after,
+.plan-card[open] summary::after { content: '−'; }
+.platform-plan-card summary:focus-visible,
+.plan-card summary:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 4px; border-radius: 4px; }
+.plan-disclosure { color: var(--brand-accent); font-size: 10px; font-weight: 800; }
+.plan-disclosure::before { content: 'Ver '; }
+.platform-plan-card[open] .plan-disclosure::before,
+.plan-card[open] .plan-disclosure::before { content: 'Ocultar '; }
+.plan-comparison-note { margin: 12px 0 0; color: var(--muted); font-size: 10px; }
+.store-preview-hero-media { min-height: 32px; display: flex; align-items: center; gap: 9px; margin: 10px 0; color: var(--muted); font-size: 8px; }
+.store-preview-hero-media img { max-width: 120px; max-height: 90px; object-fit: contain; }
+.store-preview-hero-media img[hidden] { display: none; }
+.ecosystem-review-list { margin-top: 12px; padding: 12px; border: 1px dashed var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.ecosystem-review-list>summary { color: var(--text); cursor: pointer; font-size: 11px; font-weight: 800; }
+.ecosystem-review-list>summary:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 4px; }
+.ecosystem-review-list[open]>summary { margin-bottom: 9px; }
+.ecosystem-review-list .ecosystem-store-card { margin-top: 8px; }
 .platform-benefits-action { margin-top: 17px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .platform-benefits-action p { margin: 0; color: var(--text); font-size: 11px; font-weight: 700; }
 .public-home-settings-heading { padding-bottom: 4px; }

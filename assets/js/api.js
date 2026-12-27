@@ -94,23 +94,30 @@ async function supabaseStoreContext(token) {
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
+  const optionalStoreFields = ['public_home_content', 'hero_image_url'];
+  const missingStoreFields = new Set();
   let stores;
-  let publicHomeContentAvailable = true;
-  try {
-    stores = await supabaseRequest(
-      `stores?select=${storeFields},public_home_content&id=eq.${membership.store_id}`,
-      { token }
-    );
-  } catch (error) {
-    if (!isMissingColumnError(error, 'public_home_content')) throw error;
-    publicHomeContentAvailable = false;
-    stores = await supabaseRequest(
-      `stores?select=${storeFields}&id=eq.${membership.store_id}`,
-      { token }
-    );
+  while (true) {
+    const selectedOptionalFields = optionalStoreFields.filter(field => !missingStoreFields.has(field));
+    const selectedFields = [storeFields, ...selectedOptionalFields].join(',');
+    try {
+      stores = await supabaseRequest(`stores?select=${selectedFields}&id=eq.${membership.store_id}`, { token });
+      break;
+    } catch (error) {
+      const missingField = selectedOptionalFields.find(field => isMissingColumnError(error, field));
+      if (!missingField) throw error;
+      missingStoreFields.add(missingField);
+    }
   }
   if (!stores?.length) throw new Error('No se encontró la tienda vinculada.');
-  return { user, membership, store: stores[0], isRoot: activeContext.is_root === true, publicHomeContentAvailable };
+  return {
+    user,
+    membership,
+    store: stores[0],
+    isRoot: activeContext.is_root === true,
+    publicHomeContentAvailable: !missingStoreFields.has('public_home_content'),
+    heroImageAvailable: !missingStoreFields.has('hero_image_url')
+  };
 }
 
 async function supabaseResolvedAccount(token) {
@@ -232,6 +239,18 @@ export function normalizePublicImageUrl(value) {
   return source;
 }
 
+function normalizePublicHttpsImageUrl(value) {
+  const normalized = normalizePublicImageUrl(value);
+  if (!normalized) return '';
+  try {
+    const url = new URL(normalized);
+    if (url.protocol !== 'https:') throw new Error();
+    return url.href;
+  } catch {
+    throw new Error('La imagen principal debe usar un enlace HTTPS público.');
+  }
+}
+
 export function normalizePublicLink(value) {
   const source = String(value || '').trim();
   if (!source) return '';
@@ -270,6 +289,7 @@ function publicConfig(store) {
     currency: store.currency || 'COP',
     footer: store.footer || '',
     logo: normalizePublicImageUrl(store.logo_url),
+    heroImageUrl: normalizePublicImageUrl(store.hero_image_url),
     theme: store.theme || 'oscuro',
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
     storeLayout: store.store_layout || 'cards',
@@ -473,6 +493,8 @@ async function supabaseAdminData(token) {
     currency: store.currency || 'COP',
     footer: store.footer || '',
     logo: normalizePublicImageUrl(store.logo_url),
+    heroImageUrl: normalizePublicImageUrl(store.hero_image_url),
+    heroImageAvailable: context.heroImageAvailable,
     theme: store.theme || 'oscuro',
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
     storeLayout: store.store_layout || 'cards',
@@ -656,8 +678,8 @@ async function storageUploadError(response, bucket, storeId) {
 async function supabaseUploadImage(token, storeId, image) {
   if (!image.data || !image.type || !image.name) throw new Error('Archivo de imagen no válido.');
   if (!/^image\/(jpeg|png|webp|gif)$/.test(image.type)) throw new Error('Formato de imagen no permitido.');
-  if (['logo', 'texture'].includes(image.kind) && image.type !== 'image/png') {
-    throw new Error('El logo y la textura decorativa deben ser archivos PNG.');
+  if (['logo', 'texture', 'hero'].includes(image.kind) && image.type !== 'image/png') {
+    throw new Error('El logo, la textura y la imagen principal deben ser archivos PNG.');
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
     throw new Error('No se pudo validar la tienda para subir la imagen. Inicia sesión nuevamente.');
@@ -667,7 +689,7 @@ async function supabaseUploadImage(token, storeId, image) {
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
   if (bytes.byteLength > 2 * 1024 * 1024) throw new Error('La imagen debe pesar como máximo 2 MiB.');
   const safeName = image.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
-  const folder = image.kind === 'logo' ? 'logos' : image.kind === 'texture' ? 'textures' : 'products';
+  const folder = image.kind === 'logo' ? 'logos' : image.kind === 'texture' ? 'textures' : image.kind === 'hero' ? 'hero' : 'products';
   const path = `${storeId}/${folder}/${Date.now()}-${safeName}`;
   const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/product-images/${path}`, {
     method: 'POST',
@@ -1393,30 +1415,37 @@ async function supabasePostAction(payload) {
         onboarding_complete: true
       };
       let homeContentSaved = config.publicHomeContentAvailable !== false;
+      let heroImageSaved = config.heroImageAvailable !== false;
       if (homeContentSaved) body.public_home_content = serializePublicHomeContent(config.publicHomeContent);
+      if (heroImageSaved) body.hero_image_url = normalizePublicHttpsImageUrl(config.heroImageUrl) || null;
       let savedStores;
-      try {
-        savedStores = await supabaseRequest(storeSelect, {
-          method: 'PATCH',
-          token: payload.token,
-          headersExtra: { Prefer: 'return=representation' },
-          body
-        });
-      } catch (error) {
-        if (!homeContentSaved || !isMissingColumnError(error, 'public_home_content')) throw error;
-        delete body.public_home_content;
-        homeContentSaved = false;
-        savedStores = await supabaseRequest(storeSelect, {
-          method: 'PATCH',
-          token: payload.token,
-          headersExtra: { Prefer: 'return=representation' },
-          body
-        });
+      while (true) {
+        try {
+          savedStores = await supabaseRequest(storeSelect, {
+            method: 'PATCH',
+            token: payload.token,
+            headersExtra: { Prefer: 'return=representation' },
+            body
+          });
+          break;
+        } catch (error) {
+          if (homeContentSaved && isMissingColumnError(error, 'public_home_content')) {
+            delete body.public_home_content;
+            homeContentSaved = false;
+            continue;
+          }
+          if (heroImageSaved && isMissingColumnError(error, 'hero_image_url')) {
+            delete body.hero_image_url;
+            heroImageSaved = false;
+            continue;
+          }
+          throw error;
+        }
       }
       if (savedStores?.length !== 1) {
         throw new Error('Supabase no confirmó cambios en la tienda. Verifica que tu usuario tenga rol de propietario o administrador y que la migración de personalización esté aplicada.');
       }
-      return { saved: true, publicHomeContentSaved: homeContentSaved };
+      return { saved: true, publicHomeContentSaved: homeContentSaved, heroImageSaved };
     }
     case 'importProducts': {
       const products = Array.isArray(payload.products) ? payload.products : [];

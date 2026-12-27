@@ -596,6 +596,26 @@ function applyStoreBrand() {
   document.body.classList.toggle('brand-texture-enabled', Boolean(textureUrl));
   $('#store-products-label').textContent = `SELECCIÓN ${config.initials || 'NTW'}`;
   $('#hero-sticker-initials').textContent = config.initials || 'NTW';
+  const heroArt = $('#hero-art');
+  const heroImage = $('#hero-product-image');
+  let safeHeroImageUrl = '';
+  try {
+    const candidate = new URL(normalizePublicImageUrl(config.heroImageUrl));
+    if (candidate.protocol === 'https:' || candidate.origin === location.origin) safeHeroImageUrl = candidate.href;
+  } catch { /* An unset or invalid hero image keeps the default illustration. */ }
+  heroArt.classList.toggle('has-custom-image', Boolean(safeHeroImageUrl));
+  heroImage.hidden = !safeHeroImageUrl;
+  if (safeHeroImageUrl) {
+    heroImage.src = safeHeroImageUrl;
+    heroImage.onerror = () => {
+      heroImage.hidden = true;
+      heroArt.classList.remove('has-custom-image');
+      heroImage.removeAttribute('src');
+    };
+  } else {
+    heroImage.removeAttribute('src');
+    heroImage.onerror = null;
+  }
   const homeContent = normalizePublicHomeContent(config.publicHomeContent);
   $('#public-home-features').innerHTML = homeContent.features.map((feature, index) =>
     `<article class="platform-feature-card"><span aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><h3>${esc(feature.title)}</h3><p>${esc(feature.description)}</p></article>`

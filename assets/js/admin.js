@@ -8,6 +8,8 @@ let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
 let settingsPreviewTextureFile = null;
 let settingsPreviewTextureUrl = '';
+let settingsPreviewHeroFile = null;
+let settingsPreviewHeroUrl = '';
 let suggestedLogoPalette = null;
 let scannerStream = null;
 let scannerTimer = 0;
@@ -359,6 +361,14 @@ function renderSettings() {
   form.elements.currency.value = config.currency || 'COP';
   form.elements.logo.value = config.logo || '';
   form.elements.logoFile.value = '';
+  form.elements.heroImageUrl.value = config.heroImageUrl || '';
+  form.elements.heroImageFile.value = '';
+  const heroImageAvailable = config.heroImageAvailable !== false;
+  $('#hero-image-settings-status').textContent = heroImageAvailable
+    ? 'Sube un PNG transparente o pega una URL HTTPS. Deja la URL vacía para restaurar la ilustración predeterminada.'
+    : 'Aplica 20261226100000_store_hero_image.sql después de 20261226090000_public_storefront_content.sql para habilitar esta imagen.';
+  $('#hero-image-settings-status').classList.toggle('warning', !heroImageAvailable);
+  form.querySelectorAll('[data-hero-image]').forEach(control => { control.disabled = !heroImageAvailable; });
   form.elements.textureUrl.value = config.textureUrl || '';
   form.elements.textureFile.value = '';
   form.elements.headingFont.value = config.headingFont || 'sans';
@@ -453,11 +463,12 @@ function renderEcosystemStores() {
     if (Object.hasOwn(counts, store.status)) counts[store.status]++;
     else counts.unknown++;
   });
-  const memberlessStores = stores.filter(store => store.memberCount === 0).length;
+  const storesWithMembers = stores.filter(store => store.memberCount > 0);
+  const memberlessStores = stores.filter(store => store.memberCount === 0);
   const disabledStores = stores.filter(store => store.storeActive === false).length;
   const unknownOperationalStores = stores.filter(store => store.storeActive == null).length;
-  $('#ecosystem-store-summary').textContent = `${stores.length} tienda(s) hija(s) directa(s) · estado del ecosistema: ${counts.active} activa(s), ${counts.pending} pendiente(s), ${counts.suspended} suspendida(s), ${counts.deleted} eliminada(s), ${counts.unknown} desconocida(s) · ${memberlessStores} sin filas de membresía · stores.active=false: ${disabledStores} · estado operativo no disponible: ${unknownOperationalStores}`;
-  const storeCards = stores.map(store => {
+  $('#ecosystem-store-summary').textContent = `${storesWithMembers.length} tienda(s) con filas de membresía · ${memberlessStores.length} registro(s) sin miembros y no confirmados como negocios · estados de todos los ${stores.length} registros hijos directos: ${counts.active} activos, ${counts.pending} pendientes, ${counts.suspended} suspendidos, ${counts.deleted} eliminados, ${counts.unknown} desconocidos · stores.active=false: ${disabledStores} · estado operativo no disponible: ${unknownOperationalStores}`;
+  const renderStoreCard = store => {
     const expires = store.planExpiresAt ? new Date(store.planExpiresAt) : null;
     const daysLeft = expires && !Number.isNaN(expires.getTime())
       ? Math.max(0, Math.ceil((expires.getTime() - Date.now()) / 86400000))
@@ -494,8 +505,16 @@ function renderEcosystemStores() {
             : 'Operativa sin vencimiento';
     const statusClass = store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive';
     return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small></div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
-  }).join('');
-  list.innerHTML = storeCards || '<p class="form-note">No hay tiendas hijas directas vinculadas a este ecosistema.</p>';
+  };
+  const storeCards = storesWithMembers.map(renderStoreCard).join('');
+  const unverifiedCards = memberlessStores.map(renderStoreCard).join('');
+  const registeredStoresMessage = storeCards
+    ? storeCards
+    : '<p class="form-note">No hay tiendas con miembros vinculados; los registros sin miembros se pueden revisar aparte.</p>';
+  const reviewList = memberlessStores.length
+    ? `<details class="ecosystem-review-list"><summary>Registros sin miembros · revisar o desactivar (${memberlessStores.length})</summary><p class="form-note">No se consideran negocios registrados por no tener filas en store_members. Se conservan y no se eliminan automáticamente.</p>${unverifiedCards}</details>`
+    : '';
+  list.innerHTML = `${registeredStoresMessage}${reviewList}`;
 }
 function renderPurchaseRelationships() {
   const list = $('#purchase-relationship-list');
@@ -669,6 +688,44 @@ function syncSettingsPreview() {
     settingsPreviewLogoUrl = file ? URL.createObjectURL(file) : '';
   }
   const logoUrl = settingsPreviewLogoUrl || normalizePublicImageUrl(form.elements.logo.value);
+  const heroFile = form.elements.heroImageFile.files[0] || null;
+  if (heroFile !== settingsPreviewHeroFile) {
+    if (settingsPreviewHeroUrl) URL.revokeObjectURL(settingsPreviewHeroUrl);
+    settingsPreviewHeroFile = heroFile;
+    settingsPreviewHeroUrl = heroFile ? URL.createObjectURL(heroFile) : '';
+  }
+  const inputHeroImageUrl = settingsPreviewHeroUrl || normalizePublicImageUrl(form.elements.heroImageUrl.value);
+  let safeHeroImageUrl = '';
+  if (inputHeroImageUrl) {
+    try {
+      const heroImageUrl = new URL(inputHeroImageUrl, location.href);
+      if (heroImageUrl.protocol === 'https:' || heroImageUrl.protocol === 'blob:' || heroImageUrl.origin === location.origin) {
+        safeHeroImageUrl = heroImageUrl.href;
+      }
+    } catch { /* An invalid optional URL leaves the default device illustration in place. */ }
+  }
+  const heroPreview = $('#store-preview-hero-image');
+  const heroPreviewStatus = $('#hero-image-preview-status');
+  if (safeHeroImageUrl) {
+    heroPreview.hidden = false;
+    if (heroPreview.src !== safeHeroImageUrl) {
+      heroPreview.src = safeHeroImageUrl;
+      heroPreview.onload = () => {
+        heroPreviewStatus.textContent = 'Así se verá la imagen en la portada.';
+        heroPreviewStatus.classList.remove('warning');
+      };
+      heroPreview.onerror = () => {
+        heroPreview.hidden = true;
+        heroPreviewStatus.textContent = 'No se pudo cargar el PNG. Revisa el enlace o selecciona otro archivo.';
+        heroPreviewStatus.classList.add('warning');
+      };
+    }
+  } else {
+    heroPreview.removeAttribute('src');
+    heroPreview.hidden = true;
+    heroPreviewStatus.textContent = 'Se mostrará el dispositivo ilustrado predeterminado.';
+    heroPreviewStatus.classList.remove('warning');
+  }
   const textureFile = form.elements.textureFile.files[0] || null;
   if (textureFile !== settingsPreviewTextureFile) {
     if (settingsPreviewTextureUrl) URL.revokeObjectURL(settingsPreviewTextureUrl);
@@ -933,8 +990,9 @@ async function withBusy(button, action) {
 async function filePayload(file, kind = 'product') {
   if (!file) return '';
   if (file.size > 2 * 1024 * 1024) throw new Error('La imagen debe pesar menos de 2 MB.');
-  if (kind === 'logo' && file.type !== 'image/png') throw new Error('El logo debe ser PNG para conservar la transparencia.');
-  if (kind === 'texture' && file.type !== 'image/png') throw new Error('La textura decorativa debe ser PNG.');
+  if (['logo', 'texture', 'hero'].includes(kind) && file.type !== 'image/png') {
+    throw new Error('El logo, la textura y la imagen principal deben ser PNG.');
+  }
   if (kind !== 'logo' && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) throw new Error('Formato permitido: JPG, PNG, WebP o GIF.');
   if (file.type === 'image/png') {
     const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
@@ -1814,6 +1872,7 @@ function init() {
     await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
       const config = Object.fromEntries(new FormData(form).entries());
       config.publicHomeContentAvailable = currentData().config?.publicHomeContentAvailable !== false;
+      config.heroImageAvailable = currentData().config?.heroImageAvailable !== false;
       config.publicHomeContent = config.publicHomeContentAvailable
         ? normalizePublicHomeContent({
           features: [1, 2, 3, 4].map(index => ({
@@ -1830,6 +1889,13 @@ function init() {
       });
       delete config.homeCtaLabel;
       delete config.homeCtaAction;
+      const rawHeroImageUrl = config.heroImageAvailable
+        ? String(config.heroImageUrl || '').trim()
+        : currentData().config?.heroImageUrl || '';
+      config.heroImageUrl = normalizePublicImageUrl(rawHeroImageUrl);
+      if (rawHeroImageUrl && !normalizePublicLink(config.heroImageUrl)) {
+        throw new Error('La imagen principal debe usar una URL HTTPS pública.');
+      }
       config.initials = config.initials.trim() || 'NTW';
       config.bannerTitle = config.bannerTitle.trim() || 'Tu tienda, a tu estilo.';
       config.bannerSubtitle = config.bannerSubtitle.trim() || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
@@ -1856,12 +1922,18 @@ function init() {
       if (rawYoutubeUrl && !config.youtubeUrl) throw new Error('La URL de YouTube debe comenzar por https://.');
       const logoFile = form.elements.logoFile.files[0];
       const textureFile = form.elements.textureFile.files[0];
+      const heroImageFile = form.elements.heroImageFile.files[0];
       delete config.logoFile;
       delete config.textureFile;
+      delete config.heroImageFile;
       if (logoFile) config.logo = await uploadImage(logoFile, 'logo');
       if (textureFile) {
         config.textureUrl = await uploadImage(textureFile, 'texture');
         form.elements.textureUrl.value = config.textureUrl;
+      }
+      if (heroImageFile) {
+        config.heroImageUrl = await uploadImage(heroImageFile, 'hero');
+        form.elements.heroImageUrl.value = config.heroImageUrl;
       }
       const saveResult = await mutate({ action: 'saveConfig', config });
       await refreshData();
@@ -1870,25 +1942,45 @@ function init() {
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
       const homeContentMismatch = saveResult.publicHomeContentSaved
         && JSON.stringify(saved.publicHomeContent) !== JSON.stringify(config.publicHomeContent);
+      const heroImageMismatch = saveResult.heroImageSaved
+        && String(saved.heroImageUrl || '') !== String(config.heroImageUrl || '');
       const paymentReceiptMismatch = saved.paymentReceiptWhatsapp !== config.paymentReceiptWhatsapp;
-      if (mismatchedField || homeContentMismatch || paymentReceiptMismatch) throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || (homeContentMismatch ? 'publicHomeContent' : 'paymentReceiptWhatsapp')}». Revisa permisos y vuelve a intentarlo.`);
+      if (mismatchedField || homeContentMismatch || heroImageMismatch || paymentReceiptMismatch) {
+        throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || (homeContentMismatch ? 'publicHomeContent' : heroImageMismatch ? 'heroImageUrl' : 'paymentReceiptWhatsapp')}». Revisa permisos y vuelve a intentarlo.`);
+      }
       form.elements.logoFile.value = '';
       form.elements.textureFile.value = '';
+      form.elements.heroImageFile.value = '';
       settingsPreviewFile = null;
       if (settingsPreviewLogoUrl) URL.revokeObjectURL(settingsPreviewLogoUrl);
       settingsPreviewLogoUrl = '';
       settingsPreviewTextureFile = null;
       if (settingsPreviewTextureUrl) URL.revokeObjectURL(settingsPreviewTextureUrl);
       settingsPreviewTextureUrl = '';
+      settingsPreviewHeroFile = null;
+      if (settingsPreviewHeroUrl) URL.revokeObjectURL(settingsPreviewHeroUrl);
+      settingsPreviewHeroUrl = '';
       syncSettingsPreview();
-      $('#settings-note').textContent = saveResult.publicHomeContentSaved
-        ? 'Configuración y portada guardadas correctamente.'
-        : 'Configuración guardada. Las tarjetas y el botón principal quedan pendientes de aplicar la migración de portada.';
-      toast(saveResult.publicHomeContentSaved ? 'Configuración guardada.' : 'Configuración guardada; portada pendiente de migración.');
+      const pendingFeatures = [
+        !saveResult.publicHomeContentSaved && 'Las tarjetas y el botón principal requieren la migración de portada.',
+        !saveResult.heroImageSaved && 'La imagen PNG requiere la migración de imagen principal.'
+      ].filter(Boolean);
+      const savedMessage = pendingFeatures.length
+        ? `Configuración guardada. ${pendingFeatures.join(' ')}`
+        : 'Configuración, portada e imagen guardadas correctamente.';
+      $('#settings-note').textContent = savedMessage;
+      toast(pendingFeatures.length ? 'Configuración guardada con elementos pendientes.' : 'Configuración guardada.');
     });
   });
   $('#settings-form').addEventListener('input', event => {
     if (event.target.name === 'logo') formClearLogoFile($('#settings-form'));
+    if (event.target.name === 'heroImageUrl') {
+      const form = $('#settings-form');
+      form.elements.heroImageFile.value = '';
+      settingsPreviewHeroFile = null;
+      if (settingsPreviewHeroUrl) URL.revokeObjectURL(settingsPreviewHeroUrl);
+      settingsPreviewHeroUrl = '';
+    }
     syncSettingsPreview();
   });
   $('#settings-form').addEventListener('change', syncSettingsPreview);
