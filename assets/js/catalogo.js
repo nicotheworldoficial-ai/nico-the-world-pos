@@ -311,6 +311,12 @@ function applyCatalogBrand() {
 }
 function init() {
   $('#year').textContent = new Date().getFullYear();
+  const defaultSeason = getSeasonalExperience('automatic', []);
+  if (defaultSeason.id) document.documentElement.dataset.season = defaultSeason.id;
+  else delete document.documentElement.dataset.season;
+  const defaultRibbonText = $('#seasonal-ribbon-text');
+  defaultRibbonText.textContent = defaultSeason.ribbon || defaultRibbonText.dataset.defaultText;
+  $('#seasonal-ribbon').classList.toggle('is-year-end', defaultSeason.isYearEndClose);
   const params = new URLSearchParams(location.search);
   if (['wholesale', 'retail', 'availability'].includes(params.get('modo'))) mode = params.get('modo');
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';

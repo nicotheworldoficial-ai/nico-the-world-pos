@@ -1370,6 +1370,15 @@ async function loadPublicConfig(businessRegistrationRequested = false) {
   } else showOnboarding();
 }
 function init() {
+  const defaultSeason = getSeasonalExperience('automatic', []);
+  if (defaultSeason.id) document.documentElement.dataset.season = defaultSeason.id;
+  else delete document.documentElement.dataset.season;
+  const defaultRibbonText = $('#seasonal-ribbon-text');
+  defaultRibbonText.textContent = defaultSeason.ribbon || defaultRibbonText.dataset.defaultText;
+  $('#seasonal-ribbon').classList.toggle('is-year-end', defaultSeason.isYearEndClose);
+  const defaultAdminRibbon = $('#admin-seasonal-ribbon');
+  defaultAdminRibbon.textContent = defaultSeason.ribbon || '';
+  defaultAdminRibbon.hidden = !defaultSeason.ribbon;
   $('#demo-login-note').classList.add('hidden');
   const recoveryParams = new URLSearchParams(location.hash.slice(1));
   const queryParams = new URLSearchParams(location.search);
