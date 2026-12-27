@@ -1,4 +1,4 @@
-import { getAdminData, getPublicData, postAction } from './api.js';
+import { applyBrandContrast, getAdminData, getContrastText, getPublicData, normalizePublicImageUrl, postAction } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -6,9 +6,43 @@ const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
+let scannerStream = null;
+let scannerTimer = 0;
+let scannerDetector = null;
+let scannerTargetId = '';
+let scannerBusy = false;
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
+function colorLuminance(hex) {
+  const match = String(hex || '').match(/^#?([0-9a-f]{6})$/i);
+  if (!match) return 0;
+  const channels = match[1].match(/.{2}/g).map(value => parseInt(value, 16) / 255).map(value =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  );
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+function contrastRatio(first, second) {
+  const values = [colorLuminance(first), colorLuminance(second)].sort((a, b) => b - a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+function showBrandLogo(container, logoUrl, initials, storeName) {
+  if (!container) return;
+  container.replaceChildren();
+  container.classList.toggle('has-logo-image', Boolean(logoUrl));
+  if (!logoUrl) {
+    container.textContent = initials || 'NTW';
+    return;
+  }
+  const image = document.createElement('img');
+  image.src = normalizePublicImageUrl(logoUrl);
+  image.alt = `Logo de ${storeName || 'la tienda'}`;
+  image.addEventListener('error', () => {
+    container.replaceChildren(document.createTextNode(initials || 'NTW'));
+    container.classList.remove('has-logo-image');
+  }, { once: true });
+  container.append(image);
+}
 function toast(text) {
   const node = $('#toast');
   node.textContent = text;
@@ -233,9 +267,10 @@ function renderSettings() {
   form.elements.paymentReceiptWhatsapp.checked = config.paymentReceiptWhatsapp !== false;
   form.elements.paymentStripeAccountId.value = config.paymentStripeAccountId || '';
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
-  document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
+  showBrandLogo(document.querySelector('.site-header .brand-mark'), config.logo, config.initials, config.storeName);
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
   document.documentElement.dataset.theme = config.theme || 'minimal';
   syncSettingsPreview();
   renderChannelLinks();
@@ -292,6 +327,7 @@ function resetPromotionForm() {
   $('#promotion-note').textContent = '';
   renderPromotionProductSelect();
   renderPromotionTiers();
+  syncPromotionMediaGuidance();
 }
 function openPromotion(promotion) {
   if (!promotion) return resetPromotionForm();
@@ -309,6 +345,7 @@ function openPromotion(promotion) {
   form.elements.mediaFile.value = '';
   renderPromotionProductSelect(promotion.productId);
   renderPromotionTiers(promotion.priceTiers);
+  syncPromotionMediaGuidance();
   $('#promotion-note').textContent = 'Editando promoción existente.';
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -347,28 +384,182 @@ function syncSettingsPreview() {
     settingsPreviewFile = file;
     settingsPreviewLogoUrl = file ? URL.createObjectURL(file) : '';
   }
-  const logoUrl = settingsPreviewLogoUrl || form.elements.logo.value.trim();
-  preview.dataset.theme = form.elements.theme.value || 'minimal';
-  preview.style.setProperty('--brand-primary', form.elements.primaryColor.value || '#334155');
-  preview.style.setProperty('--brand-accent', form.elements.accentColor.value || '#C8F169');
+  const logoUrl = settingsPreviewLogoUrl || normalizePublicImageUrl(form.elements.logo.value);
+  const theme = form.elements.theme.value || 'minimal';
+  const primary = form.elements.primaryColor.value || '#334155';
+  const accent = form.elements.accentColor.value || '#C8F169';
+  const previewSurface = theme === 'claro' ? '#F4F6F1' : theme === 'minimal' ? primary : '#0F172A';
+  const previewText = theme === 'claro' ? '#20251D' : theme === 'minimal' ? getContrastText(primary) : '#F8FAFC';
+  const accentText = getContrastText(accent);
+  const primaryText = getContrastText(primary);
+  const accentRatio = contrastRatio(accent, accentText);
+  const surfaceRatio = contrastRatio(previewSurface, previewText);
+  const primaryRatio = contrastRatio(primary, primaryText);
+  preview.dataset.theme = theme;
+  preview.style.setProperty('--brand-primary', primary);
+  preview.style.setProperty('--brand-accent', accent);
+  preview.style.setProperty('--brand-accent-ink', accentText);
+  preview.style.setProperty('--brand-primary-ink', primaryText);
+  document.documentElement.style.setProperty('--brand-accent-ink', accentText);
+  document.documentElement.style.setProperty('--brand-primary-ink', primaryText);
+  applyBrandContrast(primary, accent);
   $('#store-preview-name').textContent = form.elements.storeName.value || 'Mi tienda';
   $('#store-preview-title').textContent = form.elements.bannerTitle.value || 'Tu tienda, a tu estilo.';
   $('#store-preview-subtitle').textContent = form.elements.bannerSubtitle.value || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
   const logo = $('#store-preview-logo');
   logo.replaceChildren();
+  const logoStatus = $('#logo-preview-status');
   if (logoUrl) {
     const image = document.createElement('img');
     image.src = logoUrl;
-    image.alt = '';
+    image.alt = `Logo de ${form.elements.storeName.value || 'la tienda'}`;
+    image.addEventListener('load', () => { logoStatus.textContent = 'Logo público cargado correctamente.'; }, { once: true });
+    image.addEventListener('error', () => {
+      logo.replaceChildren(document.createTextNode(form.elements.initials.value || 'NTW'));
+      logoStatus.textContent = 'No se pudo cargar como imagen. Usa un enlace público directo o un enlace compartido de Drive.';
+      logoStatus.classList.add('warning');
+    }, { once: true });
     logo.append(image);
-  } else logo.textContent = form.elements.initials.value || 'NTW';
+    logoStatus.textContent = 'Comprobando el logo público…';
+    logoStatus.classList.remove('warning');
+  } else {
+    logo.textContent = form.elements.initials.value || 'NTW';
+    logoStatus.textContent = 'Se mostrarán las siglas mientras no haya logo.';
+    logoStatus.classList.remove('warning');
+  }
   $('#store-preview-products').dataset.layout = form.elements.storeLayout.value || 'cards';
+  const contrastStatus = $('#palette-contrast-status');
+  const ratios = [
+    `texto/acento ${accentRatio.toFixed(1)}:1`,
+    `texto/fondo ${surfaceRatio.toFixed(1)}:1`,
+    `texto/marca ${primaryRatio.toFixed(1)}:1`
+  ];
+  const contrastPasses = [accentRatio, surfaceRatio, primaryRatio].every(ratio => ratio >= 4.5);
+  contrastStatus.classList.toggle('warning', !contrastPasses);
+  contrastStatus.classList.toggle('success', contrastPasses);
+  contrastStatus.textContent = `${contrastPasses ? 'Contraste AA aprobado' : 'Contraste bajo: ajusta los colores'} · ${ratios.join(' · ')} (mínimo 4.5:1).`;
 }
 function formClearLogoFile(form) {
   form.elements.logoFile.value = '';
   if (settingsPreviewLogoUrl) URL.revokeObjectURL(settingsPreviewLogoUrl);
   settingsPreviewFile = null;
   settingsPreviewLogoUrl = '';
+}
+function syncPromotionMediaGuidance() {
+  const form = $('#promotion-form');
+  const input = form.elements.mediaFile;
+  const isVideo = form.elements.mediaType.value === 'video';
+  input.accept = isVideo ? 'video/mp4,video/webm' : 'image/jpeg,image/png,image/webp,image/gif';
+  const file = input.files[0];
+  const status = $('#promotion-media-status');
+  status.classList.toggle('warning', Boolean(file && file.size > 50 * 1024 * 1024));
+  status.textContent = file
+    ? `${file.name} · ${(file.size / (1024 * 1024)).toFixed(1)} MiB. ${file.size > 50 * 1024 * 1024 ? 'Supera el límite de 50 MiB.' : 'Listo para subir a store-media.'}`
+    : 'Elige un archivo o pega una URL pública. El bucket admite hasta 50 MiB.';
+}
+function stopBarcodeScanner() {
+  if (scannerTimer) clearTimeout(scannerTimer);
+  scannerTimer = 0;
+  scannerStream?.getTracks().forEach(track => track.stop());
+  scannerStream = null;
+  scannerDetector = null;
+  scannerBusy = false;
+  const video = $('#barcode-video');
+  if (video) video.srcObject = null;
+}
+function scannedSku(value) {
+  const raw = String(value || '').trim();
+  if (!raw || raw.length > 160) return '';
+  try {
+    const url = new URL(raw);
+    const queryCode = ['sku', 'code', 'codigo', 'id'].map(key => url.searchParams.get(key)).find(Boolean);
+    if (queryCode) return queryCode.trim();
+    const segments = url.pathname.split('/').filter(Boolean);
+    if (segments.length) return decodeURIComponent(segments.at(-1)).trim();
+  } catch {
+    return raw;
+  }
+  return raw;
+}
+function useScannedSku(value) {
+  const code = scannedSku(value);
+  const target = document.getElementById(scannerTargetId);
+  if (!target || !code) {
+    $('#barcode-scanner-status').textContent = 'No se detectó un SKU válido. Intenta de nuevo o escríbelo.';
+    return;
+  }
+  target.value = code;
+  target.dispatchEvent(new Event('input', { bubbles: true }));
+  target.dispatchEvent(new Event('change', { bubbles: true }));
+  stopBarcodeScanner();
+  $('#barcode-scanner-dialog').close();
+  toast(`Código leído: ${code}`);
+}
+async function scanBarcodeFrame() {
+  const dialog = $('#barcode-scanner-dialog');
+  const video = $('#barcode-video');
+  if (!scannerStream || !scannerDetector || !dialog.open) return;
+  if (scannerBusy) {
+    scannerTimer = setTimeout(scanBarcodeFrame, 180);
+    return;
+  }
+  scannerBusy = true;
+  try {
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      const detected = await scannerDetector.detect(video);
+      if (detected.length) {
+        useScannedSku(detected[0].rawValue);
+        return;
+      }
+    }
+  } catch {
+    $('#barcode-scanner-status').textContent = 'No se pudo leer el cuadro de cámara. Puedes escribir el SKU manualmente.';
+    stopBarcodeScanner();
+    return;
+  } finally {
+    scannerBusy = false;
+  }
+  if (scannerStream && dialog.open) scannerTimer = setTimeout(scanBarcodeFrame, 180);
+}
+async function openBarcodeScanner(targetId) {
+  scannerTargetId = targetId;
+  const dialog = $('#barcode-scanner-dialog');
+  const status = $('#barcode-scanner-status');
+  $('#barcode-manual-value').value = '';
+  status.textContent = 'Solicitando acceso a la cámara…';
+  if (!dialog.open) dialog.showModal();
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    status.textContent = 'La cámara requiere HTTPS y permisos del navegador. Escribe el SKU abajo.';
+    return;
+  }
+  if (!window.BarcodeDetector) {
+    status.textContent = 'Este navegador no incluye lector de códigos. Escribe el SKU abajo o usa Chrome móvil.';
+    return;
+  }
+  try {
+    const supported = await window.BarcodeDetector.getSupportedFormats();
+    const formats = ['qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf']
+      .filter(format => supported.includes(format));
+    if (!formats.length) {
+      status.textContent = 'No hay formatos de código compatibles. Escribe el SKU abajo.';
+      return;
+    }
+    scannerDetector = new window.BarcodeDetector({ formats });
+    scannerStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    const video = $('#barcode-video');
+    video.srcObject = scannerStream;
+    await video.play();
+    status.textContent = 'Apunta la cámara al código. El resultado se usará como SKU.';
+    scanBarcodeFrame();
+  } catch (error) {
+    stopBarcodeScanner();
+    status.textContent = error.name === 'NotAllowedError'
+      ? 'Permite el uso de la cámara para escanear. También puedes escribir el SKU.'
+      : 'No se pudo iniciar el escáner. Escribe el SKU o revisa el permiso de cámara.';
+  }
 }
 function renderChannelLinks() {
   const config = currentData().config || {};
@@ -725,6 +916,19 @@ function init() {
   $('#inventory-search').addEventListener('input', renderInventory);
   $('#new-product').addEventListener('click', () => openProduct(null));
   document.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-open-scanner]');
+    if (button) openBarcodeScanner(button.dataset.openScanner);
+  });
+  $('#barcode-scanner-dialog').addEventListener('close', stopBarcodeScanner);
+  $('#barcode-scanner-close').addEventListener('click', () => $('#barcode-scanner-dialog').close());
+  $('#barcode-manual-use').addEventListener('click', () => useScannedSku($('#barcode-manual-value').value));
+  $('#barcode-manual-value').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      useScannedSku(event.currentTarget.value);
+    }
+  });
   $('#product-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -798,6 +1002,8 @@ function init() {
     toast('Importación completada.');
   }));
   $('#pos-add').addEventListener('click', () => {
+    const enteredSku = $('#pos-sku-entry').value.trim();
+    if (enteredSku) $('#pos-product').value = enteredSku;
     const product = currentData().products.find(item => item.sku === $('#pos-product').value);
     if (!product) return toast('Selecciona un producto.');
     const variant = variantsFor(product)[0] || 'Estándar';
@@ -806,7 +1012,19 @@ function init() {
       if (existing.quantity >= product.stock) return toast('No hay suficiente stock.');
       existing.quantity++;
     } else state.posItems.push({ sku: product.sku, variant, quantity: 1 });
+    $('#pos-sku-entry').value = '';
     renderPosLines();
+  });
+  $('#pos-sku-entry').addEventListener('input', event => {
+    const sku = event.currentTarget.value.trim().toLocaleUpperCase('es');
+    const product = currentData().products.find(item => item.sku.toLocaleUpperCase('es') === sku && Number(item.stock) > 0 && item.status === 'Activo');
+    if (product) $('#pos-product').value = product.sku;
+  });
+  $('#pos-sku-entry').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      $('#pos-add').click();
+    }
   });
   $('#pos-lines').addEventListener('input', event => {
     const line = event.target.closest('[data-pos-index]');
@@ -944,6 +1162,8 @@ function init() {
     tiers.splice(Number(button.dataset.removeTier), 1);
     renderPromotionTiers(tiers);
   });
+  $('#promotion-form').elements.mediaType.addEventListener('change', syncPromotionMediaGuidance);
+  $('#promotion-form').elements.mediaFile.addEventListener('change', syncPromotionMediaGuidance);
   $('#reset-promotion').addEventListener('click', resetPromotionForm);
   $('#promotion-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -962,12 +1182,12 @@ function init() {
       let mediaUrl = fields.mediaUrl.trim();
       const mediaFile = form.elements.mediaFile.files[0];
       if (mediaFile) {
-        if (form.elements.mediaType.value === 'video' && !mediaFile.type.startsWith('video/')) {
-          throw new Error('El tipo de medio seleccionado es video, pero el archivo no lo es.');
-        }
-        if (form.elements.mediaType.value === 'image' && !mediaFile.type.startsWith('image/')) {
-          throw new Error('El tipo de medio seleccionado es imagen, pero el archivo no lo es.');
-        }
+        const isVideo = form.elements.mediaType.value === 'video';
+        const allowedTypes = isVideo
+          ? ['video/mp4', 'video/webm']
+          : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        if (!allowedTypes.includes(mediaFile.type)) throw new Error(`Formato no admitido por el bucket. Usa ${isVideo ? 'MP4 o WebM' : 'JPG, PNG, WebP o GIF'}.`);
+        if (mediaFile.size > 50 * 1024 * 1024) throw new Error('El archivo supera el límite de 50 MiB del bucket store-media.');
         $('#promotion-note').textContent = 'Subiendo archivo promocional…';
         const media = await promotionMediaPayload(mediaFile);
         mediaUrl = (await mutate({ action: 'uploadPromotionMedia', media })).mediaUrl;
@@ -1139,6 +1359,22 @@ function init() {
         toast('No se pudo copiar. Selecciona y copia el enlace.');
       }
     } else if (share) shareChannel(share.dataset.shareChannel);
+  });
+  $('#settings-form').addEventListener('click', event => {
+    const button = event.target.closest('[data-palette]');
+    if (!button) return;
+    const palettes = {
+      'graphite-lime': { primary: '#101820', accent: '#C8F169' },
+      'black-cyan': { primary: '#080B10', accent: '#67E8F9' },
+      'black-amber': { primary: '#11100D', accent: '#FBBF24' }
+    };
+    const palette = palettes[button.dataset.palette];
+    if (!palette) return;
+    const form = $('#settings-form');
+    form.elements.theme.value = 'oscuro';
+    form.elements.primaryColor.value = palette.primary;
+    form.elements.accentColor.value = palette.accent;
+    syncSettingsPreview();
   });
   $('#settings-form').addEventListener('submit', async event => {
     event.preventDefault();

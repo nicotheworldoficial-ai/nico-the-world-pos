@@ -1,4 +1,4 @@
-import { getPublicData, getPublicPromotions } from './api.js';
+import { applyBrandContrast, getPublicData, getPublicPromotions } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 let products = [];
@@ -14,6 +14,33 @@ function toast(text) {
   node.classList.add('show');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => node.classList.remove('show'), 2500);
+}
+function renderPromotions() {
+  const section = $('#catalog-promotions-section');
+  section.classList.toggle('hidden', !promotions.length);
+  $('#catalog-promotions').innerHTML = promotions.map(promotion => {
+    const media = promotion.mediaType === 'video'
+      ? `<video src="${esc(promotion.mediaUrl)}" muted playsinline controls preload="metadata"></video>`
+      : `<img src="${esc(promotion.mediaUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
+    const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
+    return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
+  }).join('');
+}
+function requestPromotion(promotionId, card) {
+  const promotion = promotions.find(item => item.id === promotionId);
+  const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
+  const phone = String(config.whatsapp || '').replace(/\D/g, '');
+  if (!promotion || !tier) return;
+  if (!phone) return toast('Configura el WhatsApp de esta tienda en Administración.');
+  let customerName = '';
+  try {
+    const stored = JSON.parse(localStorage.getItem(`ntw-customer-profile-v1:${encodeURIComponent(config.slug)}`) || '{}');
+    if (stored.slug === config.slug) customerName = String(stored.name || '');
+  } catch (error) {
+    console.warn('No se pudo leer el perfil local del cliente.', error);
+  }
+  const text = `${promotion.whatsappCopy || promotion.title}\n${promotion.productName ? `Producto: ${promotion.productName}\n` : ''}Escala elegida: ${tier.label} · ${money(tier.price)}\n${customerName ? `Cliente: ${customerName}\n` : ''}Tienda: ${config.slug}`;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 }
 function render() {
   const title = mode === 'wholesale' ? 'MAYORISTA + PRECIO SUGERIDO' : mode === 'retail' ? 'PRECIOS AL DETAL' : 'DISPONIBILIDAD · SIN PRECIOS';
@@ -45,33 +72,6 @@ function render() {
     return `<article class="catalog-card">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<div class="catalog-photo-fallback">${esc(config.initials || 'NTW')}</div>`}<div><h3>${esc(product.name)}</h3><p>${esc(product.brand)} · ${esc(product.category)} · SKU ${esc(product.sku)}</p><p>${esc(product.variants || 'Sin variantes')}</p><p class="catalog-stock">${stock}</p></div><div class="catalog-prices">${price}</div></article>`;
     }).join('') : '<p class="catalog-empty">No hay productos activos para mostrar.</p>';
   }
-  function renderPromotions() {
-    const section = $('#catalog-promotions-section');
-    section.classList.toggle('hidden', !promotions.length);
-    $('#catalog-promotions').innerHTML = promotions.map(promotion => {
-      const media = promotion.mediaType === 'video'
-        ? `<video src="${esc(promotion.mediaUrl)}" muted playsinline controls preload="metadata"></video>`
-        : `<img src="${esc(promotion.mediaUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
-      const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
-      return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
-    }).join('');
-  }
-  function requestPromotion(promotionId, card) {
-    const promotion = promotions.find(item => item.id === promotionId);
-    const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
-    const phone = String(config.whatsapp || '').replace(/\D/g, '');
-    if (!promotion || !tier) return;
-    if (!phone) return toast('Configura el WhatsApp de esta tienda en Administración.');
-    let customerName = '';
-    try {
-      const stored = JSON.parse(localStorage.getItem(`ntw-customer-profile-v1:${encodeURIComponent(config.slug)}`) || '{}');
-      if (stored.slug === config.slug) customerName = String(stored.name || '');
-    } catch (error) {
-      console.warn('No se pudo leer el perfil local del cliente.', error);
-    }
-    const text = `${promotion.whatsappCopy || promotion.title}\n${promotion.productName ? `Producto: ${promotion.productName}\n` : ''}Escala elegida: ${tier.label} · ${money(tier.price)}\n${customerName ? `Cliente: ${customerName}\n` : ''}Tienda: ${config.slug}`;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-  }
   $('#catalog-footer').textContent = config.footer || 'Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.';
   $('#catalog-date').textContent = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date());
   requestAnimationFrame(() => items.classList.remove('is-transitioning'));
@@ -96,10 +96,15 @@ function applyCatalogBrand() {
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
   document.querySelectorAll('[data-store-brand-mark]').forEach(mark => mark.classList.toggle('hidden', Boolean(config.logo)));
+  const mark = $('#catalog-store-mark');
   const headerLogo = $('#catalog-store-logo');
   if (config.logo) {
     headerLogo.src = config.logo;
     headerLogo.alt = `Logo de ${config.storeName || 'la tienda'}`;
+    headerLogo.onerror = () => {
+      headerLogo.classList.add('hidden');
+      mark.classList.remove('hidden');
+    };
   } else {
     headerLogo.removeAttribute('src');
     headerLogo.alt = '';
@@ -109,6 +114,7 @@ function applyCatalogBrand() {
   $('#catalog-store-subtitle').textContent = config.bannerSubtitle || 'Productos y disponibilidad sincronizados con la tienda.';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
   document.documentElement.dataset.theme = config.theme || 'minimal';
   const printLogo = $('#print-logo');
   printLogo.replaceChildren();
@@ -116,6 +122,9 @@ function applyCatalogBrand() {
     const image = document.createElement('img');
     image.src = config.logo;
     image.alt = `Logo de ${config.storeName || 'la tienda'}`;
+    image.addEventListener('error', () => {
+      printLogo.textContent = config.initials || 'NTW';
+    }, { once: true });
     printLogo.append(image);
   } else printLogo.textContent = config.initials || 'NTW';
 }

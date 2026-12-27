@@ -105,6 +105,37 @@ function parsePaymentConfig(value) {
   try { return JSON.parse(value); } catch { return {}; }
 }
 
+export function normalizePublicImageUrl(value) {
+  const source = String(value || '').trim();
+  if (!source) return '';
+  try {
+    const url = new URL(source);
+    if (/(^|\.)drive\.google\.com$/i.test(url.hostname)) {
+      const fileId = url.searchParams.get('id') || url.pathname.match(/\/file\/d\/([^/]+)/)?.[1];
+      if (fileId) return `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1200`;
+    }
+  } catch {
+    return source;
+  }
+  return source;
+}
+
+export function getContrastText(color) {
+  const match = String(color || '').match(/^#?([0-9a-f]{6})$/i);
+  if (!match) return '#FFFFFF';
+  const luminance = match[1].match(/.{2}/g).map(value => parseInt(value, 16) / 255).map(value =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  ).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  const darkContrast = (luminance + 0.05) / 0.05;
+  return darkContrast >= whiteContrast ? '#111310' : '#FFFFFF';
+}
+
+export function applyBrandContrast(primary, accent) {
+  document.documentElement.style.setProperty('--brand-primary-ink', getContrastText(primary));
+  document.documentElement.style.setProperty('--brand-accent-ink', getContrastText(accent));
+}
+
 function publicConfig(store) {
   const payment = parsePaymentConfig(store.payment_config);
   return {
@@ -114,7 +145,7 @@ function publicConfig(store) {
     whatsapp: store.whatsapp || '',
     currency: store.currency || 'COP',
     footer: store.footer || '',
-    logo: store.logo_url || '',
+    logo: normalizePublicImageUrl(store.logo_url),
     theme: store.theme || 'oscuro',
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
     storeLayout: store.store_layout || 'cards',
@@ -291,7 +322,7 @@ async function supabaseAdminData(token) {
     whatsapp: store.whatsapp || '',
     currency: store.currency || 'COP',
     footer: store.footer || '',
-    logo: store.logo_url || '',
+    logo: normalizePublicImageUrl(store.logo_url),
     theme: store.theme || 'oscuro',
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
     storeLayout: store.store_layout || 'cards',
@@ -401,24 +432,38 @@ async function supabaseAdminData(token) {
   };
 }
 
+async function storageUploadError(response, bucket, storeId) {
+  const detail = await response.text();
+  const policyDenied = response.status === 403 || /row-level security|accessdenied|permission denied/i.test(detail);
+  const membershipHint = policyDenied
+    ? ' Verifica que la sesión sea válida, que el usuario tenga rol owner/admin/staff en esta tienda y que la ruta comience con el UUID de la tienda.'
+    : '';
+  throw new Error(`Storage rechazó la carga en ${bucket} (${response.status}) para ${storeId}.${membershipHint}${detail ? ` ${detail}` : ''}`);
+}
+
 async function supabaseUploadImage(token, storeId, image) {
   if (!image.data || !image.type || !image.name) throw new Error('Archivo de imagen no válido.');
   if (!/^image\/(jpeg|png|webp|gif)$/.test(image.type)) throw new Error('Formato de imagen no permitido.');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
+    throw new Error('No se pudo validar la tienda para subir la imagen. Inicia sesión nuevamente.');
+  }
   const binary = atob(image.data);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  if (bytes.byteLength > 2 * 1024 * 1024) throw new Error('La imagen debe pesar como máximo 2 MiB.');
   const safeName = image.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
   const path = `${storeId}/${image.kind === 'logo' ? 'logos' : 'products'}/${Date.now()}-${safeName}`;
   const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/product-images/${path}`, {
-    method: 'PUT',
+    method: 'POST',
     headers: {
       apikey: SUPABASE_CONFIG.anonKey,
       Authorization: `Bearer ${token}`,
-      'Content-Type': image.type
+      'Content-Type': image.type,
+      'x-upsert': 'false'
     },
     body: bytes
   });
-  if (!response.ok) throw new Error(await response.text() || 'No se pudo subir la imagen.');
+  if (!response.ok) await storageUploadError(response, 'product-images', storeId);
   return { imageUrl: `${SUPABASE_CONFIG.url}/storage/v1/object/public/product-images/${path}` };
 }
 
@@ -427,13 +472,17 @@ async function supabaseUploadPromotionMedia(token, storeId, media) {
   if (!media.data || !media.type || !media.name || !allowed.includes(media.type)) {
     throw new Error('Selecciona una imagen JPG/PNG/WebP/GIF o un video MP4/WebM.');
   }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
+    throw new Error('No se pudo validar la tienda para subir la promoción. Inicia sesión nuevamente.');
+  }
   const binary = atob(media.data);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  if (bytes.byteLength > 50 * 1024 * 1024) throw new Error('El archivo promocional supera el límite de 50 MiB del bucket.');
   const safeName = media.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
   const path = `${storeId}/promotions/${Date.now()}-${safeName}`;
   const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/store-media/${path}`, {
-    method: 'PUT',
+    method: 'POST',
     headers: {
       apikey: SUPABASE_CONFIG.anonKey,
       Authorization: `Bearer ${token}`,
@@ -442,7 +491,7 @@ async function supabaseUploadPromotionMedia(token, storeId, media) {
     },
     body: bytes
   });
-  if (!response.ok) throw new Error(await response.text() || 'No se pudo subir el archivo de promoción.');
+  if (!response.ok) await storageUploadError(response, 'store-media', storeId);
   return { mediaUrl: `${SUPABASE_CONFIG.url}/storage/v1/object/public/store-media/${path}` };
 }
 
@@ -547,7 +596,7 @@ async function supabasePostAction(payload) {
     const context = await supabaseStoreContext(session.access_token);
     const logoUrl = config.logoImage
       ? (await supabaseUploadImage(session.access_token, context.store.id, config.logoImage)).imageUrl
-      : (config.logo || null);
+      : (normalizePublicImageUrl(config.logo) || null);
     const updatedStores = await supabaseRequest(`stores?id=eq.${context.store.id}&select=id`, {
       method: 'PATCH',
       token: session.access_token,
@@ -833,7 +882,7 @@ async function supabasePostAction(payload) {
           brand_initials: config.initials || 'NTW',
           whatsapp: config.whatsapp || '',
           currency: config.currency || 'COP',
-          logo_url: config.logo || null,
+          logo_url: normalizePublicImageUrl(config.logo) || null,
           theme: config.theme || 'oscuro',
           catalog_layout: config.catalogLayout || 'tarjetas-ntw',
           store_layout: config.storeLayout || 'cards',

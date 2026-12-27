@@ -1,4 +1,4 @@
-import { getPublicData, getPublicDeliveryZones, getPublicPromotions, postAction } from './api.js';
+import { applyBrandContrast, getPublicData, getPublicDeliveryZones, getPublicPromotions, postAction } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 const legacyCartKey = 'vapornorte-cart-v1';
@@ -341,6 +341,11 @@ async function createQuote() {
       logo.alt = `Logo de ${config.storeName}`;
       logo.classList.remove('hidden');
       mark.classList.add('hidden');
+      logo.onerror = () => {
+        logo.classList.add('hidden');
+        mark.textContent = config.initials || 'NTW';
+        mark.classList.remove('hidden');
+      };
     } else {
       logo.removeAttribute('src');
       logo.classList.add('hidden');
@@ -424,24 +429,34 @@ function chatLink(message = 'Hola, tengo una consulta sobre el catálogo de Nico
 function applyStoreBrand() {
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
-  const logoNodes = [$('#store-logo'), $('#footer-store-logo')];
-  logoNodes.forEach(logo => {
+  const logoNodes = [
+    [$('#store-logo'), $('#store-mark')],
+    [$('#footer-store-logo'), $('#footer-store-mark')]
+  ];
+  logoNodes.forEach(([logo, mark]) => {
     if (config.logo) {
       logo.src = config.logo;
       logo.alt = `Logo de ${config.storeName || 'la tienda'}`;
+      logo.onerror = () => {
+        logo.classList.add('hidden');
+        mark.classList.remove('hidden');
+      };
+      mark.classList.add('hidden');
+      logo.classList.remove('hidden');
     } else {
       logo.removeAttribute('src');
       logo.alt = '';
+      mark.classList.remove('hidden');
+      logo.classList.add('hidden');
     }
-    logo.classList.toggle('hidden', !config.logo);
   });
-  document.querySelectorAll('[data-store-brand-mark]').forEach(mark => mark.classList.toggle('hidden', Boolean(config.logo)));
   $('#store-banner-title').textContent = config.bannerTitle || 'Tu tienda, a tu estilo.';
   $('#store-banner-subtitle').textContent = config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
   $('#store-products-label').textContent = `SELECCIÓN ${config.initials || 'NTW'}`;
   $('#hero-sticker-initials').textContent = config.initials || 'NTW';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
   document.documentElement.dataset.theme = config.theme || 'minimal';
   document.documentElement.dataset.storeLayout = config.storeLayout || 'cards';
 }
