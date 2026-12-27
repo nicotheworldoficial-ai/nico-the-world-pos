@@ -14,17 +14,23 @@
     <a class="brand" href="../"><span class="brand-mark" id="catalog-store-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="catalog-store-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>LISTA DE PRECIOS</small></span></a>
     <nav class="main-nav"><a href="../">Tienda</a><a class="active business-only hidden" data-business-only href="./">Catálogo</a><a href="../admin/" class="business-only hidden" data-business-only>Administración</a></nav>
     <div class="header-tools">
-      <div class="audience-switch" role="group" aria-label="Selecciona tu tipo de cuenta">
-        <button type="button" data-audience-mode="negocios" data-mode="wholesale" aria-pressed="false">Negocios</button>
-        <button type="button" class="selected" data-audience-mode="personas" data-mode="retail" aria-pressed="true">Personas</button>
-      </div>
       <div class="account-actions"><a class="account-action" data-account-action="login" href="../?acceso=login">Iniciar sesión</a><a class="account-action account-action-primary" data-account-action="register" href="../?acceso=registro">Registrarse</a></div>
     </div>
   </header>
   <main class="catalog-main">
+    <section class="catalog-access-gate" id="catalog-access-gate">
+      <div class="eyebrow">ESPACIO PARA NEGOCIOS</div><h1>Accede a tu catálogo<span class="lime-period">.</span></h1>
+      <p>Inicia sesión como Negocio para consultar y compartir el catálogo de tu tienda. Si vienes a comprar como Cliente, vuelve a la vitrina.</p>
+      <div class="dialog-actions"><a class="button button-lime" id="catalog-gate-login" href="../?acceso=login">Iniciar sesión</a><a class="button button-outline" id="catalog-gate-register" href="../?acceso=registro">Registrarse como Negocio</a><a class="text-button" href="../">Volver a la tienda</a></div>
+    </section>
+    <div id="catalog-content" class="hidden">
     <div class="page-title"><div class="eyebrow">LISTA DE PRECIOS · COLOMBIA</div><h1 id="catalog-banner-title">Tu tienda, a tu estilo.</h1><p id="catalog-store-subtitle">Productos y disponibilidad sincronizados con la tienda.</p></div>
     <section class="catalog-controls">
-      <div class="price-modes" role="group" aria-label="Mostrar disponibilidad"><button data-mode="availability" aria-pressed="false">Solo disponibilidad</button></div>
+      <div class="price-modes" role="group" aria-label="Precios del catálogo">
+        <button data-catalog-mode="wholesale" aria-pressed="true">Mayorista + sugerido</button>
+        <button data-catalog-mode="retail" aria-pressed="false">Precio al detal</button>
+        <button data-catalog-mode="availability" aria-pressed="false">Solo disponibilidad</button>
+      </div>
       <div class="layout-modes" role="group" aria-label="Diseño del catálogo">
         <button data-layout="tarjetas-ntw" aria-pressed="true">Tarjetas NTW</button><button data-layout="tabla-mayorista" aria-pressed="false">Tabla mayorista</button><button data-layout="impresion" aria-pressed="false">Impresión / PDF</button>
       </div>
@@ -39,6 +45,7 @@
       <div class="catalog-grid" id="catalog-items"></div>
       <p class="catalog-footer" id="catalog-footer">Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.</p>
     </section>
+    </div>
   </main>
   <footer class="site-footer site-footer-rich">
     <div class="footer-brand">

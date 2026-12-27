@@ -6,31 +6,19 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
   const params = new URLSearchParams(location.search);
   const audienceKey = `ntw-audience-v1:${storeSlug}`;
   const accountKey = `ntw-person-session-v1:${storeSlug}`;
-  let audience = params.get('audiencia') === 'negocios'
-    ? 'negocios'
-    : params.get('audiencia') === 'personas'
-      ? 'personas'
-      : sessionStorage.getItem(audienceKey) || defaultAudience;
+  const businessTokenKey = 'ntw-admin-session-v3';
+  let audience = defaultAudience === 'negocios' ? 'negocios' : 'personas';
+  let registerType = 'person';
+  let accountSession = null;
 
   function setAudience(value) {
     audience = value === 'negocios' ? 'negocios' : 'personas';
     document.documentElement.dataset.audience = audience;
     sessionStorage.setItem(audienceKey, audience);
-    document.querySelectorAll('[data-audience-mode]').forEach(button => {
-      const selected = button.dataset.audienceMode === audience;
-      button.classList.toggle('selected', selected);
-      button.setAttribute('aria-pressed', String(selected));
-    });
     document.querySelectorAll('[data-business-only]').forEach(node => {
-      node.classList.toggle('hidden', audience !== 'negocios');
+      node.classList.toggle('hidden', audience !== 'negocios' || !accountSession || accountSession.accountType !== 'business');
     });
-    document.querySelectorAll('[data-account-action]').forEach(node => {
-      const action = node.dataset.accountAction === 'register' ? 'registro' : 'login';
-      const destination = audience === 'negocios'
-        ? `${adminHref}${action === 'registro' ? '?registro=negocio' : ''}`
-        : `${homeHref}?acceso=${action}&audiencia=personas&tienda=${encodeURIComponent(storeSlug)}`;
-      if (node instanceof HTMLAnchorElement) node.href = destination;
-    });
+    document.documentElement.dataset.accountType = accountSession?.accountType || '';
   }
 
   function showCustomerProfile(profile) {
@@ -41,23 +29,66 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     window.dispatchEvent(new CustomEvent('ntw:customer-auth', { detail: profile }));
   }
 
+  function setAccountSession(session) {
+    accountSession = session;
+    document.querySelectorAll('[data-account-action="register"]').forEach(node => {
+      node.classList.toggle('hidden', Boolean(session));
+    });
+    document.querySelectorAll('[data-account-action="login"]').forEach(node => {
+      node.textContent = session
+        ? session.accountType === 'business' ? 'Administración' : `Hola, ${session.profile?.name || 'Cliente'}`
+        : 'Iniciar sesión';
+      node.setAttribute('aria-label', session ? `Cuenta ${session.accountType}` : 'Iniciar sesión');
+      if (node instanceof HTMLAnchorElement) {
+        node.href = session?.accountType === 'business'
+          ? adminHref
+          : `${homeHref}?acceso=login&tienda=${encodeURIComponent(storeSlug)}`;
+      }
+    });
+    setAudience(session?.accountType === 'business' ? 'negocios' : 'personas');
+    window.dispatchEvent(new CustomEvent('ntw:account-auth', { detail: session }));
+  }
+
+  function chooseRegisterType(type) {
+    registerType = type === 'business' ? 'business' : 'person';
+    document.querySelectorAll('[data-register-type]').forEach(button => {
+      const selected = button.dataset.registerType === registerType;
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+    document.querySelectorAll('[data-register-person-only]').forEach(node => {
+      node.classList.toggle('hidden', registerType !== 'person');
+    });
+    document.querySelectorAll('[data-register-business-only]').forEach(node => {
+      node.classList.toggle('hidden', registerType !== 'business');
+    });
+    $('#account-submit').classList.toggle('hidden', registerType !== 'person');
+    const registering = $('#account-auth-form').dataset.mode === 'register';
+    $('#account-auth-form').elements.name.required = registering && registerType === 'person';
+    $('#account-auth-form').elements.consentAccepted.required = registering && registerType === 'person';
+  }
+
   function setAuthMode(mode) {
     const register = mode === 'register';
     const form = $('#account-auth-form');
     if (!form) return;
     form.dataset.mode = register ? 'register' : 'login';
-    $('#account-dialog-title').textContent = register ? 'Crea tu cuenta de cliente' : 'Inicia sesión';
-    $('#account-submit').textContent = register ? 'Crear cuenta' : 'Iniciar sesión';
+    $('#account-dialog-title').textContent = register ? 'Crea tu cuenta' : 'Inicia sesión';
+    $('#account-submit').textContent = register ? 'Crear cuenta de Cliente' : 'Iniciar sesión';
     document.querySelectorAll('[data-auth-mode]').forEach(button => {
       const selected = button.dataset.authMode === (register ? 'register' : 'login');
       button.classList.toggle('selected', selected);
       button.setAttribute('aria-pressed', String(selected));
     });
     document.querySelectorAll('[data-account-register-only]').forEach(node => node.classList.toggle('hidden', !register));
-    form.elements.name.required = register;
+    form.elements.name.required = false;
     form.elements.phone.required = false;
-    form.elements.consentAccepted.required = register;
+    form.elements.consentAccepted.required = false;
+    form.elements.name.closest('label')?.classList.toggle('hidden', !register);
+    form.elements.phone.closest('label')?.classList.toggle('hidden', !register);
     document.querySelectorAll('[data-account-consent]').forEach(node => node.classList.toggle('hidden', !register));
+    $('#account-reset').classList.toggle('hidden', register);
+    chooseRegisterType('person');
     form.elements.password.autocomplete = register ? 'new-password' : 'current-password';
     $('#account-auth-note').textContent = '';
   }
@@ -70,25 +101,28 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     dialog.querySelector('[name="email"]').focus();
   }
 
-  document.querySelectorAll('[data-audience-mode]').forEach(button => {
-    button.addEventListener('click', () => setAudience(button.dataset.audienceMode));
-  });
-
   const accountForm = $('#account-auth-form');
   if (accountForm) {
     document.querySelectorAll('[data-account-action]').forEach(button => {
       button.addEventListener('click', event => {
-        if (audience === 'negocios') {
-          if (!(button instanceof HTMLAnchorElement)) {
-            event.preventDefault();
-            location.assign(`${adminHref}${button.dataset.accountAction === 'register' ? '?registro=negocio' : ''}`);
-          }
+        event.preventDefault();
+        if (accountSession?.accountType === 'business' && button.dataset.accountAction === 'login') {
+          location.assign(adminHref);
           return;
         }
-        event.preventDefault();
         openAccount(button.dataset.accountAction === 'register' ? 'register' : 'login');
       });
     });
+    document.querySelectorAll('[data-register-type]').forEach(button => {
+      button.addEventListener('click', () => chooseRegisterType(button.dataset.registerType));
+    });
+    const continueBusinessRegistration = () => {
+      const next = new URLSearchParams(location.search).get('next');
+      const params = new URLSearchParams({ registro: 'negocio', ecosistema: storeSlug });
+      if (next) params.set('next', next);
+      location.assign(`${adminHref}?${params}`);
+    };
+    $('#register-business-continue')?.addEventListener('click', continueBusinessRegistration);
     document.querySelectorAll('[data-auth-mode]').forEach(button => {
       button.addEventListener('click', () => setAuthMode(button.dataset.authMode));
     });
@@ -107,7 +141,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         await postAction({
           action: 'requestPasswordReset',
           email,
-          redirectTo: new URL(adminHref, location.href).href
+          redirectTo: new URL(homeHref, location.href).href
         });
         note.textContent = 'Si el correo tiene una cuenta, recibirás instrucciones para recuperar el acceso.';
       } catch (error) {
@@ -115,7 +149,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       }
     });
     $('#account-logout').addEventListener('click', async () => {
-      const token = sessionStorage.getItem(accountKey);
+      const token = sessionStorage.getItem(accountKey) || sessionStorage.getItem(businessTokenKey);
       if (token) {
         try {
           await postAction({ action: 'logout', token });
@@ -125,12 +159,10 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         }
       }
       sessionStorage.removeItem(accountKey);
+      sessionStorage.removeItem(businessTokenKey);
       $('#account-session-status').classList.add('hidden');
       accountForm.classList.remove('hidden');
-      document.querySelectorAll('[data-account-action="login"]').forEach(node => {
-        node.textContent = 'Iniciar sesión';
-        node.removeAttribute('aria-label');
-      });
+      setAccountSession(null);
       $('#account-dialog').close();
       window.dispatchEvent(new CustomEvent('ntw:customer-logout'));
     });
@@ -139,8 +171,12 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       const submit = $('#account-submit');
       const mode = accountForm.dataset.mode || 'login';
       const note = $('#account-auth-note');
-      if (mode === 'register' && !accountForm.elements.consentAccepted.checked) {
+      if (mode === 'register' && registerType === 'person' && !accountForm.elements.consentAccepted.checked) {
         note.textContent = 'Acepta términos y aviso de privacidad para crear la cuenta.';
+        return;
+      }
+      if (mode === 'register' && registerType === 'business') {
+        continueBusinessRegistration();
         return;
       }
       const request = mode === 'register'
@@ -154,7 +190,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           password: accountForm.elements.password.value
         }
         : {
-          action: 'customerLogin',
+          action: 'login',
           storeSlug,
           email: accountForm.elements.email.value.trim(),
           password: accountForm.elements.password.value
@@ -168,8 +204,17 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           setAuthMode('login');
           return;
         }
+        if (result.accountType === 'business') {
+          sessionStorage.setItem(businessTokenKey, result.token);
+          setAccountSession({ accountType: 'business', isRoot: result.isRoot === true, storeSlug: result.storeSlug || '' });
+          const next = params.get('next');
+          const nextUrl = next ? new URL(next, location.href) : null;
+          location.assign(nextUrl?.origin === location.origin ? nextUrl.href : adminHref);
+          return;
+        }
         sessionStorage.setItem(accountKey, result.token);
         showCustomerProfile(result.profile);
+        setAccountSession({ accountType: 'person', profile: result.profile });
         accountForm.classList.add('hidden');
         $('#account-session-name').textContent = result.profile.name;
         $('#account-session-status').classList.remove('hidden');
@@ -182,18 +227,29 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     });
   }
 
+  const businessToken = sessionStorage.getItem(businessTokenKey);
   const storedToken = sessionStorage.getItem(accountKey);
-  if (storedToken && accountForm) {
+  if (businessToken) {
+    postAction({ action: 'resolveAccountContext', token: businessToken })
+      .then(result => {
+        if (result.accountType !== 'business') throw new Error('La sesión no pertenece a una cuenta de Negocio.');
+        setAccountSession({ accountType: 'business', isRoot: result.isRoot === true, storeSlug: result.storeSlug || '' });
+      })
+      .catch(error => {
+        sessionStorage.removeItem(businessTokenKey);
+        console.warn('No se pudo restaurar la sesión de negocio.', error);
+      });
+  } else if (storedToken) {
     postAction({ action: 'customerSession', token: storedToken, storeSlug })
       .then(result => {
         showCustomerProfile(result.profile);
+        setAccountSession({ accountType: 'person', profile: result.profile });
         accountForm.classList.add('hidden');
         $('#account-session-name').textContent = result.profile.name;
         $('#account-session-status').classList.remove('hidden');
       })
       .catch(error => {
         sessionStorage.removeItem(accountKey);
-        $('#account-auth-note').textContent = `La sesión de cliente venció. Inicia sesión nuevamente.`;
         console.warn('No se pudo restaurar la sesión de cliente.', error);
       });
   }
@@ -202,9 +258,8 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
   if (accountForm) {
     const requestedAccess = params.get('acceso');
     if (requestedAccess === 'login' || requestedAccess === 'registro') {
-      setAudience('personas');
       openAccount(requestedAccess === 'registro' ? 'register' : 'login');
     }
   }
-  return { setAudience, getAudience: () => audience, openAccount };
+  return { setAudience, getAudience: () => audience, openAccount, setAccountSession };
 }

@@ -1069,6 +1069,142 @@ body.brand-texture-enabled::before {
   .price-mode-switch button { flex: 1 1 auto; }
   .catalog-profile-control .price-modes { grid-template-columns: 1fr 1fr; }
 }
+
+.welcome-dashboard {
+  width: min(1180px, calc(100% - 40px));
+  margin: 24px auto 0;
+  padding: clamp(18px, 3vw, 28px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, .8fr);
+  align-items: center;
+  gap: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: linear-gradient(115deg, var(--panel), color-mix(in srgb, var(--panel2) 58%, var(--panel)));
+  box-shadow: var(--shadow-sm);
+}
+.welcome-dashboard h2 {
+  margin: 8px 0;
+  color: var(--text);
+  font: 700 clamp(21px, 3vw, 30px)/1.15 var(--display);
+  letter-spacing: -.04em;
+}
+.welcome-dashboard p { max-width: 580px; margin: 0; color: var(--muted); font-size: 12px; }
+.welcome-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.welcome-metrics article {
+  min-width: 0;
+  padding: 12px 9px;
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg) 42%, transparent);
+  text-align: center;
+}
+.welcome-metrics b { color: var(--brand-accent); font: 700 15px var(--display); }
+.welcome-metrics span { color: var(--muted); font-size: 9px; }
+
+.catalog-access-gate {
+  width: min(760px, calc(100% - 32px));
+  margin: clamp(34px, 7vw, 78px) auto;
+  padding: clamp(20px, 5vw, 38px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
+.catalog-access-gate h1 { margin: 8px 0 10px; font: 700 clamp(30px, 6vw, 48px)/1.08 var(--display); letter-spacing: -.06em; }
+.catalog-access-gate>p { max-width: 580px; color: var(--muted); font-size: 12px; }
+.catalog-access-gate .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 20px; }
+.catalog-access-gate .text-button { padding: 10px; }
+
+.register-type-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+}
+.register-type-switch button {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.register-type-switch button.selected {
+  border-color: color-mix(in srgb, var(--brand-accent) 52%, transparent);
+  background: var(--brand-accent);
+  color: var(--brand-accent-ink, #111310);
+}
+.register-business-note {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+}
+.register-business-note p { margin: 0 0 8px; color: var(--muted); font-size: 11px; }
+.register-business-note p b { color: var(--text); }
+.register-business-note p.form-note { font-size: 10px; }
+.register-business-note .button { margin-top: 4px; }
+.account-dialog [data-account-consent] label { display: flex; align-items: flex-start; gap: 8px; color: var(--text); font-size: 11px; }
+.account-dialog [data-account-consent] input[type="checkbox"] { width: 17px; height: 17px; flex: 0 0 17px; margin: 1px 0 0; accent-color: var(--brand-accent); }
+.account-dialog [data-account-consent] p { margin: 7px 0 0; color: var(--muted); font-size: 9px; }
+.account-dialog [data-account-consent] a { color: var(--brand-accent); text-decoration: underline; text-underline-offset: 2px; }
+
+.social-registration-field { min-width: 0; display: grid; gap: 8px; }
+.social-registration-field .check-label { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.social-registration-field .check-label input { width: 17px; height: 17px; margin: 0; accent-color: var(--brand-accent); }
+.social-registration-field>label:not(.check-label) { display: grid; gap: 5px; color: var(--muted); }
+.social-registration-field input[type="url"] { width: 100%; min-width: 0; }
+.social-registration-field input[type="url"]:disabled { opacity: .55; cursor: not-allowed; }
+
+.cart-sale-type { gap: 12px; }
+.cart-sale-type select { min-width: 0; max-width: 58%; border-radius: var(--radius-sm); background: var(--panel2); color: var(--text); }
+.payment-block {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 7px 10px;
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+  color: var(--text);
+}
+.payment-block>span,
+.payment-block>b,
+.payment-block>p,
+.payment-block>small { grid-column: 1 / -1; min-width: 0; }
+.payment-block>b { color: var(--brand-accent); }
+.payment-block>p { overflow-wrap: anywhere; }
+.payment-block #payment-public-link,
+.payment-block #copy-payment { grid-row: auto; align-self: center; justify-self: start; white-space: normal; }
+.payment-block #copy-payment { grid-column: 2; }
+.payment-block #payment-public-link { grid-column: 1; }
+.payment-block>small { overflow-wrap: anywhere; }
+
+@media (max-width: 680px) {
+  .welcome-dashboard { width: calc(100% - 28px); margin-top: 14px; grid-template-columns: 1fr; gap: 16px; }
+  .welcome-metrics { gap: 6px; }
+  .welcome-metrics article { padding: 10px 5px; }
+  .welcome-metrics b { font-size: 13px; }
+  .welcome-metrics span { font-size: 8px; }
+  .catalog-access-gate { margin-block: 22px; }
+  .catalog-access-gate .dialog-actions { display: grid; grid-template-columns: 1fr; }
+  .catalog-access-gate .dialog-actions>* { width: 100%; justify-content: center; }
+  .account-dialog .register-type-switch button { padding-inline: 7px; }
+  .admin-page .site-header { grid-template-areas: "brand cart" "tools tools"; }
+  .admin-page .site-header>.account-actions { grid-area: tools; justify-self: end; }
+  .payment-block { gap: 7px; }
+  .payment-block #payment-public-link,
+  .payment-block #copy-payment { min-height: 34px; padding-inline: 8px; font-size: 9px; }
+}
 .site-header {
   height: auto;
   min-height: 76px;

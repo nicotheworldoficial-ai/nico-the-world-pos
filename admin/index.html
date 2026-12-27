@@ -13,8 +13,9 @@
   <div class="age-banner">NTW POS · SISTEMA PRIVADO <span>ADMINISTRACIÓN Y POS</span></div>
   <header class="site-header">
     <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b data-store-name>NICO THE WORLD</b><small>ADMINISTRACIÓN</small></span></a>
-    <nav class="main-nav"><a href="../">Tienda</a><a href="../catalogo/">Catálogo</a><a class="active" href="./">Panel POS</a></nav>
-    <button class="cart-button hidden" id="logout">Cerrar sesión ↗</button>
+    <nav class="main-nav hidden" id="admin-main-nav" aria-label="Navegación de negocio"><a href="../">Tienda</a><a href="../catalogo/">Catálogo</a><a class="active" href="./">Panel POS</a></nav>
+    <div class="account-actions" id="admin-guest-actions"><a class="account-action" href="#login-panel">Iniciar sesión</a><button class="account-action account-action-primary" type="button" id="header-register">Registrarse</button></div>
+    <button class="cart-button hidden" id="logout" type="button">Cerrar sesión ↗</button>
   </header>
   <main class="admin-main">
     <section class="login-card" id="auth-loading" role="status"><div class="login-mark">NTW</div><div class="eyebrow">CARGANDO</div><h1>Conectando el panel…</h1><p>Verificando configuración y sesión.</p></section>
@@ -22,7 +23,6 @@
       <div class="login-mark">NTW</div><div class="eyebrow">ACCESO RESTRINGIDO</div><h1>Panel de administración</h1><p>Ingresa con el correo autorizado para gestionar inventario, ventas y cartera.</p>
       <form id="login-form"><label>Correo administrador<input id="login-email" type="email" autocomplete="username" required></label><label>Contraseña<input id="login-password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><button class="button button-lime full-button">Ingresar →</button></form>
       <button class="text-button full-button" id="forgot-password" type="button">Olvidé mi contraseña</button>
-      <button class="button button-outline full-button" id="create-store" type="button">Crear una tienda nueva</button>
       <p class="login-note" id="login-note" role="status"></p><small class="form-note" id="demo-login-note">Autenticación exclusiva con Supabase.</small>
     </section>
     <section class="login-card hidden" id="password-recovery-panel">
@@ -48,8 +48,10 @@
         <label>Correo administrador autorizado<input name="adminEmail" type="email" autocomplete="username" required></label>
         <label>Contraseña (mínimo 12 caracteres)<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
         <label>WhatsApp (obligatorio · código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número" required></label>
-        <label>Instagram (opcional)<input name="instagramUrl" type="url" placeholder="https://instagram.com/tu-negocio"></label><label>Facebook (opcional)<input name="facebookUrl" type="url" placeholder="https://facebook.com/tu-negocio"></label>
-        <label>TikTok (opcional)<input name="tiktokUrl" type="url" placeholder="https://tiktok.com/@tu-negocio"></label><label>YouTube (opcional)<input name="youtubeUrl" type="url" placeholder="https://youtube.com/@tu-negocio"></label>
+        <div class="social-registration-field"><label class="check-label"><input name="instagramEnabled" type="checkbox" data-social-toggle="instagram"> Activar Instagram</label><label>URL de Instagram<input name="instagramUrl" type="url" data-social-url="instagram" placeholder="https://instagram.com/tu-negocio" disabled></label></div>
+        <div class="social-registration-field"><label class="check-label"><input name="facebookEnabled" type="checkbox" data-social-toggle="facebook"> Activar Facebook</label><label>URL de Facebook<input name="facebookUrl" type="url" data-social-url="facebook" placeholder="https://facebook.com/tu-negocio" disabled></label></div>
+        <div class="social-registration-field"><label class="check-label"><input name="tiktokEnabled" type="checkbox" data-social-toggle="tiktok"> Activar TikTok</label><label>URL de TikTok<input name="tiktokUrl" type="url" data-social-url="tiktok" placeholder="https://tiktok.com/@tu-negocio" disabled></label></div>
+        <div class="social-registration-field"><label class="check-label"><input name="youtubeEnabled" type="checkbox" data-social-toggle="youtube"> Activar YouTube</label><label>URL de YouTube<input name="youtubeUrl" type="url" data-social-url="youtube" placeholder="https://youtube.com/@tu-negocio" disabled></label></div>
         <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
         <label>Logo PNG (opcional)<input name="logoFile" type="file" accept="image/png"><small>PNG con transparencia, máximo 2 MB; también puedes pegar una URL.</small></label>
         <label>URL directa de logo PNG<input name="logo" type="url" placeholder="https://…/logo.png"><small>Usa un enlace público directo a PNG.</small></label>

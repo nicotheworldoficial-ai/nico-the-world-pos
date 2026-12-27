@@ -95,6 +95,18 @@ async function supabaseStoreContext(token) {
   return { user, membership, store: stores[0], isRoot: activeContext.is_root === true };
 }
 
+async function supabaseResolvedAccount(token) {
+  const user = await supabaseUser(token);
+  const rows = await supabaseRequest('rpc/resolve_user_context', {
+    method: 'POST',
+    token,
+    body: {}
+  });
+  const context = Array.isArray(rows) ? rows[0] : rows;
+  if (!context?.account_type) throw new Error('No se pudo resolver el tipo de cuenta.');
+  return { user, context };
+}
+
 function publicTenantSlug() {
   const params = new URLSearchParams(location.search);
   const requested = params.get('tienda') || params.get('store');
@@ -617,8 +629,19 @@ async function supabaseUploadPromotionMedia(token, storeId, media) {
 }
 
 async function supabasePostAction(payload) {
+  if (payload.action === 'resolveAccountContext') {
+    if (!payload.token) throw new Error('Inicia sesión para continuar.');
+    const { context } = await supabaseResolvedAccount(payload.token);
+    return {
+      accountType: context.account_type,
+      isRoot: context.is_root === true,
+      storeId: context.active_store_id || '',
+      storeSlug: context.active_store_slug || ''
+    };
+  }
+
   if (payload.action === 'orderAccess') {
-    if (!payload.token) return { allowed: false, isRoot: false, buyerStoreId: '' };
+    if (!payload.token) return { allowed: false, authenticated: false, isRoot: false, buyerStoreId: '' };
     await supabaseUser(payload.token);
     const contexts = await supabaseRequest('rpc/resolve_user_context', {
       method: 'POST',
@@ -627,7 +650,7 @@ async function supabasePostAction(payload) {
     });
     const context = Array.isArray(contexts) ? contexts[0] : contexts;
     if (!context) throw new Error('No se pudo resolver el contexto de la cuenta.');
-    if (context.is_root === true) return { allowed: false, isRoot: true, buyerStoreId: '' };
+    if (context.is_root === true) return { allowed: false, authenticated: true, isRoot: true, buyerStoreId: '' };
     const saleType = payload.saleType === 'Mayorista' ? 'Mayorista' : 'Detal';
     const result = await supabaseRequest('rpc/can_place_order', {
       method: 'POST',
@@ -640,6 +663,7 @@ async function supabasePostAction(payload) {
     });
     return {
       allowed: result === true || result?.[0] === true || result?.can_place_order === true,
+      authenticated: true,
       isRoot: false,
       buyerStoreId: context.account_type === 'business' ? context.active_store_id || '' : ''
     };
@@ -773,7 +797,34 @@ async function supabasePostAction(payload) {
       password: payload.password
     });
     if (!session.access_token) throw new Error('Correo o contraseña incorrectos.');
-    return { token: session.access_token, email: session.user?.email || payload.email };
+    const { context } = await supabaseResolvedAccount(session.access_token);
+    if (context.account_type === 'business') {
+      return {
+        token: session.access_token,
+        email: session.user?.email || payload.email,
+        accountType: 'business',
+        isRoot: context.is_root === true,
+        storeSlug: context.active_store_slug || ''
+      };
+    }
+    const storeSlug = String(payload.storeSlug || '').trim().toLowerCase();
+    if (!storeSlug) {
+      return { token: session.access_token, accountType: 'person', email: session.user?.email || payload.email };
+    }
+    const rows = await supabaseRequest('rpc/get_customer_account', {
+      method: 'POST',
+      token: session.access_token,
+      body: { p_store_slug: storeSlug }
+    });
+    const profile = Array.isArray(rows) ? rows[0] : rows;
+    if (!profile?.display_name) throw new Error('Esta cuenta de Cliente no está vinculada a esta tienda.');
+    return {
+      token: session.access_token,
+      accountType: 'person',
+      email: session.user?.email || payload.email,
+      storeSlug: profile.store_slug || storeSlug,
+      profile: { name: profile.display_name, phone: profile.phone || '' }
+    };
   }
 
   if (payload.action === 'registerCustomer') {

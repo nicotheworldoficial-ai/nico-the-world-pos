@@ -999,6 +999,9 @@ function sendReceipt(sale) {
 }
 async function login(email, password) {
   const result = await postAction({ action: 'login', email, password });
+  if (result.accountType !== 'business') {
+    throw new Error('Esta cuenta es Cliente y no tiene acceso al panel. Inicia sesión desde la tienda correspondiente.');
+  }
   state.token = result.token;
   sessionStorage.setItem(TOKEN_KEY, state.token);
   await refreshData();
@@ -1013,6 +1016,8 @@ function showLogin(message = '') {
   $('#onboarding-panel').classList.add('hidden');
   $('#admin-layout').classList.add('hidden');
   $('#logout').classList.add('hidden');
+  $('#admin-main-nav').classList.add('hidden');
+  $('#admin-guest-actions').classList.remove('hidden');
   if (message) $('#login-note').textContent = message;
 }
 function showPasswordReset() {
@@ -1024,6 +1029,8 @@ function showPasswordReset() {
   $('#onboarding-panel').classList.add('hidden');
   $('#admin-layout').classList.add('hidden');
   $('#logout').classList.add('hidden');
+  $('#admin-main-nav').classList.add('hidden');
+  $('#admin-guest-actions').classList.remove('hidden');
 }
 function showOnboarding() {
   state.token = '';
@@ -1034,6 +1041,8 @@ function showOnboarding() {
   $('#onboarding-panel').classList.remove('hidden');
   $('#admin-layout').classList.add('hidden');
   $('#logout').classList.add('hidden');
+  $('#admin-main-nav').classList.add('hidden');
+  $('#admin-guest-actions').classList.remove('hidden');
 }
 function showAdmin() {
   $('#auth-loading').classList.add('hidden');
@@ -1042,6 +1051,8 @@ function showAdmin() {
   $('#onboarding-panel').classList.add('hidden');
   $('#admin-layout').classList.remove('hidden');
   $('#logout').classList.remove('hidden');
+  $('#admin-main-nav').classList.remove('hidden');
+  $('#admin-guest-actions').classList.add('hidden');
 }
 async function loadPublicConfig(businessRegistrationRequested = false) {
   const data = await getPublicData();
@@ -1102,8 +1113,15 @@ function init() {
       showLogin('Contraseña actualizada. Ya puedes iniciar sesión con tu correo y la nueva contraseña.');
     });
   });
-  $('#create-store').addEventListener('click', () => showOnboarding());
+  $('#header-register').addEventListener('click', () => showOnboarding());
   $('#onboarding-login').addEventListener('click', () => showLogin());
+  document.querySelectorAll('[data-social-toggle]').forEach(toggle => {
+    toggle.addEventListener('change', () => {
+      const input = document.querySelector(`[data-social-url="${toggle.dataset.socialToggle}"]`);
+      input.disabled = !toggle.checked;
+      if (!toggle.checked) input.value = '';
+    });
+  });
   $('#onboarding-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -1114,10 +1132,10 @@ function init() {
         storeName: fields.storeName.trim(), initials: fields.initials.trim(), adminEmail: fields.adminEmail.trim(),
         password: fields.password, whatsapp: fields.whatsapp.trim(), currency: fields.currency,
         parentStoreSlug: new URLSearchParams(location.search).get('ecosistema') || '',
-        instagramUrl: normalizePublicLink(fields.instagramUrl || ''),
-        facebookUrl: normalizePublicLink(fields.facebookUrl || ''),
-        tiktokUrl: normalizePublicLink(fields.tiktokUrl || ''),
-        youtubeUrl: normalizePublicLink(fields.youtubeUrl || ''),
+        instagramUrl: form.elements.instagramEnabled.checked ? normalizePublicLink(fields.instagramUrl || '') : null,
+        facebookUrl: form.elements.facebookEnabled.checked ? normalizePublicLink(fields.facebookUrl || '') : null,
+        tiktokUrl: form.elements.tiktokEnabled.checked ? normalizePublicLink(fields.tiktokUrl || '') : null,
+        youtubeUrl: form.elements.youtubeEnabled.checked ? normalizePublicLink(fields.youtubeUrl || '') : null,
         logo: fields.logo.trim(), footer: fields.footer.trim(), theme: fields.theme, catalogLayout: fields.catalogLayout,
         storeLayout: fields.storeLayout, bannerTitle: fields.bannerTitle.trim(), bannerSubtitle: fields.bannerSubtitle.trim(),
         requireCustomerDetails: form.elements.requireCustomerDetails.checked,
@@ -1129,7 +1147,7 @@ function init() {
         consentAccepted: form.elements.consentAccepted.checked
       };
       for (const network of ['instagram', 'facebook', 'tiktok', 'youtube']) {
-        if (fields[`${network}Url`] && !config[`${network}Url`]) {
+        if (form.elements[`${network}Enabled`].checked && (!fields[`${network}Url`] || !config[`${network}Url`])) {
           throw new Error(`La URL de ${network} debe comenzar por https://.`);
         }
       }

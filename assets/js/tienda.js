@@ -3,7 +3,7 @@ import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
 let cart = {};
-let orderAuthorization = { allowed: false, isRoot: false, buyerStoreId: '' };
+let orderAuthorization = { allowed: false, authenticated: false, isRoot: false, buyerStoreId: '' };
 let audienceUI = null;
 let customerProfile = { name: '', phone: '' };
 let pendingQuote = false;
@@ -120,12 +120,13 @@ function renderPurchaseAccess() {
     button.disabled = !orderAuthorization.allowed;
   });
   $('#send-order').disabled = !orderAuthorization.allowed || !cartRows().length;
-  $('#open-cart').classList.toggle('hidden', isRoot);
+  $('#open-cart').classList.toggle('hidden', !orderAuthorization.authenticated || isRoot);
+  $('#welcome-dashboard').classList.toggle('hidden', orderAuthorization.authenticated);
 }
 async function refreshOrderAccess() {
   const token = orderToken();
   if (!token) {
-    orderAuthorization = { allowed: false, isRoot: false, buyerStoreId: '' };
+    orderAuthorization = { allowed: false, authenticated: false, isRoot: false, buyerStoreId: '' };
     renderPurchaseAccess();
     return orderAuthorization;
   }
@@ -139,13 +140,14 @@ async function refreshOrderAccess() {
     });
     orderAuthorization = {
       allowed: access.allowed === true,
+      authenticated: access.authenticated === true,
       isRoot: access.isRoot === true,
       buyerStoreId: access.buyerStoreId || ''
     };
     if (previousKey !== cartStorageKey()) loadCart();
   } catch (error) {
     console.warn('No se pudo validar la autorización de compra.', error);
-    orderAuthorization = { allowed: false, isRoot: false, buyerStoreId: '' };
+    orderAuthorization = { allowed: false, authenticated: false, isRoot: false, buyerStoreId: '' };
     $('#purchase-access-message').textContent = `No se pudo validar la sesión: ${error.message}`;
   }
   renderPurchaseAccess();
@@ -612,6 +614,10 @@ function init() {
     customerProfile = { name: event.detail.name || '', phone: event.detail.phone || '' };
     renderCustomerProfile();
     refreshOrderAccess();
+  });
+  window.addEventListener('ntw:account-auth', event => {
+    if (!event.detail || !products.length) return;
+    setSaleType(event.detail.isRoot ? 'Detal' : event.detail.accountType === 'business' ? 'Mayorista' : 'Detal');
   });
   window.addEventListener('ntw:customer-logout', refreshOrderAccess);
   $('#search').addEventListener('input', renderProducts);

@@ -5,7 +5,7 @@ const $ = selector => document.querySelector(selector);
 let products = [];
 let promotions = [];
 let config = {};
-let mode = 'retail';
+let mode = 'wholesale';
 let layout = 'tarjetas-ntw';
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
@@ -86,10 +86,9 @@ function render() {
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  document.querySelectorAll('[data-mode]').forEach(button => {
-    const selected = button.dataset.audienceMode
-      ? button.dataset.audienceMode === document.documentElement.dataset.audience
-      : button.dataset.mode === mode;
+  document.querySelectorAll('[data-catalog-mode]').forEach(button => {
+    const selected = button.dataset.catalogMode === mode;
+    button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
   document.documentElement.dataset.catalogLayout = layout;
@@ -197,37 +196,29 @@ function init() {
   $('#year').textContent = new Date().getFullYear();
   const params = new URLSearchParams(location.search);
   if (['wholesale', 'retail', 'availability'].includes(params.get('modo'))) mode = params.get('modo');
-  if (params.get('audiencia') === 'negocios') mode = 'wholesale';
-  if (params.get('audiencia') === 'personas') mode = 'retail';
+  const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   const audienceUI = initAudienceUI({
-    storeSlug: params.get('tienda') || params.get('store') || 'nico-the-world',
+    storeSlug,
     adminHref: '../admin/',
     homeHref: '../',
-    defaultAudience: mode === 'wholesale' ? 'negocios' : 'personas'
+    defaultAudience: 'personas'
   });
-  if (!['wholesale', 'retail', 'availability'].includes(params.get('modo')) && !params.has('audiencia')) {
-    mode = audienceUI.getAudience() === 'negocios' ? 'wholesale' : 'retail';
-  }
+  const nextPath = `${location.pathname}${location.search}`;
+  const loginUrl = new URL('../', location.href);
+  loginUrl.searchParams.set('acceso', 'login');
+  loginUrl.searchParams.set('tienda', storeSlug);
+  loginUrl.searchParams.set('next', nextPath);
+  const registerUrl = new URL('../', location.href);
+  registerUrl.searchParams.set('acceso', 'registro');
+  registerUrl.searchParams.set('tienda', storeSlug);
+  registerUrl.searchParams.set('next', nextPath);
+  $('#catalog-gate-login').href = loginUrl.href;
+  $('#catalog-gate-register').href = registerUrl.href;
+  document.querySelectorAll('[data-account-action="login"]').forEach(node => { node.href = loginUrl.href; });
+  document.querySelectorAll('[data-account-action="register"]').forEach(node => { node.href = registerUrl.href; });
   if (['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout'))) layout = params.get('layout');
-  document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
-    mode = button.dataset.mode;
-    if (mode === 'wholesale' || mode === 'retail') {
-      audienceUI.setAudience(mode === 'wholesale' ? 'negocios' : 'personas');
-    }
-    if (mode === 'availability') {
-      button.classList.add('selected');
-      button.setAttribute('aria-pressed', 'true');
-    } else {
-      document.querySelectorAll('[data-mode="availability"]').forEach(item => {
-        item.classList.remove('selected');
-        item.setAttribute('aria-pressed', 'false');
-      });
-      document.querySelectorAll('[data-audience-mode]').forEach(item => {
-        const selected = item.dataset.mode === mode;
-        item.classList.toggle('selected', selected);
-        item.setAttribute('aria-pressed', String(selected));
-      });
-    }
+  document.querySelectorAll('[data-catalog-mode]').forEach(button => button.addEventListener('click', () => {
+    mode = button.dataset.catalogMode;
     render();
   }));
   document.querySelectorAll('[data-layout]').forEach(button => button.addEventListener('click', () => {
@@ -241,42 +232,48 @@ function init() {
     const button = event.target.closest('[data-request-promotion]');
     if (button) requestPromotion(button.dataset.requestPromotion, button.closest('[data-public-promotion]'));
   });
-  document.querySelectorAll('[data-mode]').forEach(button => {
-    const selected = button.dataset.audienceMode
-      ? button.dataset.audienceMode === audienceUI.getAudience()
-      : button.dataset.mode === mode;
-    button.classList.toggle('selected', selected);
-  });
-  getPublicData().then(data => {
-    products = data.products;
-    config = data.config;
-    if (!['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout')) && ['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(config.catalogLayout)) layout = config.catalogLayout;
-    money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
-    applyCatalogBrand();
-    render();
-    getPublicPromotions(config.slug).then(items => {
-      promotions = items;
-      renderPromotions();
-    }).catch(error => {
-      console.error('No se pudieron cargar las promociones públicas.', error);
-      toast('Las promociones no están disponibles en este momento.');
-    });
-    if (data.demo) toast('Catálogo de demostración');
-  }).catch(error => { $('#catalog-items').textContent = error.message; toast(error.message); });
-  window.setInterval(async () => {
+  async function loadBusinessCatalog() {
+    const token = sessionStorage.getItem('ntw-admin-session-v3');
+    if (!token) return;
     try {
+      const account = await postAction({ action: 'resolveAccountContext', token });
+      if (account.accountType !== 'business') return;
+      audienceUI.setAccountSession({ accountType: 'business', isRoot: account.isRoot === true, storeSlug: account.storeSlug || '' });
+      $('#catalog-access-gate').classList.add('hidden');
+      $('#catalog-content').classList.remove('hidden');
       const data = await getPublicData();
       products = data.products;
       config = data.config;
       if (!['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout')) && ['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(config.catalogLayout)) layout = config.catalogLayout;
+      money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
       applyCatalogBrand();
       render();
-      const nextPromotions = await getPublicPromotions(config.slug);
-      promotions = nextPromotions;
-      renderPromotions();
+      getPublicPromotions(config.slug).then(items => {
+        promotions = items;
+        renderPromotions();
+      }).catch(error => {
+        console.error('No se pudieron cargar las promociones públicas.', error);
+        toast('Las promociones no están disponibles en este momento.');
+      });
+      if (data.demo) toast('Catálogo de demostración');
+      window.setInterval(async () => {
+        try {
+          const fresh = await getPublicData();
+          products = fresh.products;
+          config = fresh.config;
+          applyCatalogBrand();
+          render();
+          promotions = await getPublicPromotions(config.slug);
+          renderPromotions();
+        } catch (error) {
+          console.warn('No se pudo actualizar el catálogo automáticamente.', error);
+        }
+      }, 30000);
     } catch (error) {
-      console.warn('No se pudo actualizar el catálogo automáticamente.', error);
+      console.error('No se pudo validar el acceso de negocio al catálogo.', error);
+      toast(error.message || 'Inicia sesión con una cuenta de Negocio para ver el catálogo.');
     }
-  }, 30000);
+  }
+  loadBusinessCatalog();
 }
 document.addEventListener('DOMContentLoaded', init);
