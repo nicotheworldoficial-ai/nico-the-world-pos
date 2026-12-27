@@ -1,4 +1,4 @@
-import { applyBrandContrast, getPublicData, getPublicPromotions, normalizePublicImageUrl, normalizePublicLink } from './api.js';
+import { applyBrandContrast, getPublicData, getPublicPromotions, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
@@ -27,11 +27,41 @@ function renderPromotions() {
     return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
   }).join('');
 }
-function requestPromotion(promotionId, card) {
+async function requestPromotion(promotionId, card) {
   const promotion = promotions.find(item => item.id === promotionId);
   const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
   const phone = String(config.whatsapp || '').replace(/\D/g, '');
   if (!promotion || !tier) return;
+  const wholesale = mode === 'wholesale';
+  const token = wholesale
+    ? sessionStorage.getItem('ntw-admin-session-v3') || ''
+    : sessionStorage.getItem(`ntw-person-session-v1:${config.slug}`) || '';
+  if (!token) {
+    toast('Inicia sesión para solicitar una promoción.');
+    if (wholesale) {
+      location.assign('../admin/');
+      return;
+    }
+    const loginUrl = new URL('../', location.href);
+    loginUrl.searchParams.set('acceso', 'login');
+    loginUrl.searchParams.set('audiencia', 'personas');
+    loginUrl.searchParams.set('tienda', config.slug);
+    location.assign(loginUrl.href);
+    return;
+  }
+  let access;
+  try {
+    access = await postAction({
+      action: 'orderAccess',
+      token,
+      storeSlug: config.slug,
+      saleType: wholesale ? 'Mayorista' : 'Detal'
+    });
+  } catch (error) {
+    toast(error.message || 'No se pudo validar la sesión de compra.');
+    return;
+  }
+  if (!access.allowed) return toast('Tu cuenta no tiene un vínculo activo para solicitar pedidos a esta tienda.');
   if (!phone) return toast('Configura el WhatsApp de esta tienda en Administración.');
   let customerName = '';
   try {
@@ -131,7 +161,7 @@ function applyCatalogBrand() {
   footerWhatsApp.href = footerPhone ? `https://wa.me/${footerPhone}?text=${encodeURIComponent(`Hola, quiero información de ${config.storeName || 'la tienda'}.`)}` : '#';
   footerWhatsApp.classList.toggle('hidden', !footerPhone);
   let hasSocialLink = false;
-  [['instagram', config.instagramUrl], ['tiktok', config.tiktokUrl]].forEach(([network, link]) => {
+  [['instagram', config.instagramUrl], ['facebook', config.facebookUrl], ['tiktok', config.tiktokUrl], ['youtube', config.youtubeUrl]].forEach(([network, link]) => {
     const anchor = $(`[data-footer-social="${network}"]`);
     const safeLink = normalizePublicLink(link);
     anchor.href = safeLink || '#';
@@ -181,6 +211,9 @@ function init() {
   if (['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout'))) layout = params.get('layout');
   document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
     mode = button.dataset.mode;
+    if (mode === 'wholesale' || mode === 'retail') {
+      audienceUI.setAudience(mode === 'wholesale' ? 'negocios' : 'personas');
+    }
     if (mode === 'availability') {
       button.classList.add('selected');
       button.setAttribute('aria-pressed', 'true');

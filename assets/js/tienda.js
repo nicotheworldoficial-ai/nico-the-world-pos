@@ -2,8 +2,9 @@ import { applyBrandContrast, getPublicData, getPublicDeliveryZones, getPublicPro
 import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
-const legacyCartKey = 'vapornorte-cart-v1';
 let cart = {};
+let orderAuthorization = { allowed: false, isRoot: false, buyerStoreId: '' };
+let audienceUI = null;
 let customerProfile = { name: '', phone: '' };
 let pendingQuote = false;
 let pendingPromotion = null;
@@ -13,21 +14,23 @@ let products = [];
 let promotions = [];
 let deliveryZones = [];
 let customerLocation = null;
-let config = { slug: 'nico-the-world', storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentLink: '', paymentProvider: 'manual', paymentReceiptWhatsapp: true, requireCustomerDetails: false };
+let config = { storeId: '', slug: 'nico-the-world', storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentLink: '', paymentProvider: 'manual', paymentReceiptWhatsapp: true, requireCustomerDetails: false };
 let formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
 function esc(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
 function money(value) { return formatter.format(Number(value) || 0); }
-function cartStorageKey() { return `ntw-cart-v2:${encodeURIComponent(config.slug || 'nico-the-world')}`; }
+function cartStorageKey(type = $('#sale-type')?.value || 'Detal') {
+  const storeId = encodeURIComponent(config.storeId || config.slug || 'nico-the-world');
+  return type === 'Mayorista'
+    ? `cart:wholesale:${encodeURIComponent(orderAuthorization.buyerStoreId || 'sin-contexto')}:${storeId}`
+    : `cart:retail:${storeId}`;
+}
 function customerStorageKey() { return `ntw-customer-profile-v1:${encodeURIComponent(config.slug || 'nico-the-world')}`; }
-function loadStoreLocalData() {
-  const key = cartStorageKey();
+function loadCart() {
   try {
-    let storedCart = localStorage.getItem(key);
-    if (!storedCart && config.slug === 'nico-the-world') storedCart = localStorage.getItem(legacyCartKey);
-    const parsed = JSON.parse(storedCart || '{}');
+    const parsed = JSON.parse(localStorage.getItem(cartStorageKey()) || '{}');
     cart = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? Object.fromEntries(Object.entries(parsed)
         .filter(([, item]) => item && typeof item.sku === 'string' && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0)
@@ -37,6 +40,10 @@ function loadStoreLocalData() {
     console.warn('No se pudo leer el carrito local.', error);
     cart = {};
   }
+  renderCart();
+}
+function loadStoreLocalData() {
+  loadCart();
   try {
     const saved = JSON.parse(localStorage.getItem(customerStorageKey()) || '{}');
     customerProfile = saved && saved.slug === config.slug
@@ -66,6 +73,83 @@ function toast(message) {
   element.classList.add('show');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => element.classList.remove('show'), 2600);
+}
+function orderToken() {
+  const saleType = $('#sale-type').value;
+  const personToken = sessionStorage.getItem(`ntw-person-session-v1:${config.slug}`) || '';
+  const businessToken = sessionStorage.getItem('ntw-admin-session-v3') || '';
+  return saleType === 'Mayorista' ? businessToken : personToken || businessToken;
+}
+function renderPurchaseAccess() {
+  const note = $('#purchase-access-note');
+  const message = $('#purchase-access-message');
+  const action = $('#purchase-access-action');
+  const saleType = $('#sale-type');
+  const isRoot = orderAuthorization.isRoot;
+  const rootChangedSaleType = isRoot && saleType.value !== 'Detal';
+  if (isRoot) saleType.value = 'Detal';
+  saleType.closest('label')?.classList.toggle('hidden', isRoot);
+  document.querySelectorAll('[data-price-mode]').forEach(button => {
+    button.classList.toggle('hidden', isRoot);
+  });
+  if (rootChangedSaleType) {
+    loadCart();
+    renderProducts();
+  }
+  const wholesale = $('#sale-type').value === 'Mayorista';
+  const canRequestLink = wholesale && Boolean(orderAuthorization.buyerStoreId) && !orderAuthorization.isRoot;
+  note.classList.toggle('hidden', orderAuthorization.allowed);
+  if (orderAuthorization.isRoot) {
+    message.textContent = 'Modo operador NTW POS: la cuenta raíz no puede comprar a su propia tienda.';
+    action.textContent = 'Volver a administración';
+  } else if (canRequestLink) {
+    message.textContent = 'Tu negocio requiere un vínculo mayorista aprobado para pedir a esta tienda.';
+    action.textContent = 'Solicitar vínculo';
+  } else if (wholesale) {
+    message.textContent = 'Explora el catálogo. Inicia sesión como Negocio para solicitar compra mayorista.';
+    action.textContent = 'Iniciar sesión de Negocio';
+  } else {
+    message.textContent = 'Explora la vitrina en modo lectura. Inicia sesión o regístrate para pedir.';
+    action.textContent = 'Iniciar sesión';
+  }
+  document.querySelectorAll('[data-add]').forEach(button => {
+    const product = products.find(item => item.sku === button.closest('[data-sku]')?.dataset.sku);
+    button.disabled = !orderAuthorization.allowed || Number(product?.stock) <= 0;
+  });
+  document.querySelectorAll('[data-request-promotion]').forEach(button => {
+    button.disabled = !orderAuthorization.allowed;
+  });
+  $('#send-order').disabled = !orderAuthorization.allowed || !cartRows().length;
+  $('#open-cart').classList.toggle('hidden', isRoot);
+}
+async function refreshOrderAccess() {
+  const token = orderToken();
+  if (!token) {
+    orderAuthorization = { allowed: false, isRoot: false, buyerStoreId: '' };
+    renderPurchaseAccess();
+    return orderAuthorization;
+  }
+  const previousKey = cartStorageKey();
+  try {
+    const access = await postAction({
+      action: 'orderAccess',
+      token,
+      storeSlug: config.slug,
+      saleType: $('#sale-type').value
+    });
+    orderAuthorization = {
+      allowed: access.allowed === true,
+      isRoot: access.isRoot === true,
+      buyerStoreId: access.buyerStoreId || ''
+    };
+    if (previousKey !== cartStorageKey()) loadCart();
+  } catch (error) {
+    console.warn('No se pudo validar la autorización de compra.', error);
+    orderAuthorization = { allowed: false, isRoot: false, buyerStoreId: '' };
+    $('#purchase-access-message').textContent = `No se pudo validar la sesión: ${error.message}`;
+  }
+  renderPurchaseAccess();
+  return orderAuthorization;
 }
 function options(product, selectedVariant = '') {
   const variants = String(product.variants || '').split(',').map(value => value.trim()).filter(Boolean);
@@ -116,7 +200,7 @@ function renderProducts() {
       <div class="product-photo">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<span class="photo-mark">${esc(config.initials || 'NTW')}</span>`}<span class="tag">${esc(product.category || 'Producto')}</span><span class="stock-indicator ${stockState}">${stockText}</span></div>
       <div class="product-copy"><h3>${esc(product.name)}</h3><p class="subtle">${esc(product.brand)} · SKU ${esc(product.sku)}</p>
         <div class="product-options">${options(product, previous?.variant)}<input class="quantity-choice" type="number" min="1" max="${Math.max(1, product.stock)}" value="${quantity}" aria-label="Cantidad"></div>
-        <div class="product-price-row"><div class="product-price">${money(price)}<small>PRECIO ${saleType === 'Mayorista' ? 'MAYORISTA' : 'AL DETAL'}</small></div><button class="add-cart" data-add aria-label="Añadir al pedido" ${product.stock <= 0 ? 'disabled' : ''}>+</button></div>
+        <div class="product-price-row"><div class="product-price">${money(price)}<small>PRECIO ${saleType === 'Mayorista' ? 'MAYORISTA' : 'AL DETAL'}</small></div><button class="add-cart" data-add aria-label="Añadir al pedido" ${product.stock <= 0 || !orderAuthorization.allowed ? 'disabled' : ''}>+</button></div>
       </div></article>`;
   }).join('');
 }
@@ -130,13 +214,18 @@ function renderPromotions() {
       ? `<video src="${esc(promotion.mediaUrl)}" muted playsinline controls preload="metadata"></video>`
       : `<img src="${esc(promotion.mediaUrl)}" alt="${esc(promotion.title)}" loading="lazy">`;
     const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
-    return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
+    return `<article class="promotion-card" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy"><span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}" ${orderAuthorization.allowed ? '' : 'disabled'}>Pedir esta promo por WhatsApp ↗</button></div></article>`;
   }).join('');
 }
-function requestPromotion(promotionId, card) {
+async function requestPromotion(promotionId, card) {
   const promotion = promotions.find(item => item.id === promotionId);
   const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
   if (!promotion || !tier) return;
+  const access = await refreshOrderAccess();
+  if (!access.allowed) {
+    toast(access.isRoot ? 'La cuenta raíz no puede comprar a su propia tienda.' : 'Inicia sesión y valida el acceso antes de pedir una promoción.');
+    return;
+  }
   if (config.requireCustomerDetails && (!customerProfile.name || !customerProfile.phone)) {
     pendingPromotion = { promotionId, tierIndex: promotion.priceTiers.indexOf(tier) };
     openCustomerDialog();
@@ -237,16 +326,24 @@ function renderCart() {
     return `<article class="cart-row"><div><h4>${esc(item.product.name)}</h4><small>${esc(item.variant)} · ${money(price)} c/u</small><div class="cart-row-actions"><button data-cart-change="-1" data-key="${esc(item.key)}">−</button><span>${item.quantity}</span><button data-cart-change="1" data-key="${esc(item.key)}">+</button><button data-cart-remove data-key="${esc(item.key)}">Quitar</button></div></div><b>${money(price * item.quantity)}</b></article>`;
   }).join('') : '<div class="cart-empty">Tu carrito está vacío.<br>Añade productos para preparar tu pedido.</div>';
   updateDeliveryFields();
+  $('#send-order').disabled = !orderAuthorization.allowed || !rows.length;
 }
 function setSaleType(type) {
+  const previousKey = cartStorageKey();
+  try { localStorage.setItem(previousKey, JSON.stringify(cart)); }
+  catch (error) { console.warn('No se pudo guardar el carrito anterior.', error); }
   $('#sale-type').value = type;
   document.documentElement.dataset.audience = type === 'Mayorista' ? 'negocios' : 'personas';
+  audienceUI?.setAudience(type === 'Mayorista' ? 'negocios' : 'personas');
   document.querySelectorAll('[data-business-only]').forEach(node => node.classList.toggle('hidden', type !== 'Mayorista'));
+  loadCart();
   renderProducts();
   renderCart();
+  refreshOrderAccess();
 }
 function cartKeyFor(sku, variant) { return `${sku}::${variant}`; }
 function addItem(card) {
+  if (!orderAuthorization.allowed) return toast('Inicia sesión y valida el acceso de compra antes de añadir productos.');
   const product = products.find(item => item.sku === card.dataset.sku);
   if (!product) return;
   const variant = $('.variant-choice', card).value;
@@ -282,6 +379,11 @@ function renderPayment() {
     : 'Confirma el pago con la tienda.';
 }
 async function sendOrder() {
+  const access = await refreshOrderAccess();
+  if (!access.allowed) {
+    if (access.isRoot) return toast('La cuenta raíz no puede comprar a su propia tienda.');
+    return toast('Inicia sesión o solicita la aprobación del vínculo mayorista antes de pedir.');
+  }
   const rows = cartRows();
   if (!rows.length) return toast('Añade productos antes de enviar el pedido.');
   if ($('#fulfillment-type').value === 'delivery') {
@@ -307,6 +409,7 @@ async function createQuote() {
     const zone = deliveryZones.find(item => item.id === $('#delivery-zone').value);
     const delivery = await postAction({
       action: 'createDelivery',
+      token: orderToken(),
       storeSlug: config.slug,
       customerName: customerProfile.name,
       customerPhone: customerProfile.phone,
@@ -472,7 +575,7 @@ function applyStoreBrand() {
   footerWhatsApp.href = footerPhone ? `https://wa.me/${footerPhone}?text=${encodeURIComponent(`Hola, quiero información de ${config.storeName || 'la tienda'}.`)}` : '#';
   footerWhatsApp.classList.toggle('hidden', !footerPhone);
   let hasSocialLink = false;
-  [['instagram', config.instagramUrl], ['tiktok', config.tiktokUrl]].forEach(([network, link]) => {
+  [['instagram', config.instagramUrl], ['facebook', config.facebookUrl], ['tiktok', config.tiktokUrl], ['youtube', config.youtubeUrl]].forEach(([network, link]) => {
     const anchor = $(`[data-footer-social="${network}"]`);
     const safeLink = normalizePublicLink(link);
     anchor.href = safeLink || '#';
@@ -499,7 +602,7 @@ function applyStoreBrand() {
 function init() {
   $('#year').textContent = new Date().getFullYear();
   const pageParams = new URLSearchParams(location.search);
-  const audience = initAudienceUI({
+  audienceUI = initAudienceUI({
     storeSlug: pageParams.get('tienda') || pageParams.get('store') || 'nico-the-world',
     adminHref: 'admin/',
     homeHref: './',
@@ -508,7 +611,9 @@ function init() {
   window.addEventListener('ntw:customer-auth', event => {
     customerProfile = { name: event.detail.name || '', phone: event.detail.phone || '' };
     renderCustomerProfile();
+    refreshOrderAccess();
   });
+  window.addEventListener('ntw:customer-logout', refreshOrderAccess);
   $('#search').addEventListener('input', renderProducts);
   $('#category').addEventListener('change', renderProducts);
   $('#brand').addEventListener('change', renderProducts);
@@ -536,14 +641,29 @@ function init() {
     if (button) requestPromotion(button.dataset.requestPromotion, button.closest('[data-public-promotion]'));
   });
   $('#sale-type').addEventListener('change', () => {
-    renderProducts();
-    renderCart();
+    setSaleType($('#sale-type').value);
   });
   $('#fulfillment-type').addEventListener('change', updateDeliveryFields);
   $('#delivery-zone').addEventListener('change', updateDeliveryFields);
   $('#order-payment-method').addEventListener('change', renderPayment);
   $('#use-location').addEventListener('click', requestCustomerLocation);
   $('#open-cart').addEventListener('click', () => toggleDrawer(true));
+  $('#purchase-access-action').addEventListener('click', async () => {
+    if (orderAuthorization.isRoot) return location.assign('admin/');
+    if ($('#sale-type').value === 'Mayorista') {
+      const token = sessionStorage.getItem('ntw-admin-session-v3');
+      if (!token) return location.assign('admin/');
+      try {
+        await postAction({ action: 'requestPurchaseRelationship', token, supplierSlug: config.slug });
+        toast('Solicitud enviada. El proveedor debe aprobar el vínculo.');
+        await refreshOrderAccess();
+      } catch (error) {
+        toast(error.message);
+      }
+      return;
+    }
+    audienceUI?.openAccount('login');
+  });
   $('#close-cart').addEventListener('click', () => toggleDrawer(false));
   $('#backdrop').addEventListener('click', () => toggleDrawer(false));
   $('#send-order').addEventListener('click', sendOrder);
@@ -675,7 +795,7 @@ function init() {
     formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 });
     applyStoreBrand();
     renderFilters();
-    setSaleType(audience.getAudience() === 'negocios' ? 'Mayorista' : 'Detal');
+    setSaleType(audienceUI.getAudience() === 'negocios' ? 'Mayorista' : 'Detal');
     $('#whatsapp-business').href = phoneUrl('Hola, tengo un negocio y quiero consultar precios al por mayor.') || '#';
     chatLink();
     renderPayment();
@@ -703,6 +823,7 @@ function init() {
       chatLink();
       renderPayment();
       renderCart();
+      await refreshOrderAccess();
       await loadPublicExtras();
     } catch (error) {
       console.warn('No se pudo actualizar el catálogo automáticamente.', error);

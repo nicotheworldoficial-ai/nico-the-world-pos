@@ -47,7 +47,9 @@
         <label>Siglas<input name="initials" value="NTW" maxlength="12" required></label>
         <label>Correo administrador autorizado<input name="adminEmail" type="email" autocomplete="username" required></label>
         <label>Contraseña (mínimo 12 caracteres)<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
-        <label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
+        <label>WhatsApp (obligatorio · código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número" required></label>
+        <label>Instagram (opcional)<input name="instagramUrl" type="url" placeholder="https://instagram.com/tu-negocio"></label><label>Facebook (opcional)<input name="facebookUrl" type="url" placeholder="https://facebook.com/tu-negocio"></label>
+        <label>TikTok (opcional)<input name="tiktokUrl" type="url" placeholder="https://tiktok.com/@tu-negocio"></label><label>YouTube (opcional)<input name="youtubeUrl" type="url" placeholder="https://youtube.com/@tu-negocio"></label>
         <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
         <label>Logo PNG (opcional)<input name="logoFile" type="file" accept="image/png"><small>PNG con transparencia, máximo 2 MB; también puedes pegar una URL.</small></label>
         <label>URL directa de logo PNG<input name="logo" type="url" placeholder="https://…/logo.png"><small>Usa un enlace público directo a PNG.</small></label>
@@ -64,6 +66,7 @@
         <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
         <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions" placeholder="Indica dónde transferir y qué comprobante enviar."></textarea></label>
         <label><input name="paymentReceiptWhatsapp" type="checkbox" checked> Solicitar comprobante por WhatsApp</label>
+        <div class="span-two form-note"><label><input name="consentAccepted" type="checkbox" required> Acepto los términos y el aviso de privacidad.</label><p>Borrador sujeto a revisión legal en Colombia: <a href="../terminos.html" target="_blank" rel="noopener">términos</a> · <a href="../privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a>.</p></div>
         <p class="login-note span-two" id="onboarding-note" role="status"></p>
         <button class="button button-lime full-button span-two">Guardar configuración inicial →</button>
       </form>
@@ -191,6 +194,15 @@
               <div><button class="button button-lime">Guardar plan</button></div>
               <p class="form-note span-two">Solo esta cuenta maestra puede administrar planes. El acceso a productos, clientes y proveedores de otros negocios sigue aislado por RLS.</p>
             </form>
+            <div class="ecosystem-management" id="ecosystem-management">
+              <h3>Negocios de este ecosistema</h3>
+              <p class="form-note">Solo muestra estado operativo, plan y cantidad de miembros; no expone correos, clientes, pedidos ni proveedores privados.</p>
+              <div class="ecosystem-store-list" id="ecosystem-store-list" aria-live="polite"></div>
+              <h3>Solicitudes de vínculo mayorista</h3>
+              <div class="ecosystem-store-list" id="purchase-relationship-list" aria-live="polite"></div>
+              <h3>Avisos internos</h3>
+              <div class="ecosystem-store-list" id="ecosystem-notification-list" aria-live="polite"></div>
+            </div>
           </section>
           <form id="settings-form" class="panel-card settings-form">
             <p class="login-note span-two" id="settings-note" role="status"></p>
@@ -217,7 +229,8 @@
             <div class="palette-presets span-two" role="group" aria-label="Paletas de alto contraste"><span>Paletas sugeridas</span><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button></div>
             <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
-            <label data-pro-feature="advanced-branding">Instagram (URL pública)<input name="instagramUrl" type="url" placeholder="https://instagram.com/tu-tienda"></label><label data-pro-feature="advanced-branding">TikTok (URL pública)<input name="tiktokUrl" type="url" placeholder="https://tiktok.com/@tu-tienda"></label>
+            <label>Instagram (URL pública)<input name="instagramUrl" type="url" placeholder="https://instagram.com/tu-tienda"></label><label>TikTok (URL pública)<input name="tiktokUrl" type="url" placeholder="https://tiktok.com/@tu-tienda"></label>
+            <label>Facebook (URL pública)<input name="facebookUrl" type="url" placeholder="https://facebook.com/tu-tienda"></label><label>YouTube (URL pública)<input name="youtubeUrl" type="url" placeholder="https://youtube.com/@tu-tienda"></label>
             <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="bold">Enlace Bold · Pro</option><option value="stripe" disabled>Stripe (configuración anterior)</option></select><small>NTW POS no procesa pagos Stripe. Para enlaces comerciales Pro, usa Bold.</small></label>
             <label data-pro-feature="bold-payments">Enlace de pago público<input name="paymentLink" type="url" placeholder="https://…"><small>Pega un enlace de cobro público. Nunca uses claves o tokens secretos.</small></label>
             <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>

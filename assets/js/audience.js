@@ -55,7 +55,9 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     });
     document.querySelectorAll('[data-account-register-only]').forEach(node => node.classList.toggle('hidden', !register));
     form.elements.name.required = register;
-    form.elements.phone.required = register;
+    form.elements.phone.required = false;
+    form.elements.consentAccepted.required = register;
+    document.querySelectorAll('[data-account-consent]').forEach(node => node.classList.toggle('hidden', !register));
     form.elements.password.autocomplete = register ? 'new-password' : 'current-password';
     $('#account-auth-note').textContent = '';
   }
@@ -130,18 +132,24 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         node.removeAttribute('aria-label');
       });
       $('#account-dialog').close();
+      window.dispatchEvent(new CustomEvent('ntw:customer-logout'));
     });
     accountForm.addEventListener('submit', async event => {
       event.preventDefault();
       const submit = $('#account-submit');
       const mode = accountForm.dataset.mode || 'login';
       const note = $('#account-auth-note');
+      if (mode === 'register' && !accountForm.elements.consentAccepted.checked) {
+        note.textContent = 'Acepta términos y aviso de privacidad para crear la cuenta.';
+        return;
+      }
       const request = mode === 'register'
         ? {
           action: 'registerCustomer',
           storeSlug,
           name: accountForm.elements.name.value.trim(),
           phone: accountForm.elements.phone.value.trim(),
+          consentAccepted: accountForm.elements.consentAccepted.checked,
           email: accountForm.elements.email.value.trim(),
           password: accountForm.elements.password.value
         }
@@ -198,5 +206,5 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       openAccount(requestedAccess === 'registro' ? 'register' : 'login');
     }
   }
-  return { setAudience, getAudience: () => audience };
+  return { setAudience, getAudience: () => audience, openAccount };
 }

@@ -79,24 +79,50 @@ async function supabaseUpdatePassword(token, password) {
 
 async function supabaseStoreContext(token) {
   const user = await supabaseUser(token);
-  const memberships = await supabaseRequest(
-    `store_members?select=store_id,role&user_id=eq.${encodeURIComponent(user.id)}&order=created_at.asc`,
-    { token }
-  );
-  if (!memberships?.length) throw new Error('Este usuario no pertenece a ninguna tienda.');
-  const membership = memberships[0];
+  const contexts = await supabaseRequest('rpc/resolve_user_context', {
+    method: 'POST',
+    token,
+    body: {}
+  });
+  const activeContext = Array.isArray(contexts) ? contexts[0] : contexts;
+  if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
+  const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const stores = await supabaseRequest(
-    `stores?select=id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link&id=eq.${membership.store_id}`,
+    `stores?select=id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link&id=eq.${membership.store_id}`,
     { token }
   );
   if (!stores?.length) throw new Error('No se encontró la tienda vinculada.');
-  return { user, membership, store: stores[0] };
+  return { user, membership, store: stores[0], isRoot: activeContext.is_root === true };
 }
 
 function publicTenantSlug() {
   const params = new URLSearchParams(location.search);
   const requested = params.get('tienda') || params.get('store');
   return String(requested || SUPABASE_CONFIG.tenantSlug || 'nico-the-world').trim().toLowerCase();
+}
+
+async function signupConsent(accountType) {
+  const termsPath = location.pathname.includes('/admin/') ? '../terminos.html' : 'terminos.html';
+  const privacyPath = location.pathname.includes('/admin/') ? '../privacidad.html' : 'privacidad.html';
+  const [termsResponse, privacyResponse] = await Promise.all([
+    fetch(new URL(termsPath, location.href)),
+    fetch(new URL(privacyPath, location.href))
+  ]);
+  if (!termsResponse.ok || !privacyResponse.ok) {
+    throw new Error('No se pudieron cargar los documentos de términos y privacidad.');
+  }
+  const [terms, privacy] = await Promise.all([termsResponse.text(), privacyResponse.text()]);
+  if (!crypto.subtle) throw new Error('Este navegador no permite registrar el consentimiento de forma segura.');
+  const source = `${accountType}|draft-colombia-v1|draft-colombia-v1|${terms}|${privacy}`;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+  const consentTextHash = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
+  return {
+    consent_accepted: 'true',
+    terms_version: 'draft-colombia-v1',
+    privacy_version: 'draft-colombia-v1',
+    consent_scope: `${accountType}:alta; suspension reversible; eliminación sujeta a política de retención`,
+    consent_text_hash: consentTextHash
+  };
 }
 
 function parsePaymentConfig(value) {
@@ -150,6 +176,7 @@ export function applyBrandContrast(primary, accent) {
 function publicConfig(store) {
   const payment = parsePaymentConfig(store.payment_config);
   return {
+    storeId: store.store_id || '',
     slug: store.store_slug || store.slug || SUPABASE_CONFIG.tenantSlug,
     storeName: store.store_name || store.name || 'Nico the World',
     initials: store.brand_initials || 'NTW',
@@ -166,6 +193,8 @@ function publicConfig(store) {
     textureUrl: normalizePublicImageUrl(store.brand_texture_url),
     instagramUrl: normalizePublicLink(store.instagram_url),
     tiktokUrl: normalizePublicLink(store.tiktok_url),
+    facebookUrl: normalizePublicLink(store.facebook_url),
+    youtubeUrl: normalizePublicLink(store.youtube_url),
     requireCustomerDetails: store.require_customer_details === true,
     primaryColor: store.primary_color || '#111310',
     accentColor: store.accent_color || '#c8f169',
@@ -244,7 +273,7 @@ async function supabaseAdminData(token) {
   const storeId = context.store.id;
   const canManageSuppliers = ['owner', 'admin'].includes(context.membership.role);
   const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
-  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, suppliers, platformPlans] = await Promise.all([
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
@@ -263,6 +292,15 @@ async function supabaseAdminData(token) {
       : Promise.resolve([]),
     isMasterAccount
       ? supabaseRequest('rpc/get_platform_store_plans', { method: 'POST', token, body: {} })
+      : Promise.resolve([]),
+    canManageSuppliers
+      ? supabaseRequest('rpc/get_ecosystem_stores', { method: 'POST', token, body: {} })
+      : Promise.resolve([]),
+    canManageSuppliers
+      ? supabaseRequest('rpc/get_store_purchase_relationships', { method: 'POST', token, body: {} })
+      : Promise.resolve([]),
+    canManageSuppliers
+      ? supabaseRequest(`ecosystem_notifications?select=id,subject_store_id,notification_type,payload,read_at,created_at&recipient_store_id=eq.${storeId}&order=created_at.desc&limit=50`, { token })
       : Promise.resolve([])
   ]);
 
@@ -339,6 +377,7 @@ async function supabaseAdminData(token) {
 
   const store = context.store;
   const config = {
+    storeId: store.id,
     slug: store.slug,
     storeName: store.name,
     initials: store.brand_initials || 'NTW',
@@ -356,6 +395,8 @@ async function supabaseAdminData(token) {
     textureUrl: normalizePublicImageUrl(store.brand_texture_url),
     instagramUrl: normalizePublicLink(store.instagram_url),
     tiktokUrl: normalizePublicLink(store.tiktok_url),
+    facebookUrl: normalizePublicLink(store.facebook_url),
+    youtubeUrl: normalizePublicLink(store.youtube_url),
     requireCustomerDetails: store.require_customer_details === true,
     primaryColor: store.primary_color || '#111310',
     accentColor: store.accent_color || '#c8f169',
@@ -438,6 +479,35 @@ async function supabaseAdminData(token) {
       slug: row.store_slug,
       plan: row.plan === 'pro' && new Date(row.plan_expires_at) > new Date() ? 'pro' : 'standard',
       planExpiresAt: row.plan_expires_at || ''
+    })),
+    ecosystems: (ecosystems || []).map(row => ({
+      storeId: row.store_id,
+      slug: row.store_slug,
+      name: row.store_name,
+      status: row.ecosystem_status,
+      plan: row.plan,
+      planExpiresAt: row.plan_expires_at || '',
+      approvedAt: row.approved_at || '',
+      memberCount: Number(row.active_member_count) || 0
+    })),
+    purchaseRelationships: (purchaseRelationships || []).map(row => ({
+      id: row.relationship_id,
+      buyerStoreId: row.buyer_store_id,
+      buyerSlug: row.buyer_slug,
+      buyerName: row.buyer_name,
+      supplierStoreId: row.supplier_store_id,
+      supplierSlug: row.supplier_slug,
+      supplierName: row.supplier_name,
+      status: row.status,
+      createdAt: row.created_at
+    })),
+    ecosystemNotifications: (ecosystemNotifications || []).map(row => ({
+      id: row.id,
+      subjectStoreId: row.subject_store_id || '',
+      type: row.notification_type,
+      payload: row.payload || {},
+      readAt: row.read_at || '',
+      createdAt: row.created_at
     })),
     deliveries: (deliveries || []).map(row => ({
       id: row.id,
@@ -547,6 +617,87 @@ async function supabaseUploadPromotionMedia(token, storeId, media) {
 }
 
 async function supabasePostAction(payload) {
+  if (payload.action === 'orderAccess') {
+    if (!payload.token) return { allowed: false, isRoot: false, buyerStoreId: '' };
+    await supabaseUser(payload.token);
+    const contexts = await supabaseRequest('rpc/resolve_user_context', {
+      method: 'POST',
+      token: payload.token,
+      body: {}
+    });
+    const context = Array.isArray(contexts) ? contexts[0] : contexts;
+    if (!context) throw new Error('No se pudo resolver el contexto de la cuenta.');
+    if (context.is_root === true) return { allowed: false, isRoot: true, buyerStoreId: '' };
+    const saleType = payload.saleType === 'Mayorista' ? 'Mayorista' : 'Detal';
+    const result = await supabaseRequest('rpc/can_place_order', {
+      method: 'POST',
+      token: payload.token,
+      body: {
+        p_store_slug: String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase(),
+        p_sale_type: saleType,
+        p_buyer_store_id: saleType === 'Mayorista' ? context.active_store_id : null
+      }
+    });
+    return {
+      allowed: result === true || result?.[0] === true || result?.can_place_order === true,
+      isRoot: false,
+      buyerStoreId: context.account_type === 'business' ? context.active_store_id || '' : ''
+    };
+  }
+
+  if (payload.action === 'setEcosystemStatus') {
+    if (!payload.token) throw new Error('Inicia sesión para continuar.');
+    await supabaseRequest('rpc/set_store_ecosystem_status', {
+      method: 'POST',
+      token: payload.token,
+      body: {
+        p_store_id: payload.storeId,
+        p_status: payload.status,
+        p_reason: String(payload.reason || '').slice(0, 1000)
+      }
+    });
+    return { updated: true };
+  }
+
+  if (payload.action === 'setPurchaseRelationshipStatus') {
+    if (!payload.token) throw new Error('Inicia sesión para continuar.');
+    await supabaseRequest('rpc/set_purchase_relationship_status', {
+      method: 'POST',
+      token: payload.token,
+      body: {
+        p_relationship_id: payload.relationshipId,
+        p_status: payload.status
+      }
+    });
+    return { updated: true };
+  }
+
+  if (payload.action === 'markEcosystemNotificationRead') {
+    if (!payload.token) throw new Error('Inicia sesión para continuar.');
+    const context = await supabaseStoreContext(payload.token);
+    const rows = await supabaseRequest(
+      `ecosystem_notifications?recipient_store_id=eq.${context.store.id}&id=eq.${encodeURIComponent(payload.id)}&select=id`,
+      {
+        method: 'PATCH',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=representation' },
+        body: { read_at: new Date().toISOString() }
+      }
+    );
+    if (!rows?.length) throw new Error('No se pudo actualizar el aviso del ecosistema.');
+    return { updated: true };
+  }
+
+  if (payload.action === 'requestPurchaseRelationship') {
+    if (!payload.token) throw new Error('Inicia sesión con tu cuenta de Negocio.');
+    const result = await supabaseRequest('rpc/request_purchase_relationship', {
+      method: 'POST',
+      token: payload.token,
+      body: { p_supplier_slug: String(payload.supplierSlug || '').trim().toLowerCase() }
+    });
+    return { relationshipId: Array.isArray(result) ? result[0] : result };
+  }
+
   if (payload.action === 'submitQuote') {
     const items = Array.isArray(payload.items) ? payload.items.map(item => ({
       sku: String(item.sku || '').trim(),
@@ -555,6 +706,7 @@ async function supabasePostAction(payload) {
     })) : [];
     const response = await supabaseRequest('rpc/submit_store_quote', {
       method: 'POST',
+      token: payload.token,
       body: {
         p_store_slug: String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase(),
         p_customer_name: String(payload.customerName || '').trim() || null,
@@ -577,6 +729,7 @@ async function supabasePostAction(payload) {
     })) : [];
     const response = await supabaseRequest('rpc/create_public_delivery', {
       method: 'POST',
+      token: payload.token,
       body: {
         p_store_slug: String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase(),
         p_customer_name: String(payload.customerName || '').trim() || null,
@@ -635,6 +788,8 @@ async function supabasePostAction(payload) {
     if (email === 'ncodeworldoficial@gmail.com') {
       throw new Error('La cuenta maestra debe registrarse desde el acceso de Negocios.');
     }
+    if (payload.consentAccepted !== true) throw new Error('Acepta términos y aviso de privacidad para continuar.');
+    const consent = await signupConsent('person');
     let session;
     try {
       session = await supabaseAuth('signup', {
@@ -644,7 +799,8 @@ async function supabasePostAction(payload) {
           account_type: 'person',
           store_slug: storeSlug,
           full_name: name,
-          phone
+          phone,
+          ...consent
         }
       });
     } catch (error) {
@@ -697,6 +853,21 @@ async function supabasePostAction(payload) {
     if (!String(config.adminEmail || '').includes('@') || String(config.password || '').length < 12) {
       throw new Error('Ingresa un correo válido y una contraseña de al menos 12 caracteres.');
     }
+    if (config.consentAccepted !== true) throw new Error('Acepta términos y aviso de privacidad para crear el negocio.');
+    if (String(config.whatsapp || '').replace(/\D/g, '').length < 7) {
+      throw new Error('WhatsApp es obligatorio para registrar un negocio.');
+    }
+    const consent = await signupConsent('business');
+    const parentStoreSlug = String(config.parentStoreSlug || '').trim().toLowerCase();
+    if (parentStoreSlug) {
+      const parentStore = await supabaseRequest('rpc/resolve_public_store_context', {
+        method: 'POST',
+        body: { p_store_slug: parentStoreSlug }
+      });
+      if (!(Array.isArray(parentStore) ? parentStore[0] : parentStore)) {
+        throw new Error('El ecosistema indicado no existe o no está activo.');
+      }
+    }
     let session;
     try {
       session = await supabaseAuth('signup', {
@@ -705,7 +876,10 @@ async function supabasePostAction(payload) {
         data: {
           account_type: 'business',
           store_name: config.storeName || 'Mi tienda',
-          full_name: config.storeName || 'Mi tienda'
+          full_name: config.storeName || 'Mi tienda',
+          whatsapp: String(config.whatsapp || '').replace(/\D/g, ''),
+          parent_store_slug: parentStoreSlug,
+          ...consent
         }
       });
     } catch (error) {
@@ -729,7 +903,7 @@ async function supabasePostAction(payload) {
       body: {
         name: isMasterAccount ? context.store.name : config.storeName || 'Mi tienda',
         brand_initials: config.initials || 'NTW',
-        whatsapp: config.whatsapp || '3212325713',
+        whatsapp: String(config.whatsapp || '').replace(/\D/g, ''),
         currency: config.currency || 'COP',
         logo_url: logoUrl,
         theme: config.theme || 'oscuro',
@@ -742,6 +916,8 @@ async function supabasePostAction(payload) {
         brand_texture_url: config.textureUrl || null,
         instagram_url: config.instagramUrl || null,
         tiktok_url: config.tiktokUrl || null,
+        facebook_url: config.facebookUrl || null,
+        youtube_url: config.youtubeUrl || null,
         primary_color: config.primaryColor || '#111310',
         accent_color: config.accentColor || '#c8f169',
         footer: config.footer || '',
@@ -1051,7 +1227,7 @@ async function supabasePostAction(payload) {
     }
     case 'saveConfig': {
       const config = payload.config || {};
-      const savedStores = await supabaseRequest(`stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,whatsapp,currency,public_payment_link`, {
+      const savedStores = await supabaseRequest(`stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,whatsapp,currency,public_payment_link`, {
         method: 'PATCH',
         token: payload.token,
         headersExtra: { Prefer: 'return=representation' },
@@ -1071,6 +1247,8 @@ async function supabasePostAction(payload) {
           brand_texture_url: config.textureUrl || null,
           instagram_url: config.instagramUrl || null,
           tiktok_url: config.tiktokUrl || null,
+          facebook_url: config.facebookUrl || null,
+          youtube_url: config.youtubeUrl || null,
           primary_color: config.primaryColor || '#111310',
           accent_color: config.accentColor || '#c8f169',
           footer: config.footer || '',

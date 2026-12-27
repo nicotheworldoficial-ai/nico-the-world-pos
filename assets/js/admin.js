@@ -145,11 +145,50 @@ function activeTab(name) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
+  $('#purchase-relationship-list').addEventListener('click', async event => {
+    const button = event.target.closest('[data-relationship-status]');
+    if (!button) return;
+    await withBusy(button, async () => {
+      await mutate({
+        action: 'setPurchaseRelationshipStatus',
+        relationshipId: button.dataset.relationshipId,
+        status: button.dataset.relationshipStatus
+      });
+      await refreshData();
+      toast('Vínculo mayorista actualizado.');
+    });
+  });
+  $('#ecosystem-notification-list').addEventListener('click', async event => {
+    const button = event.target.closest('[data-mark-notification-read]');
+    if (!button) return;
+    await withBusy(button, async () => {
+      await mutate({ action: 'markEcosystemNotificationRead', id: button.dataset.markNotificationRead });
+      await refreshData();
+    });
+  });
+  $('#ecosystem-store-list').addEventListener('click', async event => {
+    const button = event.target.closest('[data-ecosystem-status]');
+    if (!button) return;
+    const store = (currentData().ecosystems || []).find(item => item.storeId === button.dataset.ecosystemStore);
+    if (!store) return;
+    const status = button.dataset.ecosystemStatus;
+    if (status === 'deleted' && prompt(`Escribe ELIMINAR ${store.slug} para desactivar reversiblemente:`) !== `ELIMINAR ${store.slug}`) return;
+    await withBusy(button, async () => {
+      await mutate({
+        action: 'setEcosystemStatus',
+        storeId: store.storeId,
+        status,
+        reason: status === 'deleted' ? 'Desactivación solicitada desde el panel del ecosistema.' : ''
+      });
+      await refreshData();
+      toast('Estado del negocio actualizado.');
+    });
+  });
   document.querySelectorAll('.admin-section').forEach(section => section.classList.toggle('active', section.id === `tab-${name}`));
   if (name === 'pos') renderPosProducts();
   if (name === 'deliveries') renderDeliveryView();
 }
-function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], config: {} }; }
+function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
 function renderCashSession() {
   const open = (currentData().cashSessions || []).find(session => session.status === 'open');
   state.cashSessionId = open?.id || '';
@@ -324,6 +363,8 @@ function renderSettings() {
   form.elements.headingFont.value = config.headingFont || 'sans';
   form.elements.instagramUrl.value = config.instagramUrl || '';
   form.elements.tiktokUrl.value = config.tiktokUrl || '';
+  form.elements.facebookUrl.value = config.facebookUrl || '';
+  form.elements.youtubeUrl.value = config.youtubeUrl || '';
   form.elements.footer.value = config.footer || '';
   form.elements.bannerTitle.value = config.bannerTitle || 'Tu tienda, a tu estilo.';
   form.elements.bannerSubtitle.value = config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
@@ -371,19 +412,81 @@ function renderPlanOverview() {
       : 'Plan Estándar activo. Límites y funciones se aplican en Supabase; contacta a NTW POS para solicitar una activación Pro.';
   const form = $('#platform-plan-form');
   form.classList.toggle('hidden', !isMaster);
-  if (!isMaster) return;
-  const select = form.elements.storeId;
-  const selectedId = select.value;
-  const plans = currentData().platformPlans || [];
-  select.innerHTML = plans.map(item => `<option value="${esc(item.storeId)}">${esc(item.slug)} · ${item.plan === 'pro' ? 'Pro' : 'Estándar'}</option>`).join('');
-  if (plans.some(item => item.storeId === selectedId)) select.value = selectedId;
-  else if (plans.length) select.value = plans[0].storeId;
-  const selectedPlan = plans.find(item => item.storeId === select.value);
-  if (selectedPlan) {
-    form.elements.plan.value = selectedPlan.plan;
-    form.elements.expiresAt.value = calendarDate(selectedPlan.planExpiresAt);
+  if (isMaster) {
+    const select = form.elements.storeId;
+    const selectedId = select.value;
+    const plans = currentData().platformPlans || [];
+    select.innerHTML = plans.map(item => `<option value="${esc(item.storeId)}">${esc(item.slug)} · ${item.plan === 'pro' ? 'Pro' : 'Estándar'}</option>`).join('');
+    if (plans.some(item => item.storeId === selectedId)) select.value = selectedId;
+    else if (plans.length) select.value = plans[0].storeId;
+    const selectedPlan = plans.find(item => item.storeId === select.value);
+    if (selectedPlan) {
+      form.elements.plan.value = selectedPlan.plan;
+      form.elements.expiresAt.value = calendarDate(selectedPlan.planExpiresAt);
+    }
+    syncPlanExpiryRequirement();
   }
-  syncPlanExpiryRequirement();
+  renderEcosystemStores();
+  renderPurchaseRelationships();
+  renderEcosystemNotifications();
+}
+function renderEcosystemStores() {
+  const stores = currentData().ecosystems || [];
+  const list = $('#ecosystem-store-list');
+  if (!list) return;
+  list.innerHTML = stores.length ? stores.map(store => {
+    const expires = store.planExpiresAt ? new Date(store.planExpiresAt) : null;
+    const daysLeft = expires && !Number.isNaN(expires.getTime())
+      ? Math.max(0, Math.ceil((expires.getTime() - Date.now()) / 86400000))
+      : null;
+    const validity = store.plan === 'pro'
+      ? expires ? `Pro vence ${fmtDate(store.planExpiresAt)} · ${daysLeft} día(s)` : 'Pro sin fecha de vencimiento'
+      : 'Estándar sin vencimiento';
+    const state = store.status === 'active' ? 'Activo'
+      : store.status === 'pending' ? 'Pendiente de aprobación'
+        : store.status === 'suspended' ? 'Suspendido' : 'Eliminado (reversible)';
+    const nextStatus = store.status === 'active' ? 'suspended' : 'active';
+    const action = nextStatus === 'active' ? 'Aprobar / activar' : 'Suspender';
+    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · ${validity} · ${store.memberCount} miembro(s)</small></div><span class="status-pill ${store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive'}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
+  }).join('') : '<p class="form-note">No hay negocios vinculados a este ecosistema todavía.</p>';
+}
+function renderPurchaseRelationships() {
+  const list = $('#purchase-relationship-list');
+  if (!list) return;
+  const storeId = currentData().config?.storeId;
+  const relationships = currentData().purchaseRelationships || [];
+  list.innerHTML = relationships.length ? relationships.map(link => {
+    const isSupplier = link.supplierStoreId === storeId;
+    const state = link.status === 'active' ? 'Activo'
+      : link.status === 'pending' ? 'Pendiente'
+        : link.status === 'suspended' ? 'Suspendido' : 'Rechazado';
+    const control = isSupplier && link.status === 'pending'
+      ? `<button class="small-action" data-relationship-status="active" data-relationship-id="${esc(link.id)}">Aprobar</button><button class="small-action" data-relationship-status="rejected" data-relationship-id="${esc(link.id)}">Rechazar</button>`
+      : isSupplier && link.status !== 'rejected'
+        ? `<button class="small-action" data-relationship-status="${link.status === 'active' ? 'suspended' : 'active'}" data-relationship-id="${esc(link.id)}">${link.status === 'active' ? 'Suspender' : 'Reactivar'}</button>`
+        : '';
+    return `<article class="ecosystem-store-card"><div><strong>${isSupplier ? `Solicitud de ${esc(link.buyerName)}` : `Proveedor: ${esc(link.supplierName)}`}</strong><small>${isSupplier ? esc(link.buyerSlug) : esc(link.supplierSlug)}</small></div><span class="status-pill ${link.status === 'active' ? 'active' : 'hidden-status'}">${state}</span><div class="ecosystem-store-actions">${control}</div></article>`;
+  }).join('') : '<p class="form-note">No hay solicitudes de vínculo mayorista.</p>';
+}
+function renderEcosystemNotifications() {
+  const list = $('#ecosystem-notification-list');
+  if (!list) return;
+  const notifications = currentData().ecosystemNotifications || [];
+  list.innerHTML = notifications.length ? notifications.map(item => {
+    const payload = item.payload || {};
+    const text = item.type === 'business_registered'
+      ? `Nuevo negocio: ${payload.store_name || payload.store_slug || 'pendiente'} · ${payload.status || 'pendiente'}`
+      : item.type === 'supplier_link_requested'
+        ? `Solicitud mayorista de ${payload.store_name || payload.store_slug || 'un negocio'}`
+        : item.type === 'person_registered'
+          ? 'Se registró una nueva Persona para esta tienda.'
+          : item.type === 'supplier_link_status_changed'
+            ? `Respuesta de ${payload.store_name || payload.store_slug || 'un proveedor'}: ${payload.status || 'actualizado'}.`
+            : item.type === 'business_status_changed'
+              ? `Estado de ${payload.store_slug || 'un negocio'}: ${payload.status || 'actualizado'}.`
+          : 'Aviso operativo del ecosistema.';
+    return `<article class="ecosystem-store-card"><div><strong>${esc(text)}</strong><small>${fmtDate(item.createdAt)}</small></div>${item.readAt ? '<span class="status-pill hidden-status">Leído</span>' : `<button class="small-action" data-mark-notification-read="${esc(item.id)}">Marcar leído</button>`}</article>`;
+  }).join('') : '<p class="form-note">No hay avisos nuevos.</p>';
 }
 function syncPlanExpiryRequirement() {
   const form = $('#platform-plan-form');
@@ -1010,6 +1113,11 @@ function init() {
       const config = {
         storeName: fields.storeName.trim(), initials: fields.initials.trim(), adminEmail: fields.adminEmail.trim(),
         password: fields.password, whatsapp: fields.whatsapp.trim(), currency: fields.currency,
+        parentStoreSlug: new URLSearchParams(location.search).get('ecosistema') || '',
+        instagramUrl: normalizePublicLink(fields.instagramUrl || ''),
+        facebookUrl: normalizePublicLink(fields.facebookUrl || ''),
+        tiktokUrl: normalizePublicLink(fields.tiktokUrl || ''),
+        youtubeUrl: normalizePublicLink(fields.youtubeUrl || ''),
         logo: fields.logo.trim(), footer: fields.footer.trim(), theme: fields.theme, catalogLayout: fields.catalogLayout,
         storeLayout: fields.storeLayout, bannerTitle: fields.bannerTitle.trim(), bannerSubtitle: fields.bannerSubtitle.trim(),
         requireCustomerDetails: form.elements.requireCustomerDetails.checked,
@@ -1017,8 +1125,14 @@ function init() {
         paymentProvider: fields.paymentProvider,
         paymentAccount: fields.paymentAccount.trim(),
         paymentInstructions: fields.paymentInstructions.trim(),
-        paymentReceiptWhatsapp: form.elements.paymentReceiptWhatsapp.checked
+        paymentReceiptWhatsapp: form.elements.paymentReceiptWhatsapp.checked,
+        consentAccepted: form.elements.consentAccepted.checked
       };
+      for (const network of ['instagram', 'facebook', 'tiktok', 'youtube']) {
+        if (fields[`${network}Url`] && !config[`${network}Url`]) {
+          throw new Error(`La URL de ${network} debe comenzar por https://.`);
+        }
+      }
       const file = form.elements.logoFile.files[0];
       if (file) config.logoImage = await filePayload(file, 'logo');
       $('#onboarding-note').textContent = 'Guardando configuración segura…';
@@ -1636,16 +1750,20 @@ function init() {
       if (currentData().config?.plan !== 'pro' && currentData().config?.masterAccount !== true) {
         config.headingFont = currentData().config.headingFont || 'sans';
         config.textureUrl = currentData().config.textureUrl || '';
-        config.instagramUrl = currentData().config.instagramUrl || '';
-        config.tiktokUrl = currentData().config.tiktokUrl || '';
       }
       config.textureUrl = normalizePublicImageUrl(String(config.textureUrl || '').trim());
       const rawInstagramUrl = String(config.instagramUrl || '').trim();
       const rawTiktokUrl = String(config.tiktokUrl || '').trim();
+      const rawFacebookUrl = String(config.facebookUrl || '').trim();
+      const rawYoutubeUrl = String(config.youtubeUrl || '').trim();
       config.instagramUrl = normalizePublicLink(rawInstagramUrl);
       config.tiktokUrl = normalizePublicLink(rawTiktokUrl);
+      config.facebookUrl = normalizePublicLink(rawFacebookUrl);
+      config.youtubeUrl = normalizePublicLink(rawYoutubeUrl);
       if (rawInstagramUrl && !config.instagramUrl) throw new Error('La URL de Instagram debe comenzar por https://.');
       if (rawTiktokUrl && !config.tiktokUrl) throw new Error('La URL de TikTok debe comenzar por https://.');
+      if (rawFacebookUrl && !config.facebookUrl) throw new Error('La URL de Facebook debe comenzar por https://.');
+      if (rawYoutubeUrl && !config.youtubeUrl) throw new Error('La URL de YouTube debe comenzar por https://.');
       const logoFile = form.elements.logoFile.files[0];
       const textureFile = form.elements.textureFile.files[0];
       delete config.logoFile;
@@ -1658,7 +1776,7 @@ function init() {
       await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
-      const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
+      const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'facebookUrl', 'youtubeUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
       const paymentReceiptMismatch = saved.paymentReceiptWhatsapp !== config.paymentReceiptWhatsapp;
       if (mismatchedField || paymentReceiptMismatch) throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || 'paymentReceiptWhatsapp'}». Revisa permisos y vuelve a intentarlo.`);
