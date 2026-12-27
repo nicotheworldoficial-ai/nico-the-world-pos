@@ -10,7 +10,7 @@
   <script type="module" src="assets/js/tienda.js"></script>
 </head>
 <body class="storefront-page">
-  <div class="age-banner">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD <span>COLOMBIA · COP</span></div>
+  <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD</span><span>COLOMBIA · COP</span></div>
   <header class="site-header">
     <a class="brand" href="./"><span class="brand-mark" id="store-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="store-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>VAPE SHOP · MAYOR Y DETAL</small></span></a>
     <nav class="main-nav"><a class="active" href="./">Tienda</a><a class="business-only hidden" data-business-only href="catalogo/">Catálogo</a><a href="admin/" class="business-only hidden" data-business-only>Administración</a></nav>
@@ -126,6 +126,7 @@
   </dialog>
   <dialog class="app-dialog account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
     <form id="account-auth-form">
+      <div class="account-seasonal-ribbon hidden" id="account-seasonal-ribbon" aria-live="polite"></div>
       <div class="dialog-heading"><div><div class="eyebrow">CUENTA · <span data-store-name>Nico the World</span></div><h2 id="account-dialog-title">Inicia sesión</h2></div><button type="button" class="icon-button" data-close-account aria-label="Cerrar">×</button></div>
       <div class="auth-mode-switch" role="group" aria-label="Acceso a la cuenta"><button type="button" class="selected" data-auth-mode="login">Iniciar sesión</button><button type="button" data-auth-mode="register">Registrarse</button></div>
       <div class="register-type-switch hidden" data-account-register-only role="group" aria-label="Tipo de cuenta">

@@ -9,7 +9,7 @@
   <script type="module" src="../assets/js/catalogo.js"></script>
 </head>
 <body class="catalog-page">
-  <div class="age-banner">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD <span>COLOMBIA · COP</span></div>
+  <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD</span><span>COLOMBIA · COP</span></div>
   <header class="site-header">
     <a class="brand" href="../"><span class="brand-mark" id="catalog-store-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="catalog-store-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>LISTA DE PRECIOS</small></span></a>
     <nav class="main-nav"><a href="../">Tienda</a><a class="active business-only hidden" data-business-only href="./">Catálogo</a><a href="../admin/" class="business-only hidden" data-business-only>Administración</a></nav>
@@ -48,17 +48,22 @@
       <div class="section-heading"><div><div class="eyebrow">OFERTAS SELECCIONADAS</div><h2>Promociones destacadas</h2></div></div>
       <div class="promotion-grid" id="catalog-promotions"></div>
     </section>
-    <section class="catalog-dynamic-section hidden" id="catalog-canva-section">
-      <div class="catalog-canva-actions"><div><div class="eyebrow">CATÁLOGO COMPARTIDO</div><h2>Catálogo dinámico en Canva</h2><p>Vista pública segura; el contenido se carga desde canva.com.</p></div><a class="button button-outline" id="catalog-canva-link" target="_blank" rel="noopener noreferrer">Abrir Canva ↗</a></div>
-      <iframe class="catalog-canva-frame hidden" id="catalog-canva-frame" title="Catálogo público de Canva" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>
-    </section>
     <section class="print-sheet" id="print-sheet">
       <div class="print-heading"><div class="print-logo" id="print-logo">NTW</div><div><h2 data-store-name>Nico the World</h2><span id="catalog-subtitle">MAYORISTA + PRECIO SUGERIDO</span></div><time id="catalog-date"></time></div>
       <div class="catalog-grid" id="catalog-items"></div>
       <p class="catalog-footer" id="catalog-footer">Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.</p>
     </section>
+    <details class="catalog-dynamic-section catalog-canva-section hidden" id="catalog-canva-section">
+      <summary><span><b>Herramienta externa opcional · Canva</b><small>El catálogo nativo sigue siendo el centro; abre este enlace solo si lo necesitas.</small></span><span>Ver opción externa +</span></summary>
+      <div class="catalog-canva-actions"><div><div class="eyebrow">CANVA SECUNDARIO</div><h2>Vista externa opcional</h2><p>La información principal siempre viene del inventario y promociones de NTW POS.</p></div><a class="button button-outline" id="catalog-canva-link" target="_blank" rel="noopener noreferrer">Abrir Canva ↗</a></div>
+      <iframe class="catalog-canva-frame hidden" id="catalog-canva-frame" title="Catálogo público de Canva" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>
+    </details>
     </div>
   </main>
+  <dialog class="app-dialog product-video-dialog" id="product-video-dialog" aria-labelledby="product-video-title">
+    <div class="dialog-heading"><div><div class="eyebrow">VIDEO DEL PRODUCTO · WEB</div><h2 id="product-video-title">Producto</h2></div><button type="button" class="icon-button" data-close-video aria-label="Cerrar video">×</button></div>
+    <div id="product-video-content"></div>
+  </dialog>
   <footer class="site-footer site-footer-rich">
     <div class="footer-brand">
       <div class="footer-brand-lockup"><span class="brand-mark" id="catalog-footer-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="catalog-footer-logo" alt=""><strong data-store-name>Nico the World</strong></div>

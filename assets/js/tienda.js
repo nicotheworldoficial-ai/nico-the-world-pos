@@ -279,6 +279,14 @@ function updateSeasonalPresentation() {
   root.dataset.theme = theme;
   if (seasonal.id) root.dataset.season = seasonal.id;
   else delete root.dataset.season;
+  const ribbon = $('#seasonal-ribbon');
+  const ribbonText = $('#seasonal-ribbon-text');
+  ribbonText.textContent = seasonal.ribbon || ribbonText.dataset.defaultText;
+  ribbon.classList.toggle('is-year-end', seasonal.isYearEndClose);
+  const accountRibbon = $('#account-seasonal-ribbon');
+  accountRibbon.textContent = seasonal.ribbon || '';
+  accountRibbon.hidden = !seasonal.ribbon;
+  accountRibbon.classList.toggle('is-year-end', seasonal.isYearEndClose);
   applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', theme);
   const badge = $('#store-seasonal-badge');
   badge.textContent = seasonal.label;

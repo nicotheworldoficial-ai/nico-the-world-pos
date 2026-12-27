@@ -404,6 +404,32 @@ export function normalizePromotionMediaUrl(value, mediaType = 'image') {
   return `https://www.youtube.com/watch?v=${videoId}`;
 }
 
+const PRODUCT_MEDIA_MARKER = 'NTW_PRODUCT_MEDIA_V1:';
+
+export function parseProductMedia(value) {
+  const raw = String(value || '');
+  if (!raw.startsWith(PRODUCT_MEDIA_MARKER)) return { description: raw, videoUrl: '' };
+  try {
+    const payload = JSON.parse(raw.slice(PRODUCT_MEDIA_MARKER.length));
+    let videoUrl = '';
+    try {
+      videoUrl = normalizePromotionMediaUrl(payload.videoUrl || '', 'video');
+    } catch {
+      videoUrl = '';
+    }
+    return { description: String(payload.description || ''), videoUrl };
+  } catch {
+    return { description: raw, videoUrl: '' };
+  }
+}
+
+function serializeProductMedia(description, videoUrl) {
+  const cleanDescription = String(description || '').trim();
+  const cleanVideo = String(videoUrl || '').trim();
+  if (!cleanVideo) return cleanDescription;
+  return `${PRODUCT_MEDIA_MARKER}${JSON.stringify({ description: cleanDescription, videoUrl: cleanVideo })}`;
+}
+
 export function getPromotionVideoEmbedUrl(value) {
   let normalized;
   try {
@@ -542,21 +568,25 @@ async function supabasePublicData(tenantSlug) {
   });
   const first = rows?.[0];
   if (!first) throw new Error('La tienda solicitada no existe o está inactiva.');
-  const products = (rows || []).filter(row => row.sku).map(row => ({
-    sku: row.sku,
-    name: row.name,
-    brand: row.brand || '',
-    category: row.category || '',
-    variants: row.variants || '',
-    description: row.description || '',
-    stock: Number(row.stock) || 0,
-    minStock: Number(row.min_stock) || 0,
-    image: row.image_url || '',
-    wholesale: Number(row.wholesale_price) || 0,
-    retail: Number(row.retail_price) || 0,
-    resale: Number(row.suggested_resale_price) || 0,
-    status: row.status || 'Activo'
-  }));
+  const products = (rows || []).filter(row => row.sku).map(row => {
+    const media = parseProductMedia(row.description);
+    return {
+      sku: row.sku,
+      name: row.name,
+      brand: row.brand || '',
+      category: row.category || '',
+      variants: row.variants || '',
+      description: media.description,
+      video: media.videoUrl,
+      stock: Number(row.stock) || 0,
+      minStock: Number(row.min_stock) || 0,
+      image: row.image_url || '',
+      wholesale: Number(row.wholesale_price) || 0,
+      retail: Number(row.retail_price) || 0,
+      resale: Number(row.suggested_resale_price) || 0,
+      status: row.status || 'Activo'
+    };
+  });
   return { ok: true, products, config: publicConfig(first), demo: false };
 }
 
@@ -631,23 +661,27 @@ async function supabaseAdminData(token) {
       : Promise.resolve([])
   ]);
 
-  const mappedProducts = (products || []).map(row => ({
-    id: row.id,
-    sku: row.sku,
-    name: row.name,
-    brand: row.brand || '',
-    category: row.category || '',
-    variants: row.variants || '',
-    description: row.description || '',
-    stock: Number(row.stock) || 0,
-    minStock: Number(row.min_stock) || 0,
-    image: row.image_url || '',
-    cost: Number(row.supplier_cost) || 0,
-    wholesale: Number(row.wholesale_price) || 0,
-    retail: Number(row.retail_price) || 0,
-    resale: Number(row.suggested_resale_price) || 0,
-    status: row.status || 'Activo'
-  }));
+  const mappedProducts = (products || []).map(row => {
+    const media = parseProductMedia(row.description);
+    return {
+      id: row.id,
+      sku: row.sku,
+      name: row.name,
+      brand: row.brand || '',
+      category: row.category || '',
+      variants: row.variants || '',
+      description: media.description,
+      video: media.videoUrl,
+      stock: Number(row.stock) || 0,
+      minStock: Number(row.min_stock) || 0,
+      image: row.image_url || '',
+      cost: Number(row.supplier_cost) || 0,
+      wholesale: Number(row.wholesale_price) || 0,
+      retail: Number(row.retail_price) || 0,
+      resale: Number(row.suggested_resale_price) || 0,
+      status: row.status || 'Activo'
+    };
+  });
 
   const mappedSales = (sales || []).map(row => ({
     id: row.sale_number,
@@ -903,8 +937,14 @@ async function supabaseUploadImage(token, storeId, image) {
   const file = image.file;
   if (!(file instanceof Blob) || !file.type || !file.name) throw new Error('Archivo de medio no válido.');
   const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  const productImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
   const heroTypes = [...imageTypes, 'video/mp4', 'video/webm'];
-  if (image.kind === 'hero' ? !heroTypes.includes(file.type) : !imageTypes.includes(file.type)) {
+  const allowedTypes = image.kind === 'hero'
+    ? heroTypes
+    : image.kind === 'product'
+      ? productImageTypes
+      : imageTypes;
+  if (!allowedTypes.includes(file.type)) {
     throw new Error(image.kind === 'hero'
       ? 'La portada admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.'
       : 'Formato de imagen no permitido.');
@@ -1394,7 +1434,7 @@ async function supabasePostAction(payload) {
         brand: product.brand || '',
         category: product.category || '',
         variants: product.variants || '',
-        description: product.description || '',
+        description: serializeProductMedia(product.description, product.video),
         supplier_cost: Number(product.cost) || 0,
         wholesale_price: Number(product.wholesale) || 0,
         retail_price: Number(product.retail) || 0,

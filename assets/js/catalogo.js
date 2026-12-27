@@ -17,6 +17,31 @@ function toast(text) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => node.classList.remove('show'), 2500);
 }
+function productVideoButton(product) {
+  return product.video
+    ? `<button class="small-action product-video-button" type="button" data-product-video="${esc(product.sku)}">Ver video ↗</button>`
+    : '';
+}
+function openProductVideo(sku) {
+  const product = products.find(item => item.sku === sku);
+  if (!product?.video) return;
+  let videoUrl = '';
+  try {
+    videoUrl = normalizePromotionMediaUrl(product.video, 'video');
+  } catch (error) {
+    toast(error.message);
+    return;
+  }
+  const embedUrl = getPromotionVideoEmbedUrl(videoUrl);
+  const fileUrl = getPromotionVideoFileUrl(videoUrl);
+  $('#product-video-title').textContent = product.name;
+  $('#product-video-content').innerHTML = embedUrl
+    ? `<iframe src="${esc(embedUrl)}" title="Video de ${esc(product.name)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen"></iframe>`
+    : fileUrl
+      ? `<video src="${esc(fileUrl)}" controls playsinline preload="metadata"></video>`
+      : `<a class="button button-outline" href="${esc(videoUrl)}" target="_blank" rel="noopener noreferrer">Abrir video ↗</a>`;
+  $('#product-video-dialog').showModal();
+}
 function promotionMediaMarkup(promotion) {
   if (promotion.mediaType === 'video') {
     const embedUrl = getPromotionVideoEmbedUrl(promotion.mediaUrl);
@@ -120,7 +145,7 @@ function render() {
     items.innerHTML = products.length ? `<div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>Producto</th><th>Marca</th><th>Sabores / variantes</th><th>Stock</th>${priceHeaders}</tr></thead><tbody>${products.map(product => {
       const hasBlackFridayOffer = promotedSkus.has(product.sku);
       const prices = mode === 'wholesale' ? `<td>${money(product.wholesale)}</td><td>${money(product.resale)}</td>` : mode === 'retail' ? `<td>${money(product.retail)}</td>` : `<td>${Number(product.stock) > 0 ? 'Disponible' : 'Agotado'}</td>`;
-      return `<tr class="${hasBlackFridayOffer ? 'is-black-friday' : ''}"><td><div class="catalog-table-product">${product.image ? `<img src="${esc(product.image)}" alt="" loading="lazy">` : `<span>${esc(config.initials || 'NTW')}</span>`}<b>${esc(product.name)}<small>${esc(product.sku)}</small>${hasBlackFridayOffer ? '<small class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</small>' : ''}</b></div></td><td>${esc(product.brand || '—')}</td><td>${esc(product.variants || 'Estándar')}</td><td>${Number(product.stock) > 0 ? `${Number(product.stock)} disp.` : 'Agotado'}</td>${prices}</tr>`;
+      return `<tr class="${hasBlackFridayOffer ? 'is-black-friday' : ''}"><td><div class="catalog-table-product">${product.image ? `<img src="${esc(product.image)}" alt="" loading="lazy">` : `<span>${esc(config.initials || 'NTW')}</span>`}<b>${esc(product.name)}<small>${esc(product.sku)}</small>${hasBlackFridayOffer ? '<small class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</small>' : ''}${productVideoButton(product)}</b></div></td><td>${esc(product.brand || '—')}</td><td>${esc(product.variants || 'Estándar')}</td><td>${Number(product.stock) > 0 ? `${Number(product.stock)} disp.` : 'Agotado'}</td>${prices}</tr>`;
     }).join('')}</tbody></table></div>` : '<p class="catalog-empty">No hay productos activos para mostrar.</p>';
   } else {
     items.innerHTML = products.length ? products.map(product => {
@@ -129,7 +154,7 @@ function render() {
       ? `<strong>${money(product.retail)}</strong>`
       : `<strong>${money(product.wholesale)}</strong><span>Sugerido: ${money(product.resale)}</span>`;
     const stock = product.stock > 0 ? `${product.stock} disponibles` : 'Agotado';
-    return `<article class="catalog-card ${hasBlackFridayOffer ? 'is-black-friday' : ''}">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<div class="catalog-photo-fallback">${esc(config.initials || 'NTW')}</div>`}<div><h3>${esc(product.name)}</h3>${hasBlackFridayOffer ? '<span class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</span>' : ''}<p>${esc(product.brand)} · ${esc(product.category)} · SKU ${esc(product.sku)}</p><p>${esc(product.variants || 'Sin variantes')}</p><p class="catalog-stock">${stock}</p></div><div class="catalog-prices">${price}</div></article>`;
+    return `<article class="catalog-card ${hasBlackFridayOffer ? 'is-black-friday' : ''}">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<div class="catalog-photo-fallback">${esc(config.initials || 'NTW')}</div>`}<div><h3>${esc(product.name)}</h3>${hasBlackFridayOffer ? '<span class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</span>' : ''}<p>${esc(product.brand)} · ${esc(product.category)} · SKU ${esc(product.sku)}</p><p>${esc(product.variants || 'Sin variantes')}</p><p class="catalog-stock">${stock}</p>${productVideoButton(product)}</div><div class="catalog-prices">${price}</div></article>`;
     }).join('') : '<p class="catalog-empty">No hay productos activos para mostrar.</p>';
   }
   $('#catalog-footer').textContent = config.footer || 'Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.';
@@ -160,7 +185,7 @@ function renderCanvaCatalog() {
   const section = $('#catalog-canva-section');
   const content = normalizePublicHomeContent(config.publicHomeContent);
   if (!content.canvaCatalogUrl) {
-    section.classList.add('hidden');
+    section.hidden = true;
     $('#catalog-canva-frame').removeAttribute('src');
     return;
   }
@@ -171,22 +196,21 @@ function renderCanvaCatalog() {
     console.warn('Se omitió el enlace de Canva porque no pasó la validación.', error);
   }
   if (!safeUrl) {
-    section.classList.add('hidden');
+    section.hidden = true;
     $('#catalog-canva-frame').removeAttribute('src');
     return;
   }
-  section.classList.remove('hidden');
+  section.hidden = false;
   $('#catalog-canva-link').href = safeUrl;
   const frame = $('#catalog-canva-frame');
-  if (content.canvaCatalogMode === 'embed') {
+  frame.dataset.canvaUrl = safeUrl;
+  frame.dataset.canvaMode = content.canvaCatalogMode;
+  frame.classList.toggle('hidden', content.canvaCatalogMode !== 'embed');
+  if (content.canvaCatalogMode === 'embed' && section.open) {
     const embedUrl = new URL(safeUrl);
     embedUrl.searchParams.set('embed', '1');
     frame.src = embedUrl.href;
-    frame.classList.remove('hidden');
-  } else {
-    frame.removeAttribute('src');
-    frame.classList.add('hidden');
-  }
+  } else frame.removeAttribute('src');
 }
 function updateSeasonalPresentation() {
   const seasonal = getSeasonalExperience(config.seasonalMode, publicSeasonalPromotions());
@@ -195,6 +219,10 @@ function updateSeasonalPresentation() {
   root.dataset.theme = theme;
   if (seasonal.id) root.dataset.season = seasonal.id;
   else delete root.dataset.season;
+  const ribbon = $('#seasonal-ribbon');
+  const ribbonText = $('#seasonal-ribbon-text');
+  ribbonText.textContent = seasonal.ribbon || ribbonText.dataset.defaultText;
+  ribbon.classList.toggle('is-year-end', seasonal.isYearEndClose);
   applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', theme);
   const badge = $('#catalog-seasonal-badge');
   badge.textContent = seasonal.label;
@@ -317,6 +345,23 @@ function init() {
   $('#copy-link').addEventListener('click', copyLink);
   $('#share-whatsapp').addEventListener('click', whatsappShare);
   $('#print-catalog').addEventListener('click', () => window.print());
+  $('#catalog-items').addEventListener('click', event => {
+    const button = event.target.closest('[data-product-video]');
+    if (button) openProductVideo(button.dataset.productVideo);
+  });
+  $('#product-video-dialog').querySelector('[data-close-video]').addEventListener('click', () => $('#product-video-dialog').close());
+  $('#product-video-dialog').addEventListener('close', () => $('#product-video-content').replaceChildren());
+  $('#catalog-canva-section').addEventListener('toggle', event => {
+    const section = event.currentTarget;
+    const frame = $('#catalog-canva-frame');
+    if (!section.open || frame.dataset.canvaMode !== 'embed' || !frame.dataset.canvaUrl) {
+      frame.removeAttribute('src');
+      return;
+    }
+    const embedUrl = new URL(frame.dataset.canvaUrl);
+    embedUrl.searchParams.set('embed', '1');
+    frame.src = embedUrl.href;
+  });
   $('#catalog-promotions').addEventListener('click', event => {
     const button = event.target.closest('[data-request-promotion]');
     if (button) requestPromotion(button.dataset.requestPromotion, button.closest('[data-public-promotion]'));

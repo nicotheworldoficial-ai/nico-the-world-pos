@@ -644,6 +644,55 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .catalog-card { box-shadow: none; }
 }
 
+.seasonal-ribbon.is-year-end {
+  background: linear-gradient(90deg, #16223a, #5b21b6, #0ea5e9, #16223a);
+  color: #fff;
+}
+.account-seasonal-ribbon,
+.admin-seasonal-ribbon {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid rgba(125, 211, 252, .28);
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(125, 211, 252, .16), rgba(240, 171, 252, .16), rgba(253, 230, 138, .16));
+  color: var(--text);
+  font: 700 9px var(--mono);
+  letter-spacing: .06em;
+  text-align: center;
+}
+html[data-season="year-end"] .hero.has-hero-media .hero-copy::before {
+  box-shadow: 0 0 0 1px rgba(125, 211, 252, .34), 0 0 0 2px rgba(240, 171, 252, .16), 0 0 26px rgba(253, 230, 138, .12);
+}
+html[data-season="year-end"] .catalog-card,
+html[data-season="year-end"] .account-dialog,
+html[data-season="year-end"] #onboarding-panel {
+  border-color: color-mix(in srgb, #7dd3fc 38%, var(--line));
+  box-shadow: 0 0 0 1px rgba(125, 211, 252, .26), 0 0 24px rgba(240, 171, 252, .12);
+}
+.catalog-canva-section > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.catalog-canva-section > summary::-webkit-details-marker { display: none; }
+.catalog-canva-section > summary span:first-child { display: grid; gap: 3px; }
+.catalog-canva-section > summary small { color: var(--muted); font-size: 9px; }
+.catalog-canva-section > summary > span:last-child { color: var(--brand-accent-text); font-size: 10px; font-weight: 700; }
+.catalog-canva-section[open] > summary > span:last-child { visibility: hidden; }
+.catalog-canva-section .catalog-canva-actions { margin-top: 16px; }
+.product-video-dialog { width: min(760px, calc(100% - 24px)); }
+.product-video-dialog iframe,
+.product-video-dialog video { width: 100%; min-height: min(58vh, 430px); border: 0; border-radius: var(--radius-sm); background: #050505; }
+.product-video-button { margin-top: 8px; }
+@media print {
+  .product-video-button,
+  .product-video-dialog,
+  .catalog-canva-section { display: none !important; }
+}
+
 .brand-logo { width: 38px; height: 38px; border-radius: 10px; object-fit: contain; background: #fff; }
 .site-footer .brand-logo { width: 34px; height: 34px; }
 .hero h1 { white-space: pre-line; }

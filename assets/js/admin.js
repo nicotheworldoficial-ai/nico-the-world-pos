@@ -907,6 +907,15 @@ function syncSettingsPreview() {
   preview.style.setProperty('--brand-accent-text', accentText);
   preview.style.setProperty('--brand-primary-text', primaryText);
   document.documentElement.dataset.theme = theme;
+  if (seasonal.id) document.documentElement.dataset.season = seasonal.id;
+  else delete document.documentElement.dataset.season;
+  const ribbonText = $('#seasonal-ribbon-text');
+  ribbonText.textContent = seasonal.ribbon || ribbonText.dataset.defaultText;
+  $('#seasonal-ribbon').classList.toggle('is-year-end', seasonal.isYearEndClose);
+  const adminRibbon = $('#admin-seasonal-ribbon');
+  adminRibbon.textContent = seasonal.ribbon || '';
+  adminRibbon.hidden = !seasonal.ribbon;
+  adminRibbon.classList.toggle('is-year-end', seasonal.isYearEndClose);
   applyBrandContrast(primary, accent, theme);
   $('#store-preview-name').textContent = form.elements.storeName.value || 'Mi tienda';
   $('#store-preview-title').textContent = form.elements.bannerTitle.value || 'Tu tienda, a tu estilo.';
@@ -1146,7 +1155,7 @@ function openProduct(product) {
   form.reset();
   $('#product-note').textContent = '';
   $('#product-dialog-title').textContent = product ? 'Editar producto' : 'Nuevo producto';
-  ['sku', 'name', 'brand', 'category', 'variants', 'stock', 'minStock', 'image', 'cost', 'wholesale', 'retail', 'resale', 'status'].forEach(key => {
+  ['sku', 'name', 'brand', 'category', 'variants', 'stock', 'minStock', 'image', 'video', 'description', 'cost', 'wholesale', 'retail', 'resale', 'status'].forEach(key => {
     form.elements[key].value = product?.[key] ?? (key === 'status' ? 'Activo' : key === 'stock' || key === 'minStock' ? '0' : '');
   });
   form.elements.sku.readOnly = Boolean(product);
@@ -1182,8 +1191,8 @@ async function filePayload(file, kind = 'product') {
   if (kind === 'hero' && !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'].includes(file.type)) {
     throw new Error('La portada admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.');
   }
-  if (kind !== 'hero' && !['logo', 'texture'].includes(kind) && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
-    throw new Error('Formato permitido: JPG, PNG, WebP o GIF.');
+  if (kind === 'product' && !/^image\/(jpeg|png|webp)$/.test(file.type)) {
+    throw new Error('La foto del producto debe ser JPG, PNG o WebP.');
   }
   if (file.type === 'image/png') {
     const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
@@ -1519,15 +1528,20 @@ function init() {
     const button = form.querySelector('button[type=submit],button:not([type])');
     await withBusy(button, async () => {
       const fields = Object.fromEntries(new FormData(form).entries());
+      const imageUrl = normalizePublicLink(fields.image);
+      const imageFile = form.elements.imageFile.files[0];
+      if (!imageUrl && !imageFile) throw new Error('La foto del producto es obligatoria. Elige una URL pública o sube JPG/PNG/WebP.');
+      const videoUrl = fields.video.trim();
       const product = {
         sku: fields.sku.trim(), name: fields.name.trim(), brand: fields.brand.trim(), category: fields.category.trim(),
         variants: fields.variants.trim(), stock: Number(fields.stock), minStock: Number(fields.minStock),
-        image: fields.image.trim(), cost: Number(fields.cost), wholesale: Number(fields.wholesale),
+        image: imageUrl, video: videoUrl ? normalizePromotionMediaUrl(videoUrl, 'video') : '',
+        description: fields.description || '', cost: Number(fields.cost), wholesale: Number(fields.wholesale),
         retail: Number(fields.retail), resale: Number(fields.resale), status: fields.status
       };
-      if (form.elements.imageFile.files[0]) {
+      if (imageFile) {
         $('#product-note').textContent = 'Subiendo imagen original a Supabase Storage…';
-        product.image = await uploadImage(form.elements.imageFile.files[0]);
+        product.image = await uploadImage(imageFile);
         form.elements.image.value = product.image;
         form.elements.imageFile.value = '';
         $('#product-note').textContent = 'Imagen guardada en Storage; guardando el producto…';

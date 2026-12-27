@@ -77,7 +77,13 @@ function calendarSeason(value) {
   const { year, month, day } = bogotaDateParts(value);
   const currentDay = dateKey(year, month, day);
   if (month === 12 || month === 1) {
-    return { id: 'year-end', label: 'FIN DE AÑO · NAVIDAD' };
+    const isYearEndClose = month === 12 && day >= 27;
+    return {
+      id: 'year-end',
+      label: isYearEndClose ? 'FELIZ FIN DE AÑO' : 'FIN DE AÑO · NAVIDAD',
+      ribbon: isYearEndClose ? 'FELIZ FIN DE AÑO · COLOMBIA' : '',
+      isYearEndClose
+    };
   }
   if (month === 10) return { id: 'halloween', label: 'TEMPORADA HALLOWEEN' };
   const events = [
@@ -118,6 +124,8 @@ export function getSeasonalExperience(mode, promotions = [], value = new Date())
       id: 'black-friday',
       label: isFriday ? 'VIERNES NEGRO · OFERTAS ACTIVAS' : 'DÍA NEGRO · OFERTAS EXTENDIDAS',
       isBlackFriday: true,
+      ribbon: '',
+      isYearEndClose: false,
       activePromotions
     };
   }
@@ -126,6 +134,8 @@ export function getSeasonalExperience(mode, promotions = [], value = new Date())
     id: season?.id || '',
     label: season?.label || '',
     isBlackFriday: false,
+    ribbon: season?.ribbon || '',
+    isYearEndClose: season?.isYearEndClose === true,
     activePromotions
   };
 }
