@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F5F7FA">
-  <title>Administración POS | Nico the World</title>
+  <meta name="theme-color" content="#101110">
+  <title>NTW POS | Administración</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="../assets/css/styles.css">
   <script type="module" src="../assets/js/admin.js"></script>
 </head>
 <body class="admin-page">
-  <div class="age-banner">NTW · SISTEMA PRIVADO <span>ADMINISTRACIÓN Y POS</span></div>
+  <div class="age-banner">NTW POS · SISTEMA PRIVADO <span>ADMINISTRACIÓN Y POS</span></div>
   <header class="site-header">
     <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b data-store-name>NICO THE WORLD</b><small>ADMINISTRACIÓN</small></span></a>
     <nav class="main-nav"><a href="../">Tienda</a><a href="../catalogo/">Catálogo</a><a class="active" href="./">Panel POS</a></nav>
@@ -36,9 +36,14 @@
       <p class="login-note" id="password-reset-note" role="status"></p>
     </section>
     <section class="login-card hidden" id="onboarding-panel">
-      <div class="login-mark">NTW</div><div class="eyebrow">PRIMERA CONFIGURACIÓN</div><h1>Tu negocio, listo.</h1><p>Crea una cuenta y una tienda aislada en Supabase.</p>
+      <div class="login-mark">NTW</div><div class="eyebrow">REGISTRO DE NEGOCIO</div><h1>Tu negocio, listo.</h1><p>Elige la experiencia que necesitas. Cada tienda opera aislada por su propio espacio y datos.</p>
+      <section class="plan-comparison" aria-label="Planes NTW POS">
+        <article class="plan-card"><span class="plan-label">ESTÁNDAR</span><h2>Comienza a vender</h2><p>Vitrina con marca propia, catálogo, pedidos por WhatsApp y herramientas esenciales.</p><ul><li>Hasta 100 productos</li><li>POS, inventario y CRM básico</li><li>Hasta 3 promociones activas</li><li>20 proveedores · 3 zonas · 1 domiciliario</li><li>Transferencia y Cuenta Móvil</li></ul><strong>Sin costo de entrada</strong></article>
+        <article class="plan-card plan-card-pro"><span class="plan-label">PRO</span><h2>Crece sin fricción</h2><p>Más capacidad y controles operativos para negocios en expansión.</p><ul><li>Hasta 5.000 productos y 1.000 proveedores</li><li>Promociones completas y programadas</li><li>Personalización avanzada</li><li>Más usuarios, zonas y domiciliarios</li><li>Enlaces comerciales de pago como Bold</li></ul><strong>Activación y valor en COP definidos por NTW POS</strong></article>
+      </section>
+      <p class="form-note">El registro crea una tienda Estándar. La activación Pro se controla en backend por la cuenta maestra; no se realizan cobros automáticos.</p>
       <form id="onboarding-form" class="settings-form">
-        <label>Nombre del negocio<input name="storeName" value="Nico the World" maxlength="100" required></label>
+        <label>Nombre del negocio<input name="storeName" value="Mi negocio" maxlength="100" required></label>
         <label>Siglas<input name="initials" value="NTW" maxlength="12" required></label>
         <label>Correo administrador autorizado<input name="adminEmail" type="email" autocomplete="username" required></label>
         <label>Contraseña (mínimo 12 caracteres)<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
@@ -55,11 +60,10 @@
         <label class="span-two"><input name="requireCustomerDetails" type="checkbox"> Solicitar nombre y WhatsApp al cotizar</label>
         <label>Color principal<input name="primaryColor" type="color" value="#334155"></label>
         <label>Color de acento<input name="accentColor" type="color" value="#C8F169"></label>
-        <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="stripe">Stripe (preparado)</option></select></label>
+        <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option></select><small>Los enlaces de pago externos se habilitan para tiendas Pro.</small></label>
         <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
         <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions" placeholder="Indica dónde transferir y qué comprobante enviar."></textarea></label>
         <label><input name="paymentReceiptWhatsapp" type="checkbox" checked> Solicitar comprobante por WhatsApp</label>
-        <label>ID de cuenta Stripe (opcional)<input name="paymentStripeAccountId" autocomplete="off"></label>
         <p class="login-note span-two" id="onboarding-note" role="status"></p>
         <button class="button button-lime full-button span-two">Guardar configuración inicial →</button>
       </form>
@@ -71,11 +75,12 @@
         <button class="admin-tab active" data-tab="dashboard" data-short="Inicio" aria-label="Resumen" aria-controls="tab-dashboard" aria-pressed="true"><span class="nav-number">01</span><span>Resumen</span></button>
         <button class="admin-tab" data-tab="pos" data-short="Vender" aria-label="Punto de Venta" aria-controls="tab-pos" aria-pressed="false"><span class="nav-number">02</span><span>Punto de Venta</span></button>
         <button class="admin-tab" data-tab="inventory" data-short="Stock" aria-label="Inventario" aria-controls="tab-inventory" aria-pressed="false"><span class="nav-number">03</span><span>Inventario</span></button>
-        <button class="admin-tab" data-tab="credit" data-short="Clientes" aria-label="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false"><span class="nav-number">04</span><span>Clientes / CRM</span></button>
-        <button class="admin-tab" data-tab="promotions" data-short="Promos" aria-label="Promociones" aria-controls="tab-promotions" aria-pressed="false"><span class="nav-number">05</span><span>Promociones</span></button>
-        <button class="admin-tab" data-tab="deliveries" data-short="Domicilios" aria-label="Domicilios" aria-controls="tab-deliveries" aria-pressed="false"><span class="nav-number">06</span><span>Domicilios</span></button>
-        <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">07</span><span>Caja y Cierres</span></button>
-        <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">08</span><span>Canales y Configuración</span></button>
+        <button class="admin-tab" data-tab="suppliers" data-short="Proveedores" aria-label="Proveedores" aria-controls="tab-suppliers" aria-pressed="false"><span class="nav-number">04</span><span>Proveedores</span></button>
+        <button class="admin-tab" data-tab="credit" data-short="Clientes" aria-label="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false"><span class="nav-number">05</span><span>Clientes / CRM</span></button>
+        <button class="admin-tab" data-tab="promotions" data-short="Promos" aria-label="Promociones" aria-controls="tab-promotions" aria-pressed="false"><span class="nav-number">06</span><span>Promociones</span></button>
+        <button class="admin-tab" data-tab="deliveries" data-short="Domicilios" aria-label="Domicilios" aria-controls="tab-deliveries" aria-pressed="false"><span class="nav-number">07</span><span>Domicilios</span></button>
+        <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">08</span><span>Caja y Cierres</span></button>
+        <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">09</span><span>Canales y Configuración</span></button>
       </nav>
       <div class="admin-content">
         <div class="demo-alert hidden" id="demo-alert">Modo de demostración no disponible: esta aplicación usa Supabase.</div>
@@ -84,6 +89,21 @@
           <div class="metric-grid" id="metrics"></div>
           <div class="panel-card"><div class="panel-title"><div><div class="eyebrow">ATENCIÓN</div><h2>Alertas de inventario</h2></div></div><div id="low-stock"></div></div>
           <div class="panel-card"><div class="panel-title"><div><div class="eyebrow">ACTIVIDAD RECIENTE</div><h2>Últimas ventas</h2></div><button class="text-button" data-open-tab="cash">Ver caja y cierres →</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Venta</th><th>Cliente</th><th>Tipo</th><th>Total</th><th>Estado</th></tr></thead><tbody id="recent-sales"></tbody></table></div></div>
+        </section>
+        <section class="admin-section" id="tab-suppliers">
+          <div class="section-heading"><div><div class="eyebrow">CONTACTOS PRIVADOS DE ESTA TIENDA</div><h1>Proveedores<span class="lime-period">.</span></h1></div><span class="plan-limit" id="supplier-capacity"></span></div>
+          <p class="form-note">Solo propietarios y administradores de esta tienda pueden consultar o editar estos datos. El acceso está aislado por store_id.</p>
+          <form class="panel-card form-grid" id="supplier-form">
+            <input type="hidden" name="id">
+            <label>Empresa / proveedor<input name="name" maxlength="120" required></label>
+            <label>Persona de contacto<input name="contactName" maxlength="100"></label>
+            <label>Teléfono / WhatsApp<input name="phone" maxlength="32" inputmode="tel"></label>
+            <label>Correo de contacto<input name="email" type="email" maxlength="254"></label>
+            <label class="span-two">Notas internas<textarea name="notes" maxlength="2000" rows="3"></textarea></label>
+            <label class="check-label"><input name="active" type="checkbox" checked> Proveedor activo</label>
+            <div class="span-two"><button class="button button-lime">Guardar proveedor</button><button class="button button-outline" id="reset-supplier" type="button">Nuevo</button></div>
+          </form>
+          <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Empresa</th><th>Contacto</th><th>Teléfono</th><th>Correo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="supplier-rows"></tbody></table></div>
         </section>
         <section class="admin-section" id="tab-inventory">
           <div class="section-heading"><div><div class="eyebrow">PRODUCTOS, PRECIOS Y EXISTENCIAS</div><h1>Inventario<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-product">+ Nuevo producto</button></div>
@@ -157,6 +177,21 @@
               <article class="channel-link-card"><div><span class="channel-kind">CATÁLOGO</span><strong>Precios y disponibilidad</strong><code id="catalog-url"></code></div><div class="channel-actions"><button class="small-action" type="button" data-copy-channel="catalog">Copiar enlace</button><a class="small-action" id="catalog-preview" target="_blank" rel="noopener">Abrir vista previa ↗</a><button class="small-action" type="button" data-share-channel="catalog">WhatsApp ↗</button></div></article>
             </div>
           </section>
+          <section class="panel-card plan-overview" aria-labelledby="plan-title">
+            <div class="panel-title"><div><div class="eyebrow">NTW POS · PLANES EN COP</div><h2 id="plan-title">Estándar vs. Pro</h2></div><span class="plan-badge" id="current-plan-badge">Estándar</span></div>
+            <p id="current-plan-summary">El plan aplica límites desde Supabase; no depende de ocultar controles en esta página.</p>
+            <div class="plan-comparison plan-comparison-inline">
+              <article class="plan-card"><span class="plan-label">ESTÁNDAR</span><h3>Operación esencial</h3><ul><li>Marca propia y catálogo</li><li>POS, inventario y CRM básico</li><li>Hasta 100 productos y 20 proveedores</li><li>3 promociones · 3 zonas · 1 domiciliario</li><li>Transferencia / Cuenta Móvil</li></ul></article>
+              <article class="plan-card plan-card-pro"><span class="plan-label">PRO</span><h3>Operación ampliada</h3><ul><li>5.000 productos · 1.000 proveedores</li><li>Promociones programadas y sin límite práctico</li><li>Identidad avanzada, equipo y roles</li><li>Más zonas, domiciliarios y seguimiento</li><li>Enlaces de pago externos, sin claves en el cliente</li></ul></article>
+            </div>
+            <form class="form-grid hidden" id="platform-plan-form">
+              <label>Tienda<select name="storeId" required></select></label>
+              <label>Plan<select name="plan"><option value="standard">Estándar</option><option value="pro">Pro</option></select></label>
+              <label id="plan-expiry-field">Vence el<input name="expiresAt" type="date"></label>
+              <div><button class="button button-lime">Guardar plan</button></div>
+              <p class="form-note span-two">Solo esta cuenta maestra puede administrar planes. El acceso a productos, clientes y proveedores de otros negocios sigue aislado por RLS.</p>
+            </form>
+          </section>
           <form id="settings-form" class="panel-card settings-form">
             <p class="login-note span-two" id="settings-note" role="status"></p>
             <section class="store-preview span-two" id="store-preview-frame" aria-label="Vista previa de la marca">
@@ -169,22 +204,26 @@
             <label>Nombre del negocio<input name="storeName" maxlength="100" required></label><label>Siglas<input name="initials" maxlength="12" required></label>
             <label>Correo administrador autorizado<input name="adminEmail" type="email" required></label><label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
             <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
-            <label>URL pública de logo<input name="logo" type="url" placeholder="https://…/logo.png"><small>Se admiten URL directas y enlaces compartidos de Google Drive.</small></label><label>Subir logo<input name="logoFile" type="file" accept="image/png,image/jpeg"><small>PNG o JPG, máximo 2 MiB.</small></label>
+            <label>URL pública de logo<input name="logo" type="url" placeholder="https://…/logo.png"><small>Se admiten URL directas y enlaces compartidos de Google Drive.</small></label><label>Subir logo PNG<input name="logoFile" type="file" accept="image/png"><small>PNG con transparencia, máximo 2 MiB.</small></label>
             <p class="form-note span-two" id="logo-preview-status" role="status"></p>
+            <div class="logo-palette-tools span-two"><div><strong>Paleta derivada del logo</strong><small id="logo-palette-status" role="status" aria-live="polite">Sube un logo PNG para sugerir una paleta derivada.</small></div><button class="small-action" id="apply-logo-palette" type="button" disabled>Aplicar paleta sugerida</button></div>
+            <label data-pro-feature="advanced-branding">Textura decorativa PNG (URL)<input name="textureUrl" type="url" placeholder="https://…/textura.png"><small>Opcional. Una textura suave se muestra con baja opacidad · Pro.</small></label><label data-pro-feature="advanced-branding">Subir textura PNG<input name="textureFile" type="file" accept="image/png"><small>PNG, máximo 2 MiB. Se guarda bajo el identificador de esta tienda.</small></label>
             <label>Título del banner<input name="bannerTitle" maxlength="100" placeholder="Tu tienda, a tu estilo."></label><label>Subtítulo del banner<textarea name="bannerSubtitle" maxlength="240" placeholder="Productos seleccionados, precios claros y disponibilidad actualizada."></textarea></label>
             <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
             <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
+            <label data-pro-feature="advanced-branding">Tipografía de encabezados<select name="headingFont"><option value="sans">Clásica</option><option value="rounded">Redondeada</option></select><small>Personalización avanzada · Pro</small></label>
             <label>Diseño del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select></label>
             <label>Presentación de productos<select name="storeLayout"><option value="cards">Tarjetas</option><option value="list">Lista</option><option value="compact">Cuadrícula compacta</option></select></label>
             <div class="palette-presets span-two" role="group" aria-label="Paletas de alto contraste"><span>Paletas sugeridas</span><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button></div>
             <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
-            <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="stripe">Stripe (preparado)</option></select></label>
+            <label data-pro-feature="advanced-branding">Instagram (URL pública)<input name="instagramUrl" type="url" placeholder="https://instagram.com/tu-tienda"></label><label data-pro-feature="advanced-branding">TikTok (URL pública)<input name="tiktokUrl" type="url" placeholder="https://tiktok.com/@tu-tienda"></label>
+            <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="bold">Enlace Bold · Pro</option><option value="stripe" disabled>Stripe (configuración anterior)</option></select><small>NTW POS no procesa pagos Stripe. Para enlaces comerciales Pro, usa Bold.</small></label>
+            <label data-pro-feature="bold-payments">Enlace de pago público<input name="paymentLink" type="url" placeholder="https://…"><small>Pega un enlace de cobro público. Nunca uses claves o tokens secretos.</small></label>
             <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
             <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions"></textarea></label>
             <label><input name="paymentReceiptWhatsapp" type="checkbox"> Solicitar comprobante por WhatsApp</label>
             <label><input name="requireCustomerDetails" type="checkbox"> Exigir nombre y WhatsApp para cotizar</label>
-            <label>ID de cuenta Stripe (opcional)<input name="paymentStripeAccountId" autocomplete="off"></label>
             <button class="button button-lime">Guardar configuración</button>
           </form>
         </section>

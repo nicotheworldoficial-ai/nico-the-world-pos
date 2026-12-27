@@ -1,4 +1,5 @@
-import { applyBrandContrast, getPublicData, getPublicDeliveryZones, getPublicPromotions, postAction } from './api.js';
+import { applyBrandContrast, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
 const legacyCartKey = 'vapornorte-cart-v1';
@@ -12,7 +13,7 @@ let products = [];
 let promotions = [];
 let deliveryZones = [];
 let customerLocation = null;
-let config = { slug: 'nico-the-world', storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentReceiptWhatsapp: true, requireCustomerDetails: false };
+let config = { slug: 'nico-the-world', storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentLink: '', paymentProvider: 'manual', paymentReceiptWhatsapp: true, requireCustomerDetails: false };
 let formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
 function esc(value = '') {
@@ -225,7 +226,10 @@ function renderCart() {
     button.setAttribute('aria-pressed', String(selected));
   });
   const rows = cartRows();
-  $('#cart-count').textContent = rows.reduce((sum, item) => sum + item.quantity, 0);
+  const quantity = rows.reduce((sum, item) => sum + item.quantity, 0);
+  $('#cart-count').textContent = quantity;
+  $('#cart-count').classList.toggle('hidden', quantity === 0);
+  $('#open-cart').setAttribute('aria-label', quantity ? `Abrir carrito, ${quantity} productos` : 'Abrir carrito');
   const total = rows.reduce((sum, item) => sum + activePrice(item.product, type) * item.quantity, 0);
   $('#cart-total').textContent = money(total);
   $('#cart-lines').innerHTML = rows.length ? rows.map(item => {
@@ -236,6 +240,8 @@ function renderCart() {
 }
 function setSaleType(type) {
   $('#sale-type').value = type;
+  document.documentElement.dataset.audience = type === 'Mayorista' ? 'negocios' : 'personas';
+  document.querySelectorAll('[data-business-only]').forEach(node => node.classList.toggle('hidden', type !== 'Mayorista'));
   renderProducts();
   renderCart();
 }
@@ -261,10 +267,16 @@ function phoneUrl(message) {
 function renderPayment() {
   const block = $('#payment-block');
   const account = config.paymentAccount || '';
+  const paymentLink = config.paymentProvider === 'bold' ? normalizePublicLink(config.paymentLink) : '';
   const transferSelected = $('#order-payment-method').value === 'transferencia';
-  block.classList.toggle('hidden', !account || !transferSelected);
+  block.classList.toggle('hidden', !(transferSelected && (account || paymentLink)));
+  $('#payment-method-label').textContent = paymentLink ? 'Enlace de pago · Bold' : 'Cuenta Móvil / transferencia';
   $('#payment-account').textContent = account;
+  $('#payment-account').classList.toggle('hidden', !account);
   $('#payment-instructions').textContent = config.paymentInstructions || '';
+  $('#payment-public-link').href = paymentLink || '#';
+  $('#payment-public-link').classList.toggle('hidden', !paymentLink);
+  $('#copy-payment').classList.toggle('hidden', !account);
   $('#payment-receipt-note').textContent = config.paymentReceiptWhatsapp
     ? 'Envía el comprobante por WhatsApp.'
     : 'Confirma el pago con la tienda.';
@@ -323,6 +335,8 @@ async function createQuote() {
     );
     const payment = delivery.payment_method === 'transferencia' && config.paymentAccount
       ? `\n\nTRANSFERENCIA: ${config.paymentAccount}${config.paymentInstructions ? `\n${config.paymentInstructions}` : ''}${config.paymentReceiptWhatsapp ? '\nEnviaré el comprobante por este WhatsApp.' : ''}`
+      : delivery.payment_method === 'transferencia' && config.paymentProvider === 'bold' && config.paymentLink
+        ? `\n\nENLACE DE PAGO BOLD: ${normalizePublicLink(config.paymentLink)}`
       : '';
     const trackingUrl = new URL('seguimiento/', new URL('./', location.href));
     trackingUrl.searchParams.set('codigo', delivery.tracking_code);
@@ -332,7 +346,7 @@ async function createQuote() {
       : '';
     const collectionTotal = total + estimatedFee;
     lastQuoteText = `Pedido ${delivery.quote_number} · ${config.storeName}\nTienda: ${config.slug}\n${customerLine}${delivery.notes ? `\nNota: ${delivery.notes}` : ''}\nCompra: ${type === 'Mayorista' ? 'Mayorista' : 'Detal'}\n\n${lines.join('\n')}\n\nTOTAL PRODUCTOS: ${money(total)}\nEntrega: ${fulfillment}\nPago: ${paymentMethod}${delivery.payment_method === 'contra_entrega' ? `\nValor estimado a cobrar: ${money(collectionTotal)}` : ''}${mapUrl ? `\nUbicación: ${mapUrl}` : ''}\nSeguimiento: ${trackingUrl.href}${payment}\nPrecio, disponibilidad y tarifa sujetos a confirmación.`;
-    $('#quote-result-content').innerHTML = `<p class="quote-number">${esc(delivery.quote_number)} · ${esc(config.slug)}</p><p>${esc(customerLine)}</p>${delivery.notes ? `<p class="quote-reference">${esc(delivery.notes)}</p>` : ''}<p class="quote-sale-type">${type === 'Mayorista' ? 'Precio mayorista' : 'Precio al detal'} · ${esc(fulfillment)}</p><div class="quote-items">${quoteItems.map(item => `<div><span>${Number(item.quantity)} × ${esc(item.name)}<small>${esc(item.sku)} · ${esc(item.variant)}</small></span><b>${money(item.subtotal)}</b></div>`).join('')}</div><p class="quote-total"><span>Total productos</span><b>${money(total)}</b></p><p>Pago: ${esc(paymentMethod)}${delivery.payment_method === 'contra_entrega' ? ` · Estimado a cobrar ${money(collectionTotal)}` : ''}</p>${mapUrl ? `<p><a href="${esc(mapUrl)}" target="_blank" rel="noopener">Abrir ubicación en Google Maps ↗</a></p>` : ''}<p>Código de seguimiento: <b>${esc(delivery.tracking_code)}</b><br><a href="${esc(trackingUrl.href)}" target="_blank" rel="noopener">Consultar seguimiento ↗</a></p>${delivery.payment_method === 'transferencia' && config.paymentAccount ? `<div class="payment-block"><span>Cuenta Móvil / transferencia</span><b>${esc(config.paymentAccount)}</b><p>${esc(config.paymentInstructions)}</p></div>` : ''}`;
+    $('#quote-result-content').innerHTML = `<p class="quote-number">${esc(delivery.quote_number)} · ${esc(config.slug)}</p><p>${esc(customerLine)}</p>${delivery.notes ? `<p class="quote-reference">${esc(delivery.notes)}</p>` : ''}<p class="quote-sale-type">${type === 'Mayorista' ? 'Precio mayorista' : 'Precio al detal'} · ${esc(fulfillment)}</p><div class="quote-items">${quoteItems.map(item => `<div><span>${Number(item.quantity)} × ${esc(item.name)}<small>${esc(item.sku)} · ${esc(item.variant)}</small></span><b>${money(item.subtotal)}</b></div>`).join('')}</div><p class="quote-total"><span>Total productos</span><b>${money(total)}</b></p>    <p>Pago: ${esc(paymentMethod)}${delivery.payment_method === 'contra_entrega' ? ` · Estimado a cobrar ${money(collectionTotal)}` : ''}</p>${mapUrl ? `<p><a href="${esc(mapUrl)}" target="_blank" rel="noopener">Abrir ubicación en Google Maps ↗</a></p>` : ''}<p>Código de seguimiento: <b>${esc(delivery.tracking_code)}</b><br><a href="${esc(trackingUrl.href)}" target="_blank" rel="noopener">Consultar seguimiento ↗</a></p>${delivery.payment_method === 'transferencia' && config.paymentAccount ? `<div class="payment-block"><span>Cuenta Móvil / transferencia</span><b>${esc(config.paymentAccount)}</b><p>${esc(config.paymentInstructions)}</p></div>` : delivery.payment_method === 'transferencia' && config.paymentProvider === 'bold' && config.paymentLink ? `<div class="payment-block"><span>Enlace de pago · Bold</span><p><a href="${esc(normalizePublicLink(config.paymentLink))}" target="_blank" rel="noopener">Abrir pago seguro ↗</a></p></div>` : ''}`;
     $('[data-store-slug]').textContent = `TIENDA · ${config.slug}`;
     const logo = $('#quote-store-logo');
     const mark = $('#quote-store-mark');
@@ -452,6 +466,28 @@ function applyStoreBrand() {
   });
   $('#store-banner-title').textContent = config.bannerTitle || 'Tu tienda, a tu estilo.';
   $('#store-banner-subtitle').textContent = config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
+  $('[data-footer-note]').textContent = config.footer || 'Vape shop · Venta exclusiva para mayores de edad.';
+  const footerPhone = String(config.whatsapp || '').replace(/\D/g, '');
+  const footerWhatsApp = $('[data-footer-whatsapp]');
+  footerWhatsApp.href = footerPhone ? `https://wa.me/${footerPhone}?text=${encodeURIComponent(`Hola, quiero información de ${config.storeName || 'la tienda'}.`)}` : '#';
+  footerWhatsApp.classList.toggle('hidden', !footerPhone);
+  let hasSocialLink = false;
+  [['instagram', config.instagramUrl], ['tiktok', config.tiktokUrl]].forEach(([network, link]) => {
+    const anchor = $(`[data-footer-social="${network}"]`);
+    const safeLink = normalizePublicLink(link);
+    anchor.href = safeLink || '#';
+    anchor.classList.toggle('hidden', !safeLink);
+    hasSocialLink = hasSocialLink || Boolean(safeLink);
+  });
+  $('[data-footer-social-empty]').classList.toggle('hidden', hasSocialLink);
+  document.documentElement.dataset.brandFont = config.headingFont === 'rounded' ? 'rounded' : 'sans';
+  let textureUrl = '';
+  try {
+    const candidate = new URL(normalizePublicImageUrl(config.textureUrl));
+    if (candidate.protocol === 'https:' || candidate.origin === location.origin) textureUrl = candidate.href;
+  } catch { /* An unset or invalid optional texture is omitted. */ }
+  document.documentElement.style.setProperty('--brand-texture-image', textureUrl ? `url(${JSON.stringify(textureUrl)})` : 'none');
+  document.body.classList.toggle('brand-texture-enabled', Boolean(textureUrl));
   $('#store-products-label').textContent = `SELECCIÓN ${config.initials || 'NTW'}`;
   $('#hero-sticker-initials').textContent = config.initials || 'NTW';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
@@ -462,6 +498,17 @@ function applyStoreBrand() {
 }
 function init() {
   $('#year').textContent = new Date().getFullYear();
+  const pageParams = new URLSearchParams(location.search);
+  const audience = initAudienceUI({
+    storeSlug: pageParams.get('tienda') || pageParams.get('store') || 'nico-the-world',
+    adminHref: 'admin/',
+    homeHref: './',
+    defaultAudience: 'personas'
+  });
+  window.addEventListener('ntw:customer-auth', event => {
+    customerProfile = { name: event.detail.name || '', phone: event.detail.phone || '' };
+    renderCustomerProfile();
+  });
   $('#search').addEventListener('input', renderProducts);
   $('#category').addEventListener('change', renderProducts);
   $('#brand').addEventListener('change', renderProducts);
@@ -628,7 +675,7 @@ function init() {
     formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 });
     applyStoreBrand();
     renderFilters();
-    renderProducts();
+    setSaleType(audience.getAudience() === 'negocios' ? 'Mayorista' : 'Detal');
     $('#whatsapp-business').href = phoneUrl('Hola, tengo un negocio y quiero consultar precios al por mayor.') || '#';
     chatLink();
     renderPayment();

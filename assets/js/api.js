@@ -86,7 +86,7 @@ async function supabaseStoreContext(token) {
   if (!memberships?.length) throw new Error('Este usuario no pertenece a ninguna tienda.');
   const membership = memberships[0];
   const stores = await supabaseRequest(
-    `stores?select=id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,onboarding_complete,plan,active_until,payment_provider,payment_config&id=eq.${membership.store_id}`,
+    `stores?select=id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link&id=eq.${membership.store_id}`,
     { token }
   );
   if (!stores?.length) throw new Error('No se encontró la tienda vinculada.');
@@ -120,6 +120,17 @@ export function normalizePublicImageUrl(value) {
   return source;
 }
 
+export function normalizePublicLink(value) {
+  const source = String(value || '').trim();
+  if (!source) return '';
+  try {
+    const url = new URL(source);
+    return url.protocol === 'https:' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
 export function getContrastText(color) {
   const match = String(color || '').match(/^#?([0-9a-f]{6})$/i);
   if (!match) return '#FFFFFF';
@@ -151,6 +162,10 @@ function publicConfig(store) {
     storeLayout: store.store_layout || 'cards',
     bannerTitle: store.banner_title || 'Tu tienda, a tu estilo.',
     bannerSubtitle: store.banner_subtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+    headingFont: store.brand_heading_font === 'rounded' ? 'rounded' : 'sans',
+    textureUrl: normalizePublicImageUrl(store.brand_texture_url),
+    instagramUrl: normalizePublicLink(store.instagram_url),
+    tiktokUrl: normalizePublicLink(store.tiktok_url),
     requireCustomerDetails: store.require_customer_details === true,
     primaryColor: store.primary_color || '#111310',
     accentColor: store.accent_color || '#c8f169',
@@ -158,7 +173,8 @@ function publicConfig(store) {
     paymentProvider: store.payment_provider || 'manual',
     paymentAccount: payment.account || '',
     paymentInstructions: payment.instructions || '',
-    paymentReceiptWhatsapp: payment.receipt_whatsapp !== false
+    paymentReceiptWhatsapp: payment.receipt_whatsapp !== false,
+    paymentLink: normalizePublicLink(store.public_payment_link)
   };
 }
 
@@ -226,7 +242,9 @@ async function supabasePublicDeliveryZones(tenantSlug) {
 async function supabaseAdminData(token) {
   const context = await supabaseStoreContext(token);
   const storeId = context.store.id;
-  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries] = await Promise.all([
+  const canManageSuppliers = ['owner', 'admin'].includes(context.membership.role);
+  const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, suppliers, platformPlans] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
@@ -239,7 +257,13 @@ async function supabaseAdminData(token) {
     supabaseRequest(`store_promotions?select=*&store_id=eq.${storeId}&order=sort_order.asc,created_at.desc`, { token }),
     supabaseRequest(`delivery_zones?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`couriers?select=id,user_id,name,phone,vehicle,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token }),
-    supabaseRequest(`deliveries?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token })
+    supabaseRequest(`deliveries?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
+    canManageSuppliers
+      ? supabaseRequest(`store_suppliers?select=id,name,contact_name,phone,email,notes,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token })
+      : Promise.resolve([]),
+    isMasterAccount
+      ? supabaseRequest('rpc/get_platform_store_plans', { method: 'POST', token, body: {} })
+      : Promise.resolve([])
   ]);
 
   const mappedProducts = (products || []).map(row => ({
@@ -328,6 +352,10 @@ async function supabaseAdminData(token) {
     storeLayout: store.store_layout || 'cards',
     bannerTitle: store.banner_title || 'Tu tienda, a tu estilo.',
     bannerSubtitle: store.banner_subtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
+    headingFont: store.brand_heading_font === 'rounded' ? 'rounded' : 'sans',
+    textureUrl: normalizePublicImageUrl(store.brand_texture_url),
+    instagramUrl: normalizePublicLink(store.instagram_url),
+    tiktokUrl: normalizePublicLink(store.tiktok_url),
     requireCustomerDetails: store.require_customer_details === true,
     primaryColor: store.primary_color || '#111310',
     accentColor: store.accent_color || '#c8f169',
@@ -336,7 +364,10 @@ async function supabaseAdminData(token) {
     paymentAccount: parsePaymentConfig(store.payment_config).account || '',
     paymentInstructions: parsePaymentConfig(store.payment_config).instructions || '',
     paymentReceiptWhatsapp: parsePaymentConfig(store.payment_config).receipt_whatsapp !== false,
-    paymentStripeAccountId: parsePaymentConfig(store.payment_config).stripe_account_id || ''
+    paymentLink: normalizePublicLink(store.public_payment_link),
+    plan: isMasterAccount ? 'pro' : store.plan === 'pro' && new Date(store.plan_expires_at) > new Date() ? 'pro' : 'standard',
+    planExpiresAt: store.plan_expires_at || '',
+    masterAccount: isMasterAccount
   };
 
   return {
@@ -392,6 +423,22 @@ async function supabaseAdminData(token) {
       vehicle: row.vehicle || '',
       active: row.active === true
     })),
+    suppliers: (suppliers || []).map(row => ({
+      id: row.id,
+      name: row.name || '',
+      contactName: row.contact_name || '',
+      phone: row.phone || '',
+      email: row.email || '',
+      notes: row.notes || '',
+      active: row.active === true,
+      createdAt: row.created_at
+    })),
+    platformPlans: (platformPlans || []).map(row => ({
+      storeId: row.store_id,
+      slug: row.store_slug,
+      plan: row.plan === 'pro' && new Date(row.plan_expires_at) > new Date() ? 'pro' : 'standard',
+      planExpiresAt: row.plan_expires_at || ''
+    })),
     deliveries: (deliveries || []).map(row => ({
       id: row.id,
       trackingCode: row.tracking_code,
@@ -444,6 +491,9 @@ async function storageUploadError(response, bucket, storeId) {
 async function supabaseUploadImage(token, storeId, image) {
   if (!image.data || !image.type || !image.name) throw new Error('Archivo de imagen no válido.');
   if (!/^image\/(jpeg|png|webp|gif)$/.test(image.type)) throw new Error('Formato de imagen no permitido.');
+  if (['logo', 'texture'].includes(image.kind) && image.type !== 'image/png') {
+    throw new Error('El logo y la textura decorativa deben ser archivos PNG.');
+  }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
     throw new Error('No se pudo validar la tienda para subir la imagen. Inicia sesión nuevamente.');
   }
@@ -452,7 +502,8 @@ async function supabaseUploadImage(token, storeId, image) {
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
   if (bytes.byteLength > 2 * 1024 * 1024) throw new Error('La imagen debe pesar como máximo 2 MiB.');
   const safeName = image.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
-  const path = `${storeId}/${image.kind === 'logo' ? 'logos' : 'products'}/${Date.now()}-${safeName}`;
+  const folder = image.kind === 'logo' ? 'logos' : image.kind === 'texture' ? 'textures' : 'products';
+  const path = `${storeId}/${folder}/${Date.now()}-${safeName}`;
   const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/product-images/${path}`, {
     method: 'POST',
     headers: {
@@ -549,7 +600,7 @@ async function supabasePostAction(payload) {
   if (payload.action === 'requestPasswordReset') {
     const email = String(payload.email || '').trim().toLowerCase();
     if (!email.includes('@')) throw new Error('Ingresa un correo válido.');
-    const redirectTo = new URL(location.pathname, location.origin).href;
+    const redirectTo = new URL(payload.redirectTo || location.pathname, location.origin).href;
     await supabaseAuth(`recover?redirect_to=${encodeURIComponent(redirectTo)}`, { email });
     return { requested: true };
   }
@@ -572,6 +623,75 @@ async function supabasePostAction(payload) {
     return { token: session.access_token, email: session.user?.email || payload.email };
   }
 
+  if (payload.action === 'registerCustomer') {
+    const email = String(payload.email || '').trim().toLowerCase();
+    const password = String(payload.password || '');
+    const name = String(payload.name || '').trim();
+    const phone = String(payload.phone || '').trim();
+    const storeSlug = String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase();
+    if (!email.includes('@') || password.length < 12 || !name) {
+      throw new Error('Ingresa nombre, correo válido y contraseña de al menos 12 caracteres.');
+    }
+    if (email === 'ncodeworldoficial@gmail.com') {
+      throw new Error('La cuenta maestra debe registrarse desde el acceso de Negocios.');
+    }
+    let session;
+    try {
+      session = await supabaseAuth('signup', {
+        email,
+        password,
+        data: {
+          account_type: 'person',
+          store_slug: storeSlug,
+          full_name: name,
+          phone
+        }
+      });
+    } catch (error) {
+      if (/already registered|already exists/i.test(error.message)) {
+        throw new Error('Ese correo ya tiene cuenta. Inicia sesión con el acceso de Personas.');
+      }
+      throw error;
+    }
+    if (!session.access_token) return { confirmationRequired: true };
+    const rows = await supabaseRequest('rpc/register_customer_account', {
+      method: 'POST',
+      token: session.access_token,
+      body: { p_store_slug: storeSlug, p_name: name, p_phone: phone }
+    });
+    const profile = Array.isArray(rows) ? rows[0] : rows;
+    if (!profile?.display_name) throw new Error('La cuenta se creó, pero no se confirmó el perfil de cliente.');
+    return { token: session.access_token, profile: { name: profile.display_name, phone: profile.phone || '' } };
+  }
+
+  if (payload.action === 'customerLogin') {
+    const session = await supabaseAuth('token?grant_type=password', {
+      email: String(payload.email || '').trim().toLowerCase(),
+      password: payload.password
+    });
+    if (!session.access_token) throw new Error('Correo o contraseña incorrectos.');
+    const rows = await supabaseRequest('rpc/get_customer_account', {
+      method: 'POST',
+      token: session.access_token,
+      body: { p_store_slug: String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase() }
+    });
+    const profile = Array.isArray(rows) ? rows[0] : rows;
+    if (!profile?.display_name) throw new Error('Esta cuenta no tiene perfil de Persona para esta tienda.');
+    return { token: session.access_token, profile: { name: profile.display_name, phone: profile.phone || '' } };
+  }
+
+  if (payload.action === 'customerSession') {
+    if (!payload.token) throw new Error('La sesión de cliente venció.');
+    const rows = await supabaseRequest('rpc/get_customer_account', {
+      method: 'POST',
+      token: payload.token,
+      body: { p_store_slug: String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase() }
+    });
+    const profile = Array.isArray(rows) ? rows[0] : rows;
+    if (!profile?.display_name) throw new Error('No existe un perfil de cliente para esta tienda.');
+    return { profile: { name: profile.display_name, phone: profile.phone || '' } };
+  }
+
   if (payload.action === 'onboard') {
     const config = payload.config || {};
     if (!String(config.adminEmail || '').includes('@') || String(config.password || '').length < 12) {
@@ -582,7 +702,11 @@ async function supabasePostAction(payload) {
       session = await supabaseAuth('signup', {
         email: config.adminEmail,
         password: config.password,
-        data: { store_name: config.storeName || 'Mi tienda', full_name: config.storeName || 'Mi tienda' }
+        data: {
+          account_type: 'business',
+          store_name: config.storeName || 'Mi tienda',
+          full_name: config.storeName || 'Mi tienda'
+        }
       });
     } catch (error) {
       if (/already registered|already exists/i.test(error.message)) {
@@ -594,6 +718,7 @@ async function supabasePostAction(payload) {
       throw new Error('La cuenta fue creada. Confirma el correo y luego pulsa «Ya tengo una cuenta · Iniciar sesión».');
     }
     const context = await supabaseStoreContext(session.access_token);
+    const isMasterAccount = String(config.adminEmail || '').trim().toLowerCase() === 'ncodeworldoficial@gmail.com';
     const logoUrl = config.logoImage
       ? (await supabaseUploadImage(session.access_token, context.store.id, config.logoImage)).imageUrl
       : (normalizePublicImageUrl(config.logo) || null);
@@ -602,7 +727,7 @@ async function supabasePostAction(payload) {
       token: session.access_token,
       headersExtra: { Prefer: 'return=representation' },
       body: {
-        name: config.storeName || 'Mi tienda',
+        name: isMasterAccount ? context.store.name : config.storeName || 'Mi tienda',
         brand_initials: config.initials || 'NTW',
         whatsapp: config.whatsapp || '3212325713',
         currency: config.currency || 'COP',
@@ -613,15 +738,19 @@ async function supabasePostAction(payload) {
         banner_title: config.bannerTitle || 'Tu tienda, a tu estilo.',
         banner_subtitle: config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
         require_customer_details: config.requireCustomerDetails === true,
+        brand_heading_font: config.headingFont === 'rounded' ? 'rounded' : 'sans',
+        brand_texture_url: config.textureUrl || null,
+        instagram_url: config.instagramUrl || null,
+        tiktok_url: config.tiktokUrl || null,
         primary_color: config.primaryColor || '#111310',
         accent_color: config.accentColor || '#c8f169',
         footer: config.footer || '',
         payment_provider: config.paymentProvider || 'manual',
+        public_payment_link: normalizePublicLink(config.paymentLink) || null,
         payment_config: {
           account: config.paymentAccount || '',
           instructions: config.paymentInstructions || '',
-          receipt_whatsapp: config.paymentReceiptWhatsapp !== false,
-          stripe_account_id: config.paymentStripeAccountId || ''
+          receipt_whatsapp: config.paymentReceiptWhatsapp !== false
         },
         onboarding_complete: true
       }
@@ -646,6 +775,55 @@ async function supabasePostAction(payload) {
   const context = await supabaseStoreContext(payload.token);
   const storeId = context.store.id;
   switch (payload.action) {
+    case 'setStorePlan': {
+      const plan = payload.plan === 'pro' ? 'pro' : 'standard';
+      const expiresAt = plan === 'pro' ? payload.planExpiresAt : null;
+      await supabaseRequest('rpc/set_store_plan', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_id: payload.storeId,
+          p_plan: plan,
+          p_plan_expires_at: expiresAt
+        }
+      });
+      return { updated: true, plan, planExpiresAt: expiresAt };
+    }
+    case 'saveSupplier': {
+      const supplier = payload.supplier || {};
+      const row = {
+        store_id: storeId,
+        name: String(supplier.name || '').trim(),
+        contact_name: String(supplier.contactName || '').trim(),
+        phone: String(supplier.phone || '').trim(),
+        email: String(supplier.email || '').trim(),
+        notes: String(supplier.notes || '').trim(),
+        active: supplier.active !== false,
+        updated_at: new Date().toISOString()
+      };
+      const rows = supplier.id
+        ? await supabaseRequest(`store_suppliers?store_id=eq.${storeId}&id=eq.${encodeURIComponent(supplier.id)}&select=*`, {
+          method: 'PATCH',
+          token: payload.token,
+          headersExtra: { Prefer: 'return=representation' },
+          body: row
+        })
+        : await supabaseRequest('store_suppliers?select=*', {
+          method: 'POST',
+          token: payload.token,
+          headersExtra: { Prefer: 'return=representation' },
+          body: [row]
+        });
+      if (!rows?.length) throw new Error('Supabase no confirmó el guardado del proveedor.');
+      return { supplier: rows[0] };
+    }
+    case 'deleteSupplier':
+      await supabaseRequest(`store_suppliers?store_id=eq.${storeId}&id=eq.${encodeURIComponent(payload.id)}`, {
+        method: 'DELETE',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=minimal' }
+      });
+      return { deleted: true };
     case 'saveProduct': {
       const product = payload.product || {};
       const row = {
@@ -873,7 +1051,7 @@ async function supabasePostAction(payload) {
     }
     case 'saveConfig': {
       const config = payload.config || {};
-      const savedStores = await supabaseRequest(`stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,whatsapp,currency`, {
+      const savedStores = await supabaseRequest(`stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,whatsapp,currency,public_payment_link`, {
         method: 'PATCH',
         token: payload.token,
         headersExtra: { Prefer: 'return=representation' },
@@ -889,15 +1067,19 @@ async function supabasePostAction(payload) {
           banner_title: config.bannerTitle || 'Tu tienda, a tu estilo.',
           banner_subtitle: config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.',
           require_customer_details: config.requireCustomerDetails === true,
+          brand_heading_font: config.headingFont === 'rounded' ? 'rounded' : 'sans',
+          brand_texture_url: config.textureUrl || null,
+          instagram_url: config.instagramUrl || null,
+          tiktok_url: config.tiktokUrl || null,
           primary_color: config.primaryColor || '#111310',
           accent_color: config.accentColor || '#c8f169',
           footer: config.footer || '',
           payment_provider: config.paymentProvider || 'manual',
+          public_payment_link: normalizePublicLink(config.paymentLink) || null,
           payment_config: {
             account: config.paymentAccount || '',
             instructions: config.paymentInstructions || '',
-            receipt_whatsapp: config.paymentReceiptWhatsapp !== false,
-            stripe_account_id: config.paymentStripeAccountId || ''
+            receipt_whatsapp: config.paymentReceiptWhatsapp !== false
           },
           onboarding_complete: true
         }

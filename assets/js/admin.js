@@ -1,4 +1,4 @@
-import { applyBrandContrast, getAdminData, getContrastText, getPublicData, normalizePublicImageUrl, postAction } from './api.js';
+import { applyBrandContrast, getAdminData, getContrastText, getPublicData, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -6,6 +6,9 @@ const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
+let settingsPreviewTextureFile = null;
+let settingsPreviewTextureUrl = '';
+let suggestedLogoPalette = null;
 let scannerStream = null;
 let scannerTimer = 0;
 let scannerDetector = null;
@@ -25,6 +28,70 @@ function colorLuminance(hex) {
 function contrastRatio(first, second) {
   const values = [colorLuminance(first), colorLuminance(second)].sort((a, b) => b - a);
   return (values[0] + 0.05) / (values[1] + 0.05);
+}
+function rgbToHsl(red, green, blue) {
+  const [r, g, b] = [red, green, blue].map(value => value / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  let hue = 0;
+  let saturation = 0;
+  const lightness = (max + min) / 2;
+  if (delta) {
+    saturation = delta / (1 - Math.abs(2 * lightness - 1));
+    if (max === r) hue = ((g - b) / delta) % 6;
+    else if (max === g) hue = (b - r) / delta + 2;
+    else hue = (r - g) / delta + 4;
+    hue = (hue * 60 + 360) % 360;
+  }
+  return [hue, saturation, lightness];
+}
+function hslToHex(hue, saturation, lightness) {
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const section = hue / 60;
+  const second = chroma * (1 - Math.abs(section % 2 - 1));
+  const [red, green, blue] = section < 1 ? [chroma, second, 0]
+    : section < 2 ? [second, chroma, 0]
+      : section < 3 ? [0, chroma, second]
+        : section < 4 ? [0, second, chroma]
+          : section < 5 ? [second, 0, chroma] : [chroma, 0, second];
+  const offset = lightness - chroma / 2;
+  return `#${[red, green, blue].map(value => Math.round((value + offset) * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+async function suggestPaletteFromLogo(file) {
+  if (!file || file.type !== 'image/png') throw new Error('Selecciona un logo PNG para extraer su paleta.');
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = 48;
+  canvas.height = 48;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Este navegador no permite analizar la imagen.');
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const colors = new Map();
+  for (let index = 0; index < pixels.length; index += 4) {
+    if (pixels[index + 3] < 100) continue;
+    const channels = [pixels[index], pixels[index + 1], pixels[index + 2]];
+    if (Math.max(...channels) < 28) continue;
+    const key = channels.map(value => Math.round(value / 32)).join(',');
+    const color = colors.get(key) || { count: 0, channels: channels.map(value => Math.round(value / 32) * 32) };
+    color.count += 1;
+    colors.set(key, color);
+  }
+  const dominant = [...colors.values()].sort((first, second) => second.count - first.count)[0];
+  if (!dominant) throw new Error('No se encontraron colores visibles en el PNG.');
+  const [hue, saturation] = rgbToHsl(...dominant.channels);
+  const primary = hslToHex(hue, Math.max(0.16, saturation * 0.42), 0.11);
+  let accent = '#C8F169';
+  for (let lightness = 0.56; lightness <= 0.9; lightness += 0.02) {
+    const candidate = hslToHex(hue, Math.max(0.66, saturation), lightness);
+    if (contrastRatio(candidate, primary) >= 3 && contrastRatio(candidate, getContrastText(candidate)) >= 4.5) {
+      accent = candidate;
+      break;
+    }
+  }
+  return { primary, accent };
 }
 function showBrandLogo(container, logoUrl, initials, storeName) {
   if (!container) return;
@@ -82,7 +149,7 @@ function activeTab(name) {
   if (name === 'pos') renderPosProducts();
   if (name === 'deliveries') renderDeliveryView();
 }
-function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], couriers: [], deliveries: [], config: {} }; }
+function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], config: {} }; }
 function renderCashSession() {
   const open = (currentData().cashSessions || []).find(session => session.status === 'open');
   state.cashSessionId = open?.id || '';
@@ -252,6 +319,11 @@ function renderSettings() {
   form.elements.currency.value = config.currency || 'COP';
   form.elements.logo.value = config.logo || '';
   form.elements.logoFile.value = '';
+  form.elements.textureUrl.value = config.textureUrl || '';
+  form.elements.textureFile.value = '';
+  form.elements.headingFont.value = config.headingFont || 'sans';
+  form.elements.instagramUrl.value = config.instagramUrl || '';
+  form.elements.tiktokUrl.value = config.tiktokUrl || '';
   form.elements.footer.value = config.footer || '';
   form.elements.bannerTitle.value = config.bannerTitle || 'Tu tienda, a tu estilo.';
   form.elements.bannerSubtitle.value = config.bannerSubtitle || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
@@ -265,15 +337,77 @@ function renderSettings() {
   form.elements.paymentAccount.value = config.paymentAccount || '';
   form.elements.paymentInstructions.value = config.paymentInstructions || '';
   form.elements.paymentReceiptWhatsapp.checked = config.paymentReceiptWhatsapp !== false;
-  form.elements.paymentStripeAccountId.value = config.paymentStripeAccountId || '';
+  form.elements.paymentLink.value = config.paymentLink || '';
+  const hasPro = config.plan === 'pro' || config.masterAccount === true;
+  document.querySelectorAll('#settings-form [data-pro-feature]').forEach(label => {
+    const canClearExistingPaymentLink = label.dataset.proFeature === 'bold-payments' && Boolean(config.paymentLink);
+    label.querySelectorAll('input,select,textarea,button').forEach(control => { control.disabled = !hasPro && !canClearExistingPaymentLink; });
+    label.classList.toggle('feature-locked', !hasPro && !canClearExistingPaymentLink);
+  });
+  [...form.elements.paymentProvider.options].forEach(option => {
+    option.disabled = option.value === 'stripe' || (!hasPro && option.value !== 'manual');
+  });
+  renderPlanOverview();
+  renderSuppliers();
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   showBrandLogo(document.querySelector('.site-header .brand-mark'), config.logo, config.initials, config.storeName);
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
   applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
   document.documentElement.dataset.theme = config.theme || 'minimal';
+  document.documentElement.dataset.brandFont = config.headingFont === 'rounded' ? 'rounded' : 'sans';
   syncSettingsPreview();
   renderChannelLinks();
+}
+function renderPlanOverview() {
+  const config = currentData().config || {};
+  const isMaster = config.masterAccount === true;
+  const isPro = config.plan === 'pro';
+  $('#current-plan-badge').textContent = isMaster ? 'NTW maestra · Pro' : isPro ? 'Pro' : 'Estándar';
+  $('#current-plan-summary').textContent = isMaster
+    ? 'Esta cuenta tiene acceso Pro sin paywall en nico-the-world. Puede administrar los planes, pero no acceder a productos, proveedores ni datos privados de otras tiendas.'
+    : isPro
+      ? `Pro activo${config.planExpiresAt ? ` hasta ${fmtDate(config.planExpiresAt)}` : ''}. Los límites y permisos se aplican en Supabase.`
+      : 'Plan Estándar activo. Límites y funciones se aplican en Supabase; contacta a NTW POS para solicitar una activación Pro.';
+  const form = $('#platform-plan-form');
+  form.classList.toggle('hidden', !isMaster);
+  if (!isMaster) return;
+  const select = form.elements.storeId;
+  const selectedId = select.value;
+  const plans = currentData().platformPlans || [];
+  select.innerHTML = plans.map(item => `<option value="${esc(item.storeId)}">${esc(item.slug)} · ${item.plan === 'pro' ? 'Pro' : 'Estándar'}</option>`).join('');
+  if (plans.some(item => item.storeId === selectedId)) select.value = selectedId;
+  else if (plans.length) select.value = plans[0].storeId;
+  const selectedPlan = plans.find(item => item.storeId === select.value);
+  if (selectedPlan) {
+    form.elements.plan.value = selectedPlan.plan;
+    form.elements.expiresAt.value = calendarDate(selectedPlan.planExpiresAt);
+  }
+  syncPlanExpiryRequirement();
+}
+function syncPlanExpiryRequirement() {
+  const form = $('#platform-plan-form');
+  const isPro = form.elements.plan.value === 'pro';
+  form.elements.expiresAt.required = isPro;
+  form.elements.expiresAt.disabled = !isPro;
+}
+function renderSuppliers() {
+  const canManage = ['owner', 'admin'].includes(currentData().role);
+  document.querySelectorAll('[data-tab="suppliers"], #tab-suppliers').forEach(node => node.classList.toggle('hidden', !canManage));
+  if (!canManage) {
+    if ($('#tab-suppliers').classList.contains('active')) activeTab('dashboard');
+    return;
+  }
+  const suppliers = currentData().suppliers || [];
+  const hasPro = currentData().config?.plan === 'pro' || currentData().config?.masterAccount === true;
+  $('#supplier-capacity').textContent = `${suppliers.length} / ${hasPro ? '1.000' : '20'} proveedores`;
+  $('#supplier-rows').innerHTML = suppliers.length ? suppliers.map(supplier => `<tr><td>${esc(supplier.name)}</td><td>${esc(supplier.contactName || '—')}</td><td>${esc(supplier.phone || '—')}</td><td>${esc(supplier.email || '—')}</td><td><span class="status-pill ${supplier.active ? 'active' : 'inactive'}">${supplier.active ? 'Activo' : 'Inactivo'}</span></td><td><button class="small-action" data-edit-supplier="${esc(supplier.id)}">Editar</button> <button class="small-action" data-delete-supplier="${esc(supplier.id)}">Eliminar</button></td></tr>`).join('') : '<tr><td colspan="6">Aún no hay proveedores registrados para esta tienda.</td></tr>';
+}
+function resetSupplierForm() {
+  const form = $('#supplier-form');
+  form.reset();
+  form.elements.id.value = '';
+  form.elements.active.checked = true;
 }
 
 function promotionText(promotion) {
@@ -385,6 +519,20 @@ function syncSettingsPreview() {
     settingsPreviewLogoUrl = file ? URL.createObjectURL(file) : '';
   }
   const logoUrl = settingsPreviewLogoUrl || normalizePublicImageUrl(form.elements.logo.value);
+  const textureFile = form.elements.textureFile.files[0] || null;
+  if (textureFile !== settingsPreviewTextureFile) {
+    if (settingsPreviewTextureUrl) URL.revokeObjectURL(settingsPreviewTextureUrl);
+    settingsPreviewTextureFile = textureFile;
+    settingsPreviewTextureUrl = textureFile ? URL.createObjectURL(textureFile) : '';
+  }
+  const inputTextureUrl = settingsPreviewTextureUrl || normalizePublicImageUrl(form.elements.textureUrl.value);
+  let safeTextureUrl = '';
+  if (inputTextureUrl) {
+    try {
+      const textureUrl = new URL(inputTextureUrl, location.href);
+      if (textureUrl.protocol === 'https:' || textureUrl.origin === location.origin) safeTextureUrl = textureUrl.href;
+    } catch { /* An empty or malformed optional URL disables the preview texture. */ }
+  }
   const theme = form.elements.theme.value || 'minimal';
   const primary = form.elements.primaryColor.value || '#334155';
   const accent = form.elements.accentColor.value || '#C8F169';
@@ -396,6 +544,9 @@ function syncSettingsPreview() {
   const surfaceRatio = contrastRatio(previewSurface, previewText);
   const primaryRatio = contrastRatio(primary, primaryText);
   preview.dataset.theme = theme;
+  preview.dataset.headingFont = form.elements.headingFont.value || 'sans';
+  preview.dataset.textureEnabled = String(Boolean(safeTextureUrl));
+  preview.style.setProperty('--preview-texture-image', safeTextureUrl ? `url(${JSON.stringify(safeTextureUrl)})` : 'none');
   preview.style.setProperty('--brand-primary', primary);
   preview.style.setProperty('--brand-accent', accent);
   preview.style.setProperty('--brand-accent-ink', accentText);
@@ -444,6 +595,9 @@ function formClearLogoFile(form) {
   if (settingsPreviewLogoUrl) URL.revokeObjectURL(settingsPreviewLogoUrl);
   settingsPreviewFile = null;
   settingsPreviewLogoUrl = '';
+  suggestedLogoPalette = null;
+  $('#apply-logo-palette').disabled = true;
+  $('#logo-palette-status').textContent = 'Sube un logo PNG para sugerir una paleta derivada.';
 }
 function syncPromotionMediaGuidance() {
   const form = $('#promotion-form');
@@ -622,6 +776,7 @@ async function filePayload(file, kind = 'product') {
   if (!file) return '';
   if (file.size > 2 * 1024 * 1024) throw new Error('La imagen debe pesar menos de 2 MB.');
   if (kind === 'logo' && file.type !== 'image/png') throw new Error('El logo debe ser PNG para conservar la transparencia.');
+  if (kind === 'texture' && file.type !== 'image/png') throw new Error('La textura decorativa debe ser PNG.');
   if (kind !== 'logo' && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) throw new Error('Formato permitido: JPG, PNG, WebP o GIF.');
   if (file.type === 'image/png') {
     const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
@@ -785,12 +940,15 @@ function showAdmin() {
   $('#admin-layout').classList.remove('hidden');
   $('#logout').classList.remove('hidden');
 }
-async function loadPublicConfig() {
+async function loadPublicConfig(businessRegistrationRequested = false) {
   const data = await getPublicData();
   const config = data.config || {};
   $('#demo-login-note').classList.toggle('hidden', !data.demo);
   if (config.onboardingComplete) {
-    if (!state.token) showLogin();
+    if (!state.token) {
+      if (businessRegistrationRequested) showOnboarding();
+      else showLogin();
+    }
   } else showOnboarding();
 }
 function init() {
@@ -859,8 +1017,7 @@ function init() {
         paymentProvider: fields.paymentProvider,
         paymentAccount: fields.paymentAccount.trim(),
         paymentInstructions: fields.paymentInstructions.trim(),
-        paymentReceiptWhatsapp: form.elements.paymentReceiptWhatsapp.checked,
-        paymentStripeAccountId: fields.paymentStripeAccountId.trim()
+        paymentReceiptWhatsapp: form.elements.paymentReceiptWhatsapp.checked
       };
       const file = form.elements.logoFile.files[0];
       if (file) config.logoImage = await filePayload(file, 'logo');
@@ -869,7 +1026,7 @@ function init() {
       state.token = result.token;
       sessionStorage.setItem(TOKEN_KEY, state.token);
       form.reset();
-      form.elements.storeName.value = 'Nico the World';
+      form.elements.storeName.value = 'Mi negocio';
       form.elements.initials.value = 'NTW';
       form.elements.currency.value = 'COP';
       form.elements.theme.value = 'oscuro';
@@ -1342,6 +1499,83 @@ function init() {
       toast('Pedido actualizado.');
     });
   });
+  $('#supplier-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const fields = Object.fromEntries(new FormData(form).entries());
+      await mutate({ action: 'saveSupplier', supplier: {
+        id: fields.id || '',
+        name: fields.name.trim(),
+        contactName: fields.contactName.trim(),
+        phone: fields.phone.trim(),
+        email: fields.email.trim(),
+        notes: fields.notes.trim(),
+        active: form.elements.active.checked
+      } });
+      resetSupplierForm();
+      await refreshData();
+      toast('Proveedor guardado para esta tienda.');
+    });
+  });
+  $('#reset-supplier').addEventListener('click', resetSupplierForm);
+  $('#supplier-rows').addEventListener('click', async event => {
+    const editButton = event.target.closest('[data-edit-supplier]');
+    const deleteButton = event.target.closest('[data-delete-supplier]');
+    const supplier = currentData().suppliers.find(item => item.id === (editButton?.dataset.editSupplier || deleteButton?.dataset.deleteSupplier));
+    if (!supplier) return;
+    if (editButton) {
+      const form = $('#supplier-form');
+      form.elements.id.value = supplier.id;
+      form.elements.name.value = supplier.name;
+      form.elements.contactName.value = supplier.contactName;
+      form.elements.phone.value = supplier.phone;
+      form.elements.email.value = supplier.email;
+      form.elements.notes.value = supplier.notes;
+      form.elements.active.checked = supplier.active;
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (deleteButton && confirm(`¿Eliminar el proveedor «${supplier.name}» de esta tienda?`)) {
+      await withBusy(deleteButton, async () => {
+        await mutate({ action: 'deleteSupplier', id: supplier.id });
+        await refreshData();
+        toast('Proveedor eliminado.');
+      });
+    }
+  });
+  $('#platform-plan-form').addEventListener('change', event => {
+    const form = event.currentTarget;
+    if (event.target.name === 'storeId') {
+      const plan = currentData().platformPlans.find(item => item.storeId === form.elements.storeId.value);
+      if (plan) {
+        form.elements.plan.value = plan.plan;
+        form.elements.expiresAt.value = calendarDate(plan.planExpiresAt);
+      }
+    } else if (event.target.name === 'plan' && event.target.value === 'pro' && !form.elements.expiresAt.value) {
+      const expires = new Date();
+      expires.setDate(expires.getDate() + 30);
+      form.elements.expiresAt.value = `${expires.getFullYear()}-${String(expires.getMonth() + 1).padStart(2, '0')}-${String(expires.getDate()).padStart(2, '0')}`;
+    }
+    syncPlanExpiryRequirement();
+  });
+  $('#platform-plan-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const plan = form.elements.plan.value;
+      const date = form.elements.expiresAt.value;
+      const expiresAt = plan === 'pro' && date ? new Date(`${date}T23:59:59.000Z`).toISOString() : null;
+      if (plan === 'pro' && !expiresAt) throw new Error('Selecciona una fecha de vencimiento para Pro.');
+      await mutate({
+        action: 'setStorePlan',
+        storeId: form.elements.storeId.value,
+        plan,
+        planExpiresAt: expiresAt
+      });
+      await refreshData();
+      toast('Plan actualizado en Supabase.');
+    });
+  });
   document.querySelectorAll('[data-delivery-view]').forEach(button =>
     button.addEventListener('click', () => setDeliveryView(button.dataset.deliveryView))
   );
@@ -1361,6 +1595,16 @@ function init() {
     } else if (share) shareChannel(share.dataset.shareChannel);
   });
   $('#settings-form').addEventListener('click', event => {
+    const logoPaletteButton = event.target.closest('#apply-logo-palette');
+    if (logoPaletteButton && suggestedLogoPalette) {
+      const form = $('#settings-form');
+      form.elements.theme.value = 'oscuro';
+      form.elements.primaryColor.value = suggestedLogoPalette.primary;
+      form.elements.accentColor.value = suggestedLogoPalette.accent;
+      $('#logo-palette-status').textContent = `Paleta del logo aplicada · fondo ${suggestedLogoPalette.primary} · acento ${suggestedLogoPalette.accent}.`;
+      syncSettingsPreview();
+      return;
+    }
     const button = event.target.closest('[data-palette]');
     if (!button) return;
     const palettes = {
@@ -1386,22 +1630,47 @@ function init() {
       config.bannerTitle = config.bannerTitle.trim() || 'Tu tienda, a tu estilo.';
       config.bannerSubtitle = config.bannerSubtitle.trim() || 'Productos seleccionados, precios claros y disponibilidad actualizada.';
       config.storeLayout = config.storeLayout || 'cards';
+      config.headingFont = form.elements.headingFont.value || 'sans';
       config.requireCustomerDetails = form.elements.requireCustomerDetails.checked;
       config.paymentReceiptWhatsapp = form.elements.paymentReceiptWhatsapp.checked;
+      if (currentData().config?.plan !== 'pro' && currentData().config?.masterAccount !== true) {
+        config.headingFont = currentData().config.headingFont || 'sans';
+        config.textureUrl = currentData().config.textureUrl || '';
+        config.instagramUrl = currentData().config.instagramUrl || '';
+        config.tiktokUrl = currentData().config.tiktokUrl || '';
+      }
+      config.textureUrl = normalizePublicImageUrl(String(config.textureUrl || '').trim());
+      const rawInstagramUrl = String(config.instagramUrl || '').trim();
+      const rawTiktokUrl = String(config.tiktokUrl || '').trim();
+      config.instagramUrl = normalizePublicLink(rawInstagramUrl);
+      config.tiktokUrl = normalizePublicLink(rawTiktokUrl);
+      if (rawInstagramUrl && !config.instagramUrl) throw new Error('La URL de Instagram debe comenzar por https://.');
+      if (rawTiktokUrl && !config.tiktokUrl) throw new Error('La URL de TikTok debe comenzar por https://.');
       const logoFile = form.elements.logoFile.files[0];
+      const textureFile = form.elements.textureFile.files[0];
       delete config.logoFile;
+      delete config.textureFile;
       if (logoFile) config.logo = await uploadImage(logoFile, 'logo');
+      if (textureFile) {
+        config.textureUrl = await uploadImage(textureFile, 'texture');
+        form.elements.textureUrl.value = config.textureUrl;
+      }
       await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
-      const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentStripeAccountId'];
+      const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
       const paymentReceiptMismatch = saved.paymentReceiptWhatsapp !== config.paymentReceiptWhatsapp;
       if (mismatchedField || paymentReceiptMismatch) throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || 'paymentReceiptWhatsapp'}». Revisa permisos y vuelve a intentarlo.`);
       form.elements.logoFile.value = '';
+      form.elements.textureFile.value = '';
       settingsPreviewFile = null;
       if (settingsPreviewLogoUrl) URL.revokeObjectURL(settingsPreviewLogoUrl);
       settingsPreviewLogoUrl = '';
+      settingsPreviewTextureFile = null;
+      if (settingsPreviewTextureUrl) URL.revokeObjectURL(settingsPreviewTextureUrl);
+      settingsPreviewTextureUrl = '';
+      syncSettingsPreview();
       $('#settings-note').textContent = 'Configuración guardada correctamente.';
       toast('Configuración guardada.');
     });
@@ -1411,13 +1680,32 @@ function init() {
     syncSettingsPreview();
   });
   $('#settings-form').addEventListener('change', syncSettingsPreview);
+  $('#settings-form').elements.logoFile.addEventListener('change', async event => {
+    const file = event.currentTarget.files[0];
+    suggestedLogoPalette = null;
+    $('#apply-logo-palette').disabled = true;
+    if (!file) {
+      $('#logo-palette-status').textContent = 'Sube un logo PNG para sugerir una paleta derivada.';
+      return;
+    }
+    $('#logo-palette-status').textContent = 'Analizando colores del PNG…';
+    try {
+      suggestedLogoPalette = await suggestPaletteFromLogo(file);
+      $('#apply-logo-palette').disabled = false;
+      $('#logo-palette-status').textContent = `Paleta sugerida: ${suggestedLogoPalette.primary} + ${suggestedLogoPalette.accent}. Aplícala para revisar contraste.`;
+    } catch (error) {
+      $('#logo-palette-status').textContent = error.message;
+    }
+  });
   $('#sales-rows').addEventListener('click', event => {
     const button = event.target.closest('[data-receipt]');
     if (!button) return;
     const sale = currentData().sales.find(item => item.id === button.dataset.receipt);
     if (sale) sendReceipt(sale);
   });
-  const initialLoad = recoveryToken ? Promise.resolve() : loadPublicConfig();
+  const initialLoad = recoveryToken
+    ? Promise.resolve()
+    : loadPublicConfig(queryParams.get('registro') === 'negocio');
   initialLoad.then(() => {
     if (recoveryToken) showPasswordReset();
     else if (state.token) refreshData().then(showAdmin).catch(() => showLogin());

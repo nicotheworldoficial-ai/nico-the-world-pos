@@ -1,10 +1,11 @@
-import { applyBrandContrast, getPublicData, getPublicPromotions } from './api.js';
+import { applyBrandContrast, getPublicData, getPublicPromotions, normalizePublicImageUrl, normalizePublicLink } from './api.js';
+import { initAudienceUI } from './audience.js';
 
 const $ = selector => document.querySelector(selector);
 let products = [];
 let promotions = [];
 let config = {};
-let mode = 'wholesale';
+let mode = 'retail';
 let layout = 'tarjetas-ntw';
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
@@ -43,7 +44,7 @@ function requestPromotion(promotionId, card) {
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 }
 function render() {
-  const title = mode === 'wholesale' ? 'MAYORISTA + PRECIO SUGERIDO' : mode === 'retail' ? 'PRECIOS AL DETAL' : 'DISPONIBILIDAD · SIN PRECIOS';
+  const title = mode === 'wholesale' ? 'NEGOCIOS / DISTRIBUIDORES · MAYORISTA + SUGERIDO' : mode === 'retail' ? 'PERSONAS / COMPRA · PRECIOS AL DETAL' : 'DISPONIBILIDAD · SIN PRECIOS';
   $('#catalog-subtitle').textContent = title;
   const items = $('#catalog-items');
   items.classList.add('is-transitioning');
@@ -55,7 +56,12 @@ function render() {
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
-  document.querySelectorAll('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === mode)));
+  document.querySelectorAll('[data-mode]').forEach(button => {
+    const selected = button.dataset.audienceMode
+      ? button.dataset.audienceMode === document.documentElement.dataset.audience
+      : button.dataset.mode === mode;
+    button.setAttribute('aria-pressed', String(selected));
+  });
   document.documentElement.dataset.catalogLayout = layout;
   if (layout === 'tabla-mayorista') {
     const priceHeaders = mode === 'wholesale' ? '<th>Mayorista</th><th>Sugerido</th>' : mode === 'retail' ? '<th>Detal</th>' : '<th>Disponibilidad</th>';
@@ -79,6 +85,7 @@ function render() {
 function shareUrl() {
   const url = new URL(location.href);
   url.searchParams.set('modo', mode);
+  url.searchParams.set('audiencia', document.documentElement.dataset.audience || 'personas');
   url.searchParams.set('layout', layout);
   return url.toString();
 }
@@ -95,23 +102,51 @@ function whatsappShare() {
 function applyCatalogBrand() {
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   document.querySelectorAll('.brand-mark').forEach(node => { node.textContent = config.initials || 'NTW'; });
-  document.querySelectorAll('[data-store-brand-mark]').forEach(mark => mark.classList.toggle('hidden', Boolean(config.logo)));
   const mark = $('#catalog-store-mark');
   const headerLogo = $('#catalog-store-logo');
-  if (config.logo) {
-    headerLogo.src = config.logo;
-    headerLogo.alt = `Logo de ${config.storeName || 'la tienda'}`;
-    headerLogo.onerror = () => {
-      headerLogo.classList.add('hidden');
-      mark.classList.remove('hidden');
-    };
-  } else {
-    headerLogo.removeAttribute('src');
-    headerLogo.alt = '';
-  }
-  headerLogo.classList.toggle('hidden', !config.logo);
+  const footerMark = $('#catalog-footer-mark');
+  const footerLogo = $('#catalog-footer-logo');
+  [[headerLogo, mark], [footerLogo, footerMark]].forEach(([logo, brandMark]) => {
+    if (config.logo) {
+      logo.src = config.logo;
+      logo.alt = `Logo de ${config.storeName || 'la tienda'}`;
+      logo.onerror = () => {
+        logo.classList.add('hidden');
+        brandMark.classList.remove('hidden');
+      };
+      logo.classList.remove('hidden');
+      brandMark.classList.add('hidden');
+    } else {
+      logo.removeAttribute('src');
+      logo.alt = '';
+      logo.classList.add('hidden');
+      brandMark.classList.remove('hidden');
+    }
+  });
   $('#catalog-banner-title').textContent = config.bannerTitle || 'Tu tienda, a tu estilo.';
   $('#catalog-store-subtitle').textContent = config.bannerSubtitle || 'Productos y disponibilidad sincronizados con la tienda.';
+  $('[data-footer-note]').textContent = config.footer || 'Vape shop · Venta exclusiva para mayores de edad.';
+  const footerPhone = String(config.whatsapp || '').replace(/\D/g, '');
+  const footerWhatsApp = $('[data-footer-whatsapp]');
+  footerWhatsApp.href = footerPhone ? `https://wa.me/${footerPhone}?text=${encodeURIComponent(`Hola, quiero información de ${config.storeName || 'la tienda'}.`)}` : '#';
+  footerWhatsApp.classList.toggle('hidden', !footerPhone);
+  let hasSocialLink = false;
+  [['instagram', config.instagramUrl], ['tiktok', config.tiktokUrl]].forEach(([network, link]) => {
+    const anchor = $(`[data-footer-social="${network}"]`);
+    const safeLink = normalizePublicLink(link);
+    anchor.href = safeLink || '#';
+    anchor.classList.toggle('hidden', !safeLink);
+    hasSocialLink = hasSocialLink || Boolean(safeLink);
+  });
+  $('[data-footer-social-empty]').classList.toggle('hidden', hasSocialLink);
+  document.documentElement.dataset.brandFont = config.headingFont === 'rounded' ? 'rounded' : 'sans';
+  let textureUrl = '';
+  try {
+    const candidate = new URL(normalizePublicImageUrl(config.textureUrl));
+    if (candidate.protocol === 'https:' || candidate.origin === location.origin) textureUrl = candidate.href;
+  } catch { /* An unset or invalid optional texture is omitted. */ }
+  document.documentElement.style.setProperty('--brand-texture-image', textureUrl ? `url(${JSON.stringify(textureUrl)})` : 'none');
+  document.body.classList.toggle('brand-texture-enabled', Boolean(textureUrl));
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
   applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169');
@@ -132,14 +167,34 @@ function init() {
   $('#year').textContent = new Date().getFullYear();
   const params = new URLSearchParams(location.search);
   if (['wholesale', 'retail', 'availability'].includes(params.get('modo'))) mode = params.get('modo');
+  if (params.get('audiencia') === 'negocios') mode = 'wholesale';
+  if (params.get('audiencia') === 'personas') mode = 'retail';
+  const audienceUI = initAudienceUI({
+    storeSlug: params.get('tienda') || params.get('store') || 'nico-the-world',
+    adminHref: '../admin/',
+    homeHref: '../',
+    defaultAudience: mode === 'wholesale' ? 'negocios' : 'personas'
+  });
+  if (!['wholesale', 'retail', 'availability'].includes(params.get('modo')) && !params.has('audiencia')) {
+    mode = audienceUI.getAudience() === 'negocios' ? 'wholesale' : 'retail';
+  }
   if (['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout'))) layout = params.get('layout');
   document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
     mode = button.dataset.mode;
-    document.querySelectorAll('[data-mode]').forEach(item => {
-      const selected = item === button;
-      item.classList.toggle('selected', selected);
-      item.setAttribute('aria-pressed', String(selected));
-    });
+    if (mode === 'availability') {
+      button.classList.add('selected');
+      button.setAttribute('aria-pressed', 'true');
+    } else {
+      document.querySelectorAll('[data-mode="availability"]').forEach(item => {
+        item.classList.remove('selected');
+        item.setAttribute('aria-pressed', 'false');
+      });
+      document.querySelectorAll('[data-audience-mode]').forEach(item => {
+        const selected = item.dataset.mode === mode;
+        item.classList.toggle('selected', selected);
+        item.setAttribute('aria-pressed', String(selected));
+      });
+    }
     render();
   }));
   document.querySelectorAll('[data-layout]').forEach(button => button.addEventListener('click', () => {
@@ -153,7 +208,12 @@ function init() {
     const button = event.target.closest('[data-request-promotion]');
     if (button) requestPromotion(button.dataset.requestPromotion, button.closest('[data-public-promotion]'));
   });
-  document.querySelectorAll('[data-mode]').forEach(button => button.classList.toggle('selected', button.dataset.mode === mode));
+  document.querySelectorAll('[data-mode]').forEach(button => {
+    const selected = button.dataset.audienceMode
+      ? button.dataset.audienceMode === audienceUI.getAudience()
+      : button.dataset.mode === mode;
+    button.classList.toggle('selected', selected);
+  });
   getPublicData().then(data => {
     products = data.products;
     config = data.config;

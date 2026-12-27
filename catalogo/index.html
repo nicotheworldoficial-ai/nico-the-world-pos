@@ -3,24 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F5F7FA">
-  <title>Catálogo | Nico the World</title>
+  <meta name="theme-color" content="#101110">
+  <title>NTW POS | Catálogo</title>
   <link rel="stylesheet" href="../assets/css/styles.css">
   <script type="module" src="../assets/js/catalogo.js"></script>
 </head>
 <body class="catalog-page">
-  <div class="age-banner">VENTA EXCLUSIVA PARA MAYORES DE EDAD <span>COLOMBIA · PRECIOS EN COP</span></div>
+  <div class="age-banner">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD <span>COLOMBIA · COP</span></div>
   <header class="site-header">
     <a class="brand" href="../"><span class="brand-mark" id="catalog-store-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="catalog-store-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>LISTA DE PRECIOS</small></span></a>
-    <nav class="main-nav"><a href="../">Tienda</a><a class="active" href="./">Catálogo</a><a href="../admin/">Administración</a></nav>
-    <a class="cart-button" href="../">Volver a tienda <b>↗</b></a>
+    <nav class="main-nav"><a href="../">Tienda</a><a class="active" href="./">Catálogo</a><a href="../admin/" class="business-only hidden" data-business-only>Administración</a></nav>
+    <div class="header-tools">
+      <div class="audience-switch" role="group" aria-label="Selecciona tu tipo de cuenta">
+        <button type="button" data-audience-mode="negocios" data-mode="wholesale" aria-pressed="false">Negocios</button>
+        <button type="button" class="selected" data-audience-mode="personas" data-mode="retail" aria-pressed="true">Personas</button>
+      </div>
+      <div class="account-actions"><a class="account-action" data-account-action="login" href="../?acceso=login">Iniciar sesión</a><a class="account-action account-action-primary" data-account-action="register" href="../?acceso=registro">Registrarse</a></div>
+    </div>
   </header>
   <main class="catalog-main">
     <div class="page-title"><div class="eyebrow">LISTA DE PRECIOS · COLOMBIA</div><h1 id="catalog-banner-title">Tu tienda, a tu estilo.</h1><p id="catalog-store-subtitle">Productos y disponibilidad sincronizados con la tienda.</p></div>
     <section class="catalog-controls">
-      <div class="price-modes" role="group" aria-label="Modo de precios">
-        <button data-mode="wholesale" class="selected" aria-pressed="true">Mayorista + sugerido</button><button data-mode="retail" aria-pressed="false">Solo detal</button><button data-mode="availability" aria-pressed="false">Solo disponibilidad</button>
-      </div>
+      <div class="price-modes" role="group" aria-label="Mostrar disponibilidad"><button data-mode="availability" aria-pressed="false">Solo disponibilidad</button></div>
       <div class="layout-modes" role="group" aria-label="Diseño del catálogo">
         <button data-layout="tarjetas-ntw" aria-pressed="true">Tarjetas NTW</button><button data-layout="tabla-mayorista" aria-pressed="false">Tabla mayorista</button><button data-layout="impresion" aria-pressed="false">Impresión / PDF</button>
       </div>
@@ -36,7 +40,18 @@
       <p class="catalog-footer" id="catalog-footer">Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.</p>
     </section>
   </main>
-  <footer class="site-footer"><a href="../">← Volver a la tienda</a><span>© <b id="year"></b> Nico the World</span><span><a href="../privacidad.html">Privacidad</a> · <a href="../terminos.html">Términos</a> · COLOMBIA · COP</span></footer>
+  <footer class="site-footer site-footer-rich">
+    <div class="footer-brand">
+      <div class="footer-brand-lockup"><span class="brand-mark" id="catalog-footer-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="catalog-footer-logo" alt=""><strong data-store-name>Nico the World</strong></div>
+      <p data-footer-note>Vape shop · Venta exclusiva para mayores de edad.</p>
+    </div>
+    <nav class="footer-column" aria-label="Productos"><h2>Productos</h2><a href="../#productos">Explorar vitrina</a><a href="./">Lista de precios</a><a href="../#promotions-section">Promociones</a></nav>
+    <nav class="footer-column" aria-label="Canales"><h2>Canales</h2><a href="../">Tienda en línea</a><a href="./">Catálogo PDF</a><a href="../domicilios/">Domicilios</a><a href="../seguimiento/">Seguimiento</a></nav>
+    <nav class="footer-column" aria-label="Recursos"><h2>Recursos</h2><a href="../#productos">Cómo comprar</a><a href="../domicilios/">Cobertura de entregas</a><a href="../admin/" class="business-only hidden" data-business-only>Administración</a></nav>
+    <div class="footer-column"><h2>Ayuda y soporte</h2><a class="footer-contact-link" data-footer-whatsapp href="#" target="_blank" rel="noopener">WhatsApp de la tienda ↗</a><p>Atención para compras al detal y por mayor.</p></div>
+    <div class="footer-column"><h2>Redes sociales</h2><a class="hidden" data-footer-social="instagram" href="#" target="_blank" rel="noopener">Instagram ↗</a><a class="hidden" data-footer-social="tiktok" href="#" target="_blank" rel="noopener">TikTok ↗</a><p data-footer-social-empty>Canales oficiales de la tienda.</p></div>
+    <div class="footer-legal"><span>© <b id="year"></b> <b data-store-name>Nico the World</b></span><span>Colombia · Precios en COP · Venta exclusiva para mayores de edad.</span></div>
+  </footer>
   <div class="toast" id="toast" role="status"></div>
 </body>
 </html>
