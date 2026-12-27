@@ -1579,7 +1579,7 @@ body.brand-texture-enabled::before {
   inset: 0;
   opacity: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, rgb(15 23 42 / 96%) 0%, rgb(15 23 42 / 88%) 52%, rgb(15 23 42 / 72%) 100%);
+  background: linear-gradient(90deg, rgb(15 23 42 / 34%) 0%, rgb(15 23 42 / 21%) 52%, rgb(15 23 42 / 8%) 100%);
 }
 .hero.has-hero-media::before { opacity: 1; }
 .hero-copy,
@@ -1589,12 +1589,32 @@ body.brand-texture-enabled::before {
 .hero.has-hero-media .hero-art { visibility: hidden; }
 .hero.has-hero-media .hero-copy p { color: var(--text); }
 .hero.has-hero-media .hero-foot { border-color: var(--line); color: var(--text); }
+.hero.has-hero-media .hero-copy h1 {
+  -webkit-text-stroke: .35px rgb(0 0 0 / 62%);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 75%), 0 0 5px rgb(0 0 0 / 50%), 0 0 10px rgb(0 0 0 / 25%);
+}
+.hero.has-hero-media .hero-copy .eyebrow,
+.hero.has-hero-media .hero-copy p,
+.hero.has-hero-media .hero-foot {
+  -webkit-text-stroke: .15px rgb(0 0 0 / 55%);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 70%), 0 0 4px rgb(0 0 0 / 35%);
+}
 html[data-theme="claro"] .hero::before {
-  background: linear-gradient(90deg, rgb(245 247 250 / 97%) 0%, rgb(245 247 250 / 91%) 52%, rgb(245 247 250 / 78%) 100%);
+  background: linear-gradient(90deg, rgb(245 247 250 / 34%) 0%, rgb(245 247 250 / 19%) 52%, rgb(245 247 250 / 7%) 100%);
 }
 html[data-theme="claro"] .hero h1,
 html[data-theme="claro"] .hero-copy p,
 html[data-theme="claro"] .hero-foot { color: var(--text); }
+html[data-theme="claro"] .hero.has-hero-media .hero-copy h1 {
+  -webkit-text-stroke: .35px rgb(255 255 255 / 88%);
+  text-shadow: 0 1px 2px rgb(255 255 255 / 88%), 0 0 5px rgb(255 255 255 / 72%), 0 0 10px rgb(255 255 255 / 40%);
+}
+html[data-theme="claro"] .hero.has-hero-media .hero-copy .eyebrow,
+html[data-theme="claro"] .hero.has-hero-media .hero-copy p,
+html[data-theme="claro"] .hero.has-hero-media .hero-foot {
+  -webkit-text-stroke: .15px rgb(255 255 255 / 78%);
+  text-shadow: 0 1px 1px rgb(255 255 255 / 78%), 0 0 4px rgb(255 255 255 / 48%);
+}
 @media (max-width: 680px) {
   .hero.has-hero-media .hero-copy { max-width: 100%; }
 }
