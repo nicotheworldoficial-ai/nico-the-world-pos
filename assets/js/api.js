@@ -449,6 +449,7 @@ export function getPromotionVideoEmbedUrl(value) {
   } catch {
     return '';
   }
+  if (!normalized) return '';
   const url = new URL(normalized);
   if (url.hostname === 'vimeo.com') {
     const videoId = url.pathname.match(/^\/(\d+)$/)?.[1];
@@ -585,10 +586,15 @@ async function supabasePublicData(tenantSlug) {
     method: 'POST',
     body: { p_store_slug: slug }
   });
-  const upcomingRows = await supabaseRequest('rpc/get_public_upcoming_items', {
-    method: 'POST',
-    body: { p_store_slug: slug }
-  });
+  let upcomingRows = [];
+  try {
+    upcomingRows = await supabaseRequest('rpc/get_public_upcoming_items', {
+      method: 'POST',
+      body: { p_store_slug: slug }
+    });
+  } catch (error) {
+    console.warn('Los próximos ingresos públicos no están disponibles; se continuará con el catálogo.', error);
+  }
   const commercial = Array.isArray(commercialRows) ? commercialRows[0] : commercialRows;
   if (!commercial) throw new Error('No se pudo cargar la configuración comercial pública.');
   const casePrices = commercial.case_prices && typeof commercial.case_prices === 'object'
