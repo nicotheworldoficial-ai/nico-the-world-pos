@@ -20,6 +20,14 @@ function toast(message) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => node.classList.remove('show'), 2600);
 }
+function getCourierFormSubmitButton(form) {
+  const button = form.querySelector('button[type="submit"], button:not([type])');
+  if (!button) {
+    $('#courier-login-note').textContent = 'No se encontró el botón de envío. Recarga la página e inténtalo de nuevo.';
+    return null;
+  }
+  return button;
+}
 function clearInvitationParam() {
   const url = new URL(location.href);
   url.searchParams.delete('invite');
@@ -184,7 +192,8 @@ function init() {
       $('#courier-login-note').textContent = 'Las contraseñas no coinciden.';
       return;
     }
-    const button = form.querySelector('button[type=submit]');
+    const button = getCourierFormSubmitButton(form);
+    if (!button) return;
     button.disabled = true;
     try {
       const data = await signUpCourier(fields.email.trim(), fields.password, new URL(`../domicilios/?tienda=${encodeURIComponent(storeSlug)}`, location.href).href);
@@ -210,7 +219,8 @@ function init() {
   $('#courier-login-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const button = form.querySelector('button[type=submit],button:not([type])');
+    const button = getCourierFormSubmitButton(form);
+    if (!button) return;
     button.disabled = true;
     $('#courier-login-note').textContent = 'Verificando acceso…';
     try {
@@ -236,7 +246,8 @@ function init() {
   $('#courier-recover-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const button = form.querySelector('button[type=submit]');
+    const button = getCourierFormSubmitButton(form);
+    if (!button) return;
     button.disabled = true;
     try {
       await resetCourierPassword(
@@ -258,7 +269,8 @@ function init() {
       $('#courier-login-note').textContent = 'Las contraseñas no coinciden.';
       return;
     }
-    const button = form.querySelector('button[type=submit]');
+    const button = getCourierFormSubmitButton(form);
+    if (!button) return;
     button.disabled = true;
     try {
       if (!token) throw new Error('El enlace de recuperación ya venció o no contiene una sesión válida.');
