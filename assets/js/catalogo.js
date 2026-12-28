@@ -22,6 +22,11 @@ function productVideoButton(product) {
     ? `<button class="small-action product-video-button" type="button" data-product-video="${esc(product.sku)}">Ver video ↗</button>`
     : '';
 }
+function productPromotionSummary(product) {
+  return getActivePromotions(publicSeasonalPromotions()).filter(promotion => promotion.productSku === product.sku).map(promotion =>
+    `<small class="catalog-promo-summary">${esc(promotion.promoTag || promotion.title)} · ${(promotion.priceTiers || []).map(tier => `${Number(tier.quantity) || 1} x ${money(tier.price)}`).join(' / ')}</small>`
+  ).join('');
+}
 function openProductVideo(sku) {
   const product = products.find(item => item.sku === sku);
   if (!product?.video) return;
@@ -64,8 +69,12 @@ function renderPromotions() {
   section.classList.toggle('hidden', !showPromotions || !activePromotions.length);
   $('#catalog-promotions').innerHTML = activePromotions.map(promotion => {
     const media = promotionMediaMarkup(promotion);
-    const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
-    return `<article class="promotion-card ${seasonal.isBlackFriday ? 'is-black-friday' : ''}" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy">${seasonal.isBlackFriday ? '<span class="campaign-offer-badge">VIERNES NEGRO · OFERTA ACTIVA</span>' : ''}<span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}">Pedir esta promo por WhatsApp ↗</button></div></article>`;
+    const linkedProduct = products.find(product => product.sku === promotion.productSku);
+    const regular = linkedProduct
+      ? `<p>Precio regular: ${money(mode === 'retail' ? linkedProduct.retail : linkedProduct.wholesale)}</p>`
+      : '';
+    const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${Number(tier.quantity) || 1} x ${money(tier.price)}${tier.label ? ` · ${esc(tier.label)}` : ''}</option>`).join('');
+    return `<article class="promotion-card ${seasonal.isBlackFriday ? 'is-black-friday' : ''}" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy">${seasonal.isBlackFriday ? '<span class="campaign-offer-badge">VIERNES NEGRO · OFERTA ACTIVA</span>' : ''}${promotion.promoTag ? `<span class="campaign-offer-badge">${esc(promotion.promoTag)}</span>` : ''}<span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}${regular}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}" ${linkedProduct ? '' : 'disabled'}>Cotizar esta promoción ↗</button></div></article>`;
   }).join('');
 }
 function publicSeasonalPromotions() {
@@ -73,7 +82,8 @@ function publicSeasonalPromotions() {
 }
 async function requestPromotion(promotionId, card) {
   const promotion = getActivePromotions(promotions).find(item => item.id === promotionId);
-  const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
+  const tierIndex = Number($('[data-promotion-tier]', card)?.value) || 0;
+  const tier = promotion?.priceTiers[tierIndex] || promotion?.priceTiers[0];
   const phone = String(config.whatsapp || '').replace(/\D/g, '');
   if (!promotion || !tier) return;
   const wholesale = mode === 'wholesale';
@@ -108,16 +118,55 @@ async function requestPromotion(promotionId, card) {
   if (!access.allowed) return toast('Tu cuenta no tiene un vínculo activo para solicitar pedidos a esta tienda.');
   if (!phone) return toast('Configura el WhatsApp de esta tienda en Administración.');
   let customerName = '';
+  let customerPhone = '';
   try {
     const stored = JSON.parse(localStorage.getItem(`ntw-customer-profile-v1:${encodeURIComponent(config.slug)}`) || '{}');
-    if (stored.slug === config.slug) customerName = String(stored.name || '');
+    if (stored.slug === config.slug) {
+      customerName = String(stored.name || '');
+      customerPhone = String(stored.phone || '').replace(/\D/g, '');
+    }
   } catch (error) {
     console.warn('No se pudo leer el perfil local del cliente.', error);
   }
-  const text = `${promotion.whatsappCopy || promotion.title}\n${promotion.productName ? `Producto: ${promotion.productName}\n` : ''}Escala elegida: ${tier.label} · ${money(tier.price)}\n${customerName ? `Cliente: ${customerName}\n` : ''}Tienda: ${config.slug}`;
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  const product = products.find(item => item.sku === promotion.productSku);
+  if (!product) return toast('Vincula esta promoción a un producto activo para validar precio y stock.');
+  if (config.requireCustomerDetails && (!customerName || customerPhone.length < 7)) {
+    toast('Completa tus datos desde la tienda para cotizar esta promoción.');
+    const storefront = new URL('../', location.href);
+    storefront.searchParams.set('tienda', config.slug);
+    location.assign(storefront.href);
+    return;
+  }
+  try {
+    const quoteResponse = await postAction({
+      action: 'submitQuote',
+      token,
+      storeSlug: config.slug,
+      customerName: customerName && customerPhone ? customerName : '',
+      customerPhone: customerName && customerPhone ? customerPhone : '',
+      saleType: wholesale ? 'Mayorista' : 'Detal',
+      reference: `Promoción: ${promotion.promoTag || promotion.title}`,
+      items: [{
+        sku: product.sku,
+        variant: promotion.promoVariant || String(product.variants || '').split(',').map(value => value.trim()).filter(Boolean)[0] || 'Estándar',
+        quantity: Number(tier.quantity) || 1,
+        promoId: promotion.id,
+        promoTierIndex: tierIndex
+      }]
+    });
+    const text = `${promotion.promoTag ? `[${promotion.promoTag}] ` : ''}${promotion.title}\n${product.name} · ${product.sku}\n${Number(tier.quantity) || 1} x ${money(tier.price)}${tier.label ? ` · ${tier.label}` : ''}\nTotal confirmado: ${money(quoteResponse.total)}\nCotización ${quoteResponse.quote_number}${customerName ? `\nCliente: ${customerName}` : ''}\nTienda: ${config.slug}`;
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  } catch (error) {
+    toast(error.message || 'No se pudo validar la promoción.');
+  }
 }
 function render() {
+  if (mode === 'wholesale' && config.allowWholesaleBoxes === false) {
+    mode = config.allowRetailSales !== false ? 'retail' : 'availability';
+  }
+  if (mode === 'retail' && config.allowRetailSales === false) {
+    mode = config.allowWholesaleBoxes !== false ? 'wholesale' : 'availability';
+  }
   const seasonal = getSeasonalExperience(config.seasonalMode, publicSeasonalPromotions());
   const promotedSkus = new Set(seasonal.isBlackFriday
     ? seasonal.activePromotions.map(promotion => promotion.productSku).filter(Boolean)
@@ -135,26 +184,39 @@ function render() {
     button.setAttribute('aria-pressed', String(selected));
   });
   document.querySelectorAll('[data-catalog-mode]').forEach(button => {
+    button.classList.toggle('hidden',
+      button.dataset.catalogMode === 'wholesale' && config.allowWholesaleBoxes === false
+      || button.dataset.catalogMode === 'retail' && config.allowRetailSales === false
+    );
     const selected = button.dataset.catalogMode === mode;
     button.classList.toggle('selected', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
   document.documentElement.dataset.catalogLayout = layout;
   if (layout === 'tabla-mayorista') {
-    const priceHeaders = mode === 'wholesale' ? '<th>Mayorista</th><th>Sugerido</th>' : mode === 'retail' ? '<th>Detal</th>' : '<th>Disponibilidad</th>';
+    const showCases = mode === 'wholesale' && config.allowWholesaleBoxes !== false && config.showWholesaleInStorefront === true;
+    const caseHeaders = showCases ? '<th>Caja × 10</th><th>Caja × 15</th><th>Caja × 100</th>' : '';
+    const priceHeaders = mode === 'wholesale' ? `<th>Mayorista</th><th>Sugerido</th>${caseHeaders}` : mode === 'retail' ? '<th>Detal</th>' : '<th>Disponibilidad</th>';
     items.innerHTML = products.length ? `<div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th>Producto</th><th>Marca</th><th>Sabores / variantes</th><th>Stock</th>${priceHeaders}</tr></thead><tbody>${products.map(product => {
       const hasBlackFridayOffer = promotedSkus.has(product.sku);
-      const prices = mode === 'wholesale' ? `<td>${money(product.wholesale)}</td><td>${money(product.resale)}</td>` : mode === 'retail' ? `<td>${money(product.retail)}</td>` : `<td>${Number(product.stock) > 0 ? 'Disponible' : 'Agotado'}</td>`;
-      return `<tr class="${hasBlackFridayOffer ? 'is-black-friday' : ''}"><td><div class="catalog-table-product">${product.image ? `<img src="${esc(product.image)}" alt="" loading="lazy">` : `<span>${esc(config.initials || 'NTW')}</span>`}<b>${esc(product.name)}<small>${esc(product.sku)}</small>${hasBlackFridayOffer ? '<small class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</small>' : ''}${productVideoButton(product)}</b></div></td><td>${esc(product.brand || '—')}</td><td>${esc(product.variants || 'Estándar')}</td><td>${Number(product.stock) > 0 ? `${Number(product.stock)} disp.` : 'Agotado'}</td>${prices}</tr>`;
+    const cases = showCases ? `<td>${Number(product.stock) >= 10 && product.casePrice10 ? money(product.casePrice10) : '—'}</td><td>${Number(product.stock) >= 15 && product.casePrice15 ? money(product.casePrice15) : '—'}</td><td>${Number(product.stock) >= 100 && product.casePrice100 ? money(product.casePrice100) : '—'}</td>` : '';
+    const prices = mode === 'wholesale' ? `<td>${money(product.wholesale)}</td><td>${money(product.resale)}</td>${cases}` : mode === 'retail' ? `<td>${money(product.retail)}</td>` : `<td>${Number(product.stock) > 0 ? 'Disponible' : 'Agotado'}</td>`;
+    return `<tr class="${hasBlackFridayOffer ? 'is-black-friday' : ''}"><td><div class="catalog-table-product">${product.image ? `<img src="${esc(product.image)}" alt="" loading="lazy">` : `<span>${esc(config.initials || 'NTW')}</span>`}<b>${esc(product.name)}<small>${esc(product.sku)}</small>${productPromotionSummary(product)}${productVideoButton(product)}</b></div></td><td>${esc(product.brand || '—')}</td><td>${esc(product.variants || 'Estándar')}</td><td>${Number(product.stock) > 0 ? `${Number(product.stock)} disp.` : 'Agotado'}</td>${prices}</tr>`;
     }).join('')}</tbody></table></div>` : '<p class="catalog-empty">No hay productos activos para mostrar.</p>';
   } else {
     items.innerHTML = products.length ? products.map(product => {
     const hasBlackFridayOffer = promotedSkus.has(product.sku);
+    const showCases = mode === 'wholesale' && config.allowWholesaleBoxes !== false && config.showWholesaleInStorefront === true;
+    const cases = showCases ? [
+    Number(product.stock) >= 10 && product.casePrice10 > 0 ? `<small>Caja × 10: ${money(product.casePrice10)}</small>` : '',
+    Number(product.stock) >= 15 && product.casePrice15 > 0 ? `<small>Caja × 15: ${money(product.casePrice15)}</small>` : '',
+    Number(product.stock) >= 100 && product.casePrice100 > 0 ? `<small>Caja × 100: ${money(product.casePrice100)}</small>` : ''
+    ].filter(Boolean).join('') : '';
     const price = mode === 'availability' ? '' : mode === 'retail'
       ? `<strong>${money(product.retail)}</strong>`
-      : `<strong>${money(product.wholesale)}</strong><span>Sugerido: ${money(product.resale)}</span>`;
+    : `<strong>${money(product.wholesale)}</strong><span>Sugerido: ${money(product.resale)}</span>${cases}`;
     const stock = product.stock > 0 ? `${product.stock} disponibles` : 'Agotado';
-    return `<article class="catalog-card ${hasBlackFridayOffer ? 'is-black-friday' : ''}">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<div class="catalog-photo-fallback">${esc(config.initials || 'NTW')}</div>`}<div><h3>${esc(product.name)}</h3>${hasBlackFridayOffer ? '<span class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</span>' : ''}<p>${esc(product.brand)} · ${esc(product.category)} · SKU ${esc(product.sku)}</p><p>${esc(product.variants || 'Sin variantes')}</p><p class="catalog-stock">${stock}</p>${productVideoButton(product)}</div><div class="catalog-prices">${price}</div></article>`;
+    return `<article class="catalog-card ${hasBlackFridayOffer ? 'is-black-friday' : ''}">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<div class="catalog-photo-fallback">${esc(config.initials || 'NTW')}</div>`}<div><h3>${esc(product.name)}</h3>${hasBlackFridayOffer ? '<span class="campaign-offer-badge">PROMOCIÓN ACTIVA</span>' : ''}<p>${esc(product.brand)} · ${esc(product.category)} · SKU ${esc(product.sku)}</p><p>${esc(product.variants || 'Sin variantes')}</p><p class="catalog-stock">${stock}</p>${productPromotionSummary(product)}${productVideoButton(product)}</div><div class="catalog-prices">${price}</div></article>`;
     }).join('') : '<p class="catalog-empty">No hay productos activos para mostrar.</p>';
   }
   $('#catalog-footer').textContent = config.footer || 'Precios sujetos a disponibilidad. Venta exclusiva para mayores de edad.';

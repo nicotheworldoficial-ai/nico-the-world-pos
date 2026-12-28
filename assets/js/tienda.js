@@ -42,7 +42,7 @@ function loadCart() {
     cart = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? Object.fromEntries(Object.entries(parsed)
         .filter(([, item]) => item && typeof item.sku === 'string' && Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0)
-        .map(([key, item]) => [key, { ...item, key, quantity: Number(item.quantity), variant: String(item.variant || 'Estándar') }]))
+        .map(([key, item]) => [key, { ...item, key, quantity: Number(item.quantity), unitsPerPack: Number(item.unitsPerPack) || 1, variant: String(item.variant || 'Estándar') }]))
       : {};
   } catch (error) {
     console.warn('No se pudo leer el carrito local.', error);
@@ -96,12 +96,24 @@ function renderPurchaseAccess() {
   const action = $('#purchase-access-action');
   const saleType = $('#sale-type');
   const isRoot = orderAuthorization.isRoot;
-  const rootChangedSaleType = isRoot && saleType.value !== 'Detal';
-  if (isRoot) saleType.value = 'Detal';
-  saleType.closest('label')?.classList.toggle('hidden', isRoot);
-  document.querySelectorAll('[data-price-mode]').forEach(button => {
-    button.classList.toggle('hidden', isRoot);
+  const retailEnabled = config.allowRetailSales !== false;
+  const wholesaleEnabled = config.allowWholesaleBoxes !== false;
+  const buttons = [...document.querySelectorAll('[data-price-mode]')];
+  buttons.forEach(button => button.classList.toggle('hidden',
+    isRoot || button.dataset.priceMode === 'Detal' && !retailEnabled
+      || button.dataset.priceMode === 'Mayorista' && !wholesaleEnabled
+  ));
+  [...saleType.options].forEach(option => {
+    option.disabled = option.value === 'Detal' && !retailEnabled || option.value === 'Mayorista' && !wholesaleEnabled;
+    option.hidden = option.disabled;
   });
+  const fallbackType = retailEnabled ? 'Detal' : wholesaleEnabled ? 'Mayorista' : 'Detal';
+  const nextType = isRoot ? 'Detal'
+    : saleType.value === 'Detal' && retailEnabled || saleType.value === 'Mayorista' && wholesaleEnabled
+      ? saleType.value : fallbackType;
+  const rootChangedSaleType = saleType.value !== nextType;
+  saleType.value = nextType;
+  saleType.closest('label')?.classList.toggle('hidden', isRoot);
   if (rootChangedSaleType) {
     loadCart();
     renderProducts();
@@ -207,7 +219,8 @@ function renderProducts() {
     card.dataset.sku,
     {
       variant: $('.variant-choice', card).value,
-      quantity: Number($('.quantity-choice', card).value) || 1
+      quantity: Number($('.quantity-choice', card).value) || 1,
+      unitsPerPack: Number($('.pack-choice', card)?.value) || 1
     }
   ]));
   $('#product-count').textContent = `${matches.length} PRODUCTO${matches.length === 1 ? '' : 'S'} DISPONIBLE${matches.length === 1 ? '' : 'S'}`;
@@ -217,19 +230,35 @@ function renderProducts() {
     const stockText = product.stock <= 0 ? 'Agotado' : `${product.stock} disponibles`;
     const price = activePrice(product, saleType);
     const previous = previousChoices.get(product.sku);
-    const quantity = Math.min(previous?.quantity || 1, Math.max(1, Number(product.stock) || 1));
+    const caseOptions = saleType === 'Mayorista' && config.allowWholesaleBoxes !== false && config.showWholesaleInStorefront === true
+      ? [[10, product.casePrice10], [15, product.casePrice15], [100, product.casePrice100]].filter(([units, amount]) => Number(amount) > 0 && Number(product.stock) >= units)
+      : [];
+    const selectedPack = caseOptions.some(([units]) => units === previous?.unitsPerPack) ? previous.unitsPerPack : 1;
+    const maxQuantity = Math.max(1, Math.floor((Number(product.stock) || 0) / selectedPack));
+    const quantity = Math.min(previous?.quantity || 1, maxQuantity);
     const hasBlackFridayOffer = promotedSkus.has(product.sku);
+    const pricePromotions = getActivePromotions(publicSeasonalPromotions()).filter(promotion => promotion.productSku === product.sku);
+    const promoSummary = pricePromotions.map(promotion =>
+      `<p class="product-promo-details"><b>${esc(promotion.promoTag || promotion.title)}</b>${promotion.priceTiers.map(tier => `<span>${Number(tier.quantity) || 1} x ${money(tier.price)}</span>`).join('')}</p>`
+    ).join('');
+    const packSelector = caseOptions.length
+      ? `<label class="pack-choice-wrap">Presentación<select class="pack-choice" aria-label="Presentación">${[['1', 'Unidad'], ...caseOptions.map(([units, amount]) => [String(units), `Caja × ${units} · ${money(amount)}`])].map(([value, label]) => `<option value="${value}" ${Number(value) === selectedPack ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`
+      : '';
     return `<article class="product-card ${hasBlackFridayOffer ? 'is-black-friday' : ''}" data-sku="${esc(product.sku)}">
       <div class="product-photo">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<span class="photo-mark">${esc(config.initials || 'NTW')}</span>`}<span class="tag">${esc(product.category || 'Producto')}</span><span class="stock-indicator ${stockState}">${stockText}</span></div>
       <div class="product-copy"><h3>${esc(product.name)}</h3><p class="subtle">${esc(product.brand)} · SKU ${esc(product.sku)}</p>
         ${hasBlackFridayOffer ? '<span class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</span>' : ''}
-        <div class="product-options">${options(product, previous?.variant)}<input class="quantity-choice" type="number" min="1" max="${Math.max(1, product.stock)}" value="${quantity}" aria-label="Cantidad"></div>
-        <div class="product-price-row"><div class="product-price">${money(price)}<small>PRECIO ${saleType === 'Mayorista' ? 'MAYORISTA' : 'AL DETAL'}</small></div><button class="add-cart" data-add aria-label="Añadir al pedido" ${product.stock <= 0 || !orderAuthorization.allowed ? 'disabled' : ''}>+</button></div>
+        <div class="product-options">${options(product, previous?.variant)}${packSelector}<input class="quantity-choice" type="number" min="1" max="${maxQuantity}" value="${quantity}" aria-label="Cantidad"></div>
+        <div class="product-price-row"><div class="product-price">${money(price)}<small>PRECIO ${saleType === 'Mayorista' ? 'MAYORISTA REGULAR' : 'AL DETAL REGULAR'}</small></div><button class="add-cart" data-add aria-label="Añadir al pedido" ${product.stock <= 0 || !orderAuthorization.allowed ? 'disabled' : ''}>+</button></div>${promoSummary}
       </div></article>`;
   }).join('');
   renderMerchandisingSections();
 }
-function activePrice(product, type) {
+function activePrice(product, type, unitsPerPack = 1) {
+  if (type === 'Mayorista' && unitsPerPack > 1) {
+    const casePrice = Number(product[`casePrice${unitsPerPack}`]) || 0;
+    if (casePrice > 0) return casePrice;
+  }
   return type === 'Mayorista' ? Number(product.wholesale) : Number(product.retail);
 }
 function renderMerchandisingSection(sectionId, listId, skus, eyebrow, title, upcoming = false) {
@@ -274,8 +303,12 @@ function renderPromotions() {
   $('#promotions-section').classList.toggle('hidden', !showPromotions || !activePromotions.length);
   $('#store-promotions').innerHTML = activePromotions.map(promotion => {
     const media = promotionMediaMarkup(promotion);
-    const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${esc(tier.label)} · ${money(tier.price)}</option>`).join('');
-    return `<article class="promotion-card ${seasonal.isBlackFriday ? 'is-black-friday' : ''}" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy">${seasonal.isBlackFriday ? '<span class="campaign-offer-badge">VIERNES NEGRO · OFERTA ACTIVA</span>' : ''}<span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}" ${orderAuthorization.allowed ? '' : 'disabled'}>Pedir esta promo por WhatsApp ↗</button></div></article>`;
+    const linkedProduct = products.find(product => product.sku === promotion.productSku);
+    const regular = linkedProduct
+      ? `<p>Precio regular: ${money(activePrice(linkedProduct, $('#sale-type').value))} por unidad</p>`
+      : '';
+    const tiers = promotion.priceTiers.map((tier, index) => `<option value="${index}">${Number(tier.quantity) || 1} x ${money(tier.price)}${tier.label ? ` · ${esc(tier.label)}` : ''}</option>`).join('');
+    return `<article class="promotion-card ${seasonal.isBlackFriday ? 'is-black-friday' : ''}" data-public-promotion="${esc(promotion.id)}"><div class="promotion-media">${media}</div><div class="promotion-copy">${seasonal.isBlackFriday ? '<span class="campaign-offer-badge">VIERNES NEGRO · OFERTA ACTIVA</span>' : ''}${promotion.promoTag ? `<span class="campaign-offer-badge">${esc(promotion.promoTag)}</span>` : ''}<span class="eyebrow">PROMOCIÓN DESTACADA</span><h3>${esc(promotion.title)}</h3>${promotion.productName ? `<p>${esc(promotion.productName)}${promotion.productSku ? ` · ${esc(promotion.productSku)}` : ''}</p>` : ''}${regular}<label>Elige una escala<select data-promotion-tier>${tiers}</select></label><button class="button button-lime full-button" type="button" data-request-promotion="${esc(promotion.id)}" ${orderAuthorization.allowed && linkedProduct ? '' : 'disabled'}>Cotizar esta promoción ↗</button></div></article>`;
   }).join('');
 }
 function publicSeasonalPromotions() {
@@ -308,7 +341,8 @@ function updateSeasonalPresentation() {
 }
 async function requestPromotion(promotionId, card) {
   const promotion = getActivePromotions(publicSeasonalPromotions()).find(item => item.id === promotionId);
-  const tier = promotion?.priceTiers[Number($('[data-promotion-tier]', card)?.value)] || promotion?.priceTiers[0];
+  const tierIndex = Number($('[data-promotion-tier]', card)?.value) || 0;
+  const tier = promotion?.priceTiers[tierIndex] || promotion?.priceTiers[0];
   if (!promotion || !tier) return;
   const access = await refreshOrderAccess();
   if (!access.allowed) {
@@ -320,17 +354,40 @@ async function requestPromotion(promotionId, card) {
     return;
   }
   if (config.requireCustomerDetails && (!customerProfile.name || !customerProfile.phone)) {
-    pendingPromotion = { promotionId, tierIndex: promotion.priceTiers.indexOf(tier) };
+    pendingPromotion = { promotionId, tierIndex };
     openCustomerDialog();
     return;
   }
-  sendPromotionRequest(promotion, tier);
+  await sendPromotionRequest(promotion, tier, tierIndex);
 }
-function sendPromotionRequest(promotion, tier) {
-  const text = `${promotion.whatsappCopy || promotion.title}\n${promotion.productName ? `Producto: ${promotion.productName}\n` : ''}Escala elegida: ${tier.label} · ${money(tier.price)}${customerProfile.name ? `\nCliente: ${customerProfile.name} · ${customerProfile.phone}` : ''}\nTienda: ${config.slug}`;
-  const url = phoneUrl(text);
-  if (!url) return toast('Configura el WhatsApp de esta tienda en Administración.');
-  window.open(url, '_blank', 'noopener,noreferrer');
+async function sendPromotionRequest(promotion, tier, tierIndex) {
+  const product = products.find(item => item.sku === promotion.productSku);
+  if (!product) return toast('Vincula esta promoción a un producto activo para validar precio y stock.');
+  try {
+    const quote = await postAction({
+      action: 'submitQuote',
+      token: orderToken(),
+      storeSlug: config.slug,
+      customerName: customerProfile.name && customerProfile.phone ? customerProfile.name : '',
+      customerPhone: customerProfile.name && customerProfile.phone ? customerProfile.phone : '',
+      saleType: $('#sale-type').value,
+      reference: `Promoción: ${promotion.promoTag || promotion.title}`,
+      items: [{
+        sku: product.sku,
+        variant: promotion.promoVariant || String(product.variants || '').split(',').map(value => value.trim()).filter(Boolean)[0] || 'Estándar',
+        quantity: Number(tier.quantity) || 1,
+        promoId: promotion.id,
+        promoTierIndex: tierIndex
+      }]
+    });
+    const total = Number(quote.total) || 0;
+    const text = `${promotion.promoTag ? `[${promotion.promoTag}] ` : ''}${promotion.title}\n${product.name} · ${product.sku}\n${Number(tier.quantity) || 1} x ${money(tier.price)}${tier.label ? ` · ${tier.label}` : ''}\nTotal confirmado: ${money(total)}\nCotización ${quote.quote_number}${customerProfile.name ? `\nCliente: ${customerProfile.name} · ${customerProfile.phone}` : ''}\nTienda: ${config.slug}`;
+    const url = phoneUrl(text);
+    if (!url) return toast(`Cotización ${quote.quote_number} confirmada. Configura el WhatsApp de esta tienda para compartirla.`);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  } catch (error) {
+    toast(error.message);
+  }
 }
 function renderDeliveryZones() {
   const select = $('#delivery-zone');
@@ -676,20 +733,24 @@ function renderCart() {
     button.setAttribute('aria-pressed', String(selected));
   });
   const rows = cartRows();
-  const quantity = rows.reduce((sum, item) => sum + item.quantity, 0);
+  const quantity = rows.reduce((sum, item) => sum + item.quantity * (item.unitsPerPack || 1), 0);
   $('#cart-count').textContent = quantity;
   $('#cart-count').classList.toggle('hidden', quantity === 0);
   $('#open-cart').setAttribute('aria-label', quantity ? `Abrir carrito, ${quantity} productos` : 'Abrir carrito');
-  const total = rows.reduce((sum, item) => sum + activePrice(item.product, type) * item.quantity, 0);
+  const total = rows.reduce((sum, item) => sum + activePrice(item.product, type, item.unitsPerPack) * item.quantity, 0);
   $('#cart-total').textContent = money(total);
   $('#cart-lines').innerHTML = rows.length ? rows.map(item => {
-    const price = activePrice(item.product, type);
-    return `<article class="cart-row"><div><h4>${esc(item.product.name)}</h4><small>${esc(item.variant)} · ${money(price)} c/u</small><div class="cart-row-actions"><button data-cart-change="-1" data-key="${esc(item.key)}">−</button><span>${item.quantity}</span><button data-cart-change="1" data-key="${esc(item.key)}">+</button><button data-cart-remove data-key="${esc(item.key)}">Quitar</button></div></div><b>${money(price * item.quantity)}</b></article>`;
+    const unitsPerPack = item.unitsPerPack || 1;
+    const price = activePrice(item.product, type, unitsPerPack);
+    const packLabel = unitsPerPack === 1 ? `${money(price)} c/u` : `Caja × ${unitsPerPack} · ${money(price)}`;
+    return `<article class="cart-row"><div><h4>${esc(item.product.name)}</h4><small>${esc(item.variant)} · ${packLabel} · ${item.quantity * unitsPerPack} unidades</small><div class="cart-row-actions"><button data-cart-change="-1" data-key="${esc(item.key)}">−</button><span>${item.quantity}</span><button data-cart-change="1" data-key="${esc(item.key)}">+</button><button data-cart-remove data-key="${esc(item.key)}">Quitar</button></div></div><b>${money(price * item.quantity)}</b></article>`;
   }).join('') : '<div class="cart-empty">Tu carrito está vacío.<br>Añade productos para preparar tu pedido.</div>';
   updateDeliveryFields();
   $('#send-order').disabled = !orderAuthorization.allowed || !rows.length;
 }
 function setSaleType(type) {
+  if (type === 'Detal' && config.allowRetailSales === false) type = 'Mayorista';
+  if (type === 'Mayorista' && config.allowWholesaleBoxes === false) type = 'Detal';
   const previousKey = cartStorageKey();
   try { localStorage.setItem(previousKey, JSON.stringify(cart)); }
   catch (error) { console.warn('No se pudo guardar el carrito anterior.', error); }
@@ -704,7 +765,7 @@ function setSaleType(type) {
   renderCart();
   refreshOrderAccess();
 }
-function cartKeyFor(sku, variant) { return `${sku}::${variant}`; }
+function cartKeyFor(sku, variant, unitsPerPack = 1) { return `${sku}::${variant}::${unitsPerPack}`; }
 function addItem(card) {
   if (!orderAuthorization.allowed) return toast(orderAuthorization.authenticated
     ? 'Tu sesión está activa, pero esta cuenta no tiene permisos de compra para esta tienda.'
@@ -712,12 +773,13 @@ function addItem(card) {
   const product = products.find(item => item.sku === card.dataset.sku);
   if (!product) return;
   const variant = $('.variant-choice', card).value;
+  const unitsPerPack = Number($('.pack-choice', card)?.value) || 1;
   const quantity = Number($('.quantity-choice', card).value);
   if (!Number.isInteger(quantity) || quantity < 1) return toast('Ingresa una cantidad válida.');
-  const key = cartKeyFor(product.sku, variant);
+  const key = cartKeyFor(product.sku, variant, unitsPerPack);
   const next = (cart[key]?.quantity || 0) + quantity;
-  if (next > product.stock) return toast(`Solo quedan ${product.stock} unidades.`);
-  cart[key] = { key, sku: product.sku, variant, quantity: next };
+  if (next * unitsPerPack > product.stock) return toast(`Solo quedan ${product.stock} unidades.`);
+  cart[key] = { key, sku: product.sku, variant, unitsPerPack, quantity: next };
   saveCart();
   toast('Producto añadido al pedido.');
 }
@@ -803,7 +865,7 @@ async function createQuote() {
       pickupPointId: $('#pickup-point').value || null,
       customerLocationMode: fulfillmentType === 'delivery' ? locationMode() : 'pickup',
       customerReference: fulfillmentType === 'delivery' ? $('#delivery-reference').value.trim() : '',
-      items: rows.map(item => ({ sku: item.sku, variant: item.variant, quantity: item.quantity }))
+      items: rows.map(item => ({ sku: item.sku, variant: item.variant, quantity: item.quantity, unitsPerPack: item.unitsPerPack || 1 }))
     });
     if (fulfillmentType === 'delivery' && locationMode() === 'live') {
       startCustomerLocationSharing(delivery.tracking_code, orderToken());
@@ -820,7 +882,7 @@ async function createQuote() {
       ? `Cliente: ${customerProfile.name} · ${customerProfile.phone}`
       : customerProfile.phone ? `WhatsApp: ${customerProfile.phone}` : 'Cliente: Sin datos registrados';
     const lines = quoteItems.map(item =>
-      `• ${item.sku} | ${item.name} | ${item.variant} | Cant: ${item.quantity} | Subtotal: ${money(item.subtotal)}`
+      `• ${item.sku} | ${item.name} | ${item.variant} | ${item.pack_label || 'Unidad'}${item.pack_count > 1 ? ` × ${item.pack_count}` : ''} | Cant: ${item.quantity} | Subtotal: ${money(item.subtotal)}`
     );
     const payment = delivery.payment_method === 'transferencia' && config.paymentAccount
       ? `\n\nTRANSFERENCIA: ${config.paymentAccount}${config.paymentInstructions ? `\n${config.paymentInstructions}` : ''}${config.paymentReceiptWhatsapp ? '\nEnviaré el comprobante por este WhatsApp.' : ''}`
@@ -915,7 +977,7 @@ function saveCustomerProfile() {
     const promotion = promotions.find(item => item.id === promotionId);
     const tier = promotion?.priceTiers[tierIndex];
     pendingPromotion = null;
-    if (promotion && tier) sendPromotionRequest(promotion, tier);
+    if (promotion && tier) sendPromotionRequest(promotion, tier, tierIndex);
   } else if (pendingQuote) createQuote();
   return true;
 }
@@ -1129,6 +1191,9 @@ function init() {
     const button = event.target.closest('[data-add]');
     if (button) addItem(button.closest('[data-sku]'));
   });
+  $('#products').addEventListener('change', event => {
+    if (event.target.matches('.pack-choice')) renderProducts();
+  });
   $('#store-promotions').addEventListener('click', event => {
     const button = event.target.closest('[data-request-promotion]');
     if (button) requestPromotion(button.dataset.requestPromotion, button.closest('[data-public-promotion]'));
@@ -1188,7 +1253,7 @@ function init() {
     if (promotionRequest) {
       const promotion = getActivePromotions(publicSeasonalPromotions()).find(item => item.id === promotionRequest.promotionId);
       const tier = promotion?.priceTiers[promotionRequest.tierIndex];
-      if (promotion && tier) sendPromotionRequest(promotion, tier);
+      if (promotion && tier) sendPromotionRequest(promotion, tier, tierIndex);
     } else if (quotePending) createQuote();
   });
   document.querySelectorAll('[data-close-customer]').forEach(button =>
@@ -1270,8 +1335,9 @@ function init() {
     else {
       const product = products.find(item => item.sku === cart[key].sku);
       const next = cart[key].quantity + Number(change.dataset.cartChange);
+      const unitsPerPack = cart[key].unitsPerPack || 1;
       if (next <= 0) delete cart[key];
-      else if (next > product.stock) return toast('No hay suficiente inventario.');
+      else if (next * unitsPerPack > product.stock) return toast('No hay suficiente inventario.');
       else cart[key].quantity = next;
     }
     saveCart();
@@ -1302,6 +1368,7 @@ function init() {
     applyStoreBrand();
     renderFilters();
     setSaleType(audienceUI.getAudience() === 'negocios' ? 'Mayorista' : 'Detal');
+    renderPurchaseAccess();
     $('#whatsapp-business').href = phoneUrl('Hola, tengo un negocio y quiero consultar precios al por mayor.') || '#';
     chatLink();
     renderPayment();

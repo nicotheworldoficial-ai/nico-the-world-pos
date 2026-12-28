@@ -107,7 +107,7 @@ async function supabaseStoreContext(token) {
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
-  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings'];
+  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings', 'allow_retail_sales', 'allow_wholesale_boxes', 'show_wholesale_in_storefront'];
   const missingStoreFields = new Set();
   let stores;
   while (true) {
@@ -581,8 +581,18 @@ async function supabasePublicData(tenantSlug) {
   });
   const first = rows?.[0];
   if (!first) throw new Error('La tienda solicitada no existe o está inactiva.');
+  const commercialRows = await supabaseRequest('rpc/get_public_commercial_settings', {
+    method: 'POST',
+    body: { p_store_slug: slug }
+  });
+  const commercial = Array.isArray(commercialRows) ? commercialRows[0] : commercialRows;
+  if (!commercial) throw new Error('No se pudo cargar la configuración comercial pública.');
+  const casePrices = commercial.case_prices && typeof commercial.case_prices === 'object'
+    ? commercial.case_prices
+    : {};
   const products = (rows || []).filter(row => row.sku).map(row => {
     const media = parseProductMedia(row.description);
+    const cases = casePrices[row.sku] || {};
     return {
       sku: row.sku,
       name: row.name,
@@ -597,6 +607,9 @@ async function supabasePublicData(tenantSlug) {
       wholesale: Number(row.wholesale_price) || 0,
       retail: Number(row.retail_price) || 0,
       resale: Number(row.suggested_resale_price) || 0,
+      casePrice10: Number(cases.case_10) || 0,
+      casePrice15: Number(cases.case_15) || 0,
+      casePrice100: Number(cases.case_100) || 0,
       status: row.status || 'Activo'
     };
   });
@@ -615,6 +628,9 @@ async function supabasePublicData(tenantSlug) {
     products,
     config: {
       ...publicConfig(first),
+      allowRetailSales: commercial.allow_retail_sales === true,
+      allowWholesaleBoxes: commercial.allow_wholesale_boxes === true,
+      showWholesaleInStorefront: commercial.show_wholesale_in_storefront === true,
       businessDescription: profile?.business_description || '',
       businessAddress: profile?.business_address || '',
       pickupAddress: profile?.pickup_address || '',
@@ -638,12 +654,28 @@ async function supabasePublicPromotions(tenantSlug) {
     title: row.title,
     mediaType: row.media_type,
     mediaUrl: row.media_url,
-    priceTiers: Array.isArray(row.price_tiers) ? row.price_tiers : [],
+    priceTiers: normalizePromotionTiers(row.price_tiers),
+    promoTag: row.promo_tag || '',
+    promoVariant: row.promo_variant || '',
     whatsappCopy: row.whatsapp_copy || '',
     sortOrder: Number(row.sort_order) || 0,
     startsAt: row.starts_at || '',
     endsAt: row.ends_at || ''
   }));
+}
+
+function normalizePromotionTiers(value) {
+  if (!Array.isArray(value)) return [];
+  return value.map(tier => {
+    const label = String(tier?.label || '');
+    const explicit = Number(tier?.quantity);
+    const inferred = label.match(/^\s*(\d{1,3})\s*(?:x|×|unidades?)/i)
+      || label.match(/(?:caja|pack)\s*(?:x|×)\s*(\d{1,3})/i);
+    const quantity = Number.isInteger(explicit) && explicit > 0
+      ? explicit
+      : Number(inferred?.[1]) || 1;
+    return { ...tier, quantity };
+  });
 }
 
 async function supabasePublicDeliveryZones(tenantSlug) {
@@ -681,7 +713,7 @@ async function supabaseAdminData(token) {
   const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
   const canManageFinance = ['owner', 'admin'].includes(context.membership.role);
   const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
-  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications, expenses, team] = await Promise.all([
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications, expenses, purchases, team] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
@@ -732,6 +764,9 @@ async function supabaseAdminData(token) {
         throw error;
       })
       : Promise.resolve([]),
+    canManageFinance
+      ? supabaseRequest(`store_purchases?select=*&store_id=eq.${storeId}&order=created_at.desc&limit=200`, { token })
+      : Promise.resolve([]),
     supabaseRequest('rpc/get_store_team_members', {
       method: 'POST',
       token,
@@ -760,6 +795,9 @@ async function supabaseAdminData(token) {
       wholesale: Number(row.wholesale_price) || 0,
       retail: Number(row.retail_price) || 0,
       resale: Number(row.suggested_resale_price) || 0,
+      casePrice10: Number(row.case_price_10) || 0,
+      casePrice15: Number(row.case_price_15) || 0,
+      casePrice100: Number(row.case_price_100) || 0,
       status: row.status || 'Activo'
     };
   });
@@ -779,7 +817,16 @@ async function supabaseAdminData(token) {
       variant: item.variant || 'Estándar',
       quantity: Number(item.quantity) || 0,
       unitPrice: Number(item.unit_price) || 0,
-      subtotal: Number(item.subtotal) || 0
+      subtotal: Number(item.subtotal) || 0,
+      packLabel: item.pack_label || 'Unidad',
+      unitsPerPack: Number(item.units_per_pack) || 1,
+      promoTag: item.promo_tag || '',
+      discountAmount: Number(item.discount_amount) || 0,
+      unitCostSnapshot: Number(item.unit_cost_snapshot) || 0,
+      grossProfitSnapshot: Number(item.gross_profit_snapshot) || 0,
+      fulfillmentSource: item.fulfillment_source || 'own_stock',
+      surchargeApplied: Number(item.surcharge_applied) || 0,
+      storeSalesModeSnapshot: item.store_sales_mode_snapshot || {}
     })),
     total: Number(row.total) || 0,
     cost: Number(row.supplier_cost_total) || 0,
@@ -865,6 +912,9 @@ async function supabaseAdminData(token) {
     paymentReceiptWhatsapp: parsePaymentConfig(store.payment_config).receipt_whatsapp !== false,
     paymentLink: normalizePublicLink(store.public_payment_link),
     catalogPublicPublished: store.catalog_public_published !== false,
+    allowRetailSales: store.allow_retail_sales !== false,
+    allowWholesaleBoxes: store.allow_wholesale_boxes !== false,
+    showWholesaleInStorefront: store.show_wholesale_in_storefront !== false,
     receiptSettings: store.receipt_settings && typeof store.receipt_settings === 'object'
       ? store.receipt_settings
       : {},
@@ -904,7 +954,9 @@ async function supabaseAdminData(token) {
       title: row.title,
       mediaType: row.media_type,
       mediaUrl: row.media_url,
-      priceTiers: Array.isArray(row.price_tiers) ? row.price_tiers : [],
+      priceTiers: normalizePromotionTiers(row.price_tiers),
+      promoTag: row.promo_tag || '',
+      promoVariant: row.promo_variant || '',
       whatsappCopy: row.whatsapp_copy || '',
       active: row.active === true,
       startsAt: row.starts_at || '',
@@ -1000,6 +1052,21 @@ async function supabaseAdminData(token) {
       method: row.payment_method,
       vendor: row.vendor || '',
       note: row.note || '',
+      createdAt: row.created_at
+    })),
+    purchases: (purchases || []).map(row => ({
+      id: row.id,
+      sku: row.sku,
+      productName: row.product_name,
+      supplier: row.supplier || '',
+      packLabel: row.pack_label,
+      packCount: Number(row.pack_count) || 0,
+      unitsPerPack: Number(row.units_per_pack) || 1,
+      receivedUnits: Number(row.received_units) || 0,
+      totalCost: Number(row.purchase_total) || 0,
+      unitCost: Number(row.unit_cost_calculated) || 0,
+      inventoryImpact: row.inventory_impact === true,
+      expenseId: row.expense_id || '',
       createdAt: row.created_at
     })),
     team: (team || []).map(row => ({
@@ -1239,7 +1306,10 @@ async function supabasePostAction(payload) {
     const items = Array.isArray(payload.items) ? payload.items.map(item => ({
       sku: String(item.sku || '').trim(),
       variant: String(item.variant || 'Estándar').trim(),
-      quantity: Number(item.quantity)
+      quantity: Number(item.quantity),
+      units_per_pack: Number(item.unitsPerPack) || 1,
+      promo_id: item.promoId || null,
+      promo_tier_index: item.promoTierIndex == null ? null : Number(item.promoTierIndex)
     })) : [];
     const response = await supabaseRequest('rpc/submit_store_quote', {
       method: 'POST',
@@ -1262,7 +1332,10 @@ async function supabasePostAction(payload) {
     const items = Array.isArray(payload.items) ? payload.items.map(item => ({
       sku: String(item.sku || '').trim(),
       variant: String(item.variant || 'Estándar').trim(),
-      quantity: Number(item.quantity)
+      quantity: Number(item.quantity),
+      units_per_pack: Number(item.unitsPerPack) || 1,
+      promo_id: item.promoId || null,
+      promo_tier_index: item.promoTierIndex == null ? null : Number(item.promoTierIndex)
     })) : [];
     const response = await supabaseRequest('rpc/create_public_delivery_v2', {
       method: 'POST',
@@ -1581,6 +1654,9 @@ async function supabasePostAction(payload) {
         wholesale_price: Number(product.wholesale) || 0,
         retail_price: Number(product.retail) || 0,
         suggested_resale_price: Number(product.resale) || 0,
+        case_price_10: Number(product.casePrice10) || 0,
+        case_price_15: Number(product.casePrice15) || 0,
+        case_price_100: Number(product.casePrice100) || 0,
         stock: Number(product.stock) || 0,
         min_stock: Number(product.minStock) || 0,
         image_url: product.image || null,
@@ -1628,6 +1704,8 @@ async function supabasePostAction(payload) {
         media_type: mediaType,
         media_url: mediaUrl,
         price_tiers: Array.isArray(promotion.priceTiers) ? promotion.priceTiers : [],
+        promo_tag: String(promotion.promoTag || '').trim(),
+        promo_variant: String(promotion.promoVariant || '').trim(),
         whatsapp_copy: String(promotion.whatsappCopy || '').trim(),
         active: promotion.active === true,
         starts_at: promotion.startsAt || null,
@@ -1646,6 +1724,45 @@ async function supabasePostAction(payload) {
         });
       if (!rows?.length) throw new Error('Supabase no confirmó el guardado de la promoción.');
       return { promotion: rows[0] };
+    }
+    case 'saveCommercialModes': {
+      const settings = payload.settings || {};
+      const rows = await supabaseRequest('rpc/save_store_commercial_modes', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_allow_retail_sales: settings.allowRetailSales === true,
+          p_allow_wholesale_boxes: settings.allowWholesaleBoxes === true,
+          p_show_wholesale_in_storefront: settings.showWholesaleInStorefront === true
+        }
+      });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Supabase no confirmó el guardado de las modalidades comerciales.');
+      return { settings: row };
+    }
+    case 'recordStorePurchase': {
+      const purchase = payload.purchase || {};
+      const rows = await supabaseRequest('rpc/record_store_purchase', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_sku: String(purchase.sku || '').trim(),
+          p_pack_count: Number(purchase.packCount),
+          p_units_per_pack: Number(purchase.unitsPerPack),
+          p_total_cost: Number(purchase.totalCost),
+          p_affect_stock: purchase.affectStock === true,
+          p_record_expense: purchase.recordExpense === true,
+          p_cash_outflow: purchase.cashOutflow === true,
+          p_cash_session_id: purchase.cashSessionId || null,
+          p_supplier: String(purchase.supplier || '').trim(),
+          p_payment_method: String(purchase.paymentMethod || 'Transferencia')
+        }
+      });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row?.id) throw new Error('Supabase no confirmó el registro de la compra.');
+      return { purchase: row };
     }
     case 'deletePromotion': {
       await supabaseRequest(`store_promotions?store_id=eq.${storeId}&id=eq.${encodeURIComponent(payload.id)}`, {
@@ -2041,6 +2158,9 @@ async function supabasePostAction(payload) {
         wholesale_price: Number(product.wholesale) || 0,
         retail_price: Number(product.retail) || 0,
         suggested_resale_price: Number(product.resale) || 0,
+        case_price_10: Number(product.casePrice10) || 0,
+        case_price_15: Number(product.casePrice15) || 0,
+        case_price_100: Number(product.casePrice100) || 0,
         stock: Number(product.stock) || 0,
         min_stock: Number(product.minStock) || 0,
         image_url: product.image || null,

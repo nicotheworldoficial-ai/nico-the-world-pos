@@ -21,6 +21,7 @@ Google Sheets y Apps Script ya no son el motor activo; cualquier copia heredada 
 - `supabase/migrations/20261226040000_store_promotions.sql`: promociones independientes y Storage `store-media`.
 - `supabase/migrations/20261226050000_store_deliveries.sql`: zonas, domiciliarios, pedidos y seguimiento.
 - `supabase/migrations/20261228104446_store_pickup_profile_customer_tracking.sql`: sedes, perfil comercial, checkout con ubicación, pagos y tracking por pedido.
+- `supabase/migrations/20261228132000_store_commercial_modes_promotions_purchases.sql`: modalidades comerciales, precios por caja, snapshots, compras y validación de cotizaciones.
 - `supabase/`: tablas `stores`, `store_members`, `products`, `customers`, `cash_sessions`, `sales`, `sale_items`, `payments` e `inventory_movements`.
 - `domicilios/`: acceso móvil para cuentas de domiciliarios vinculadas por el administrador.
 - `seguimiento/`: consulta pública por código, sin dirección ni teléfono del cliente.
@@ -68,3 +69,5 @@ Aplicar en Supabase en este orden: `20261226020000`, `20261226030000`, `20261226
 La migración `20261228104446_store_pickup_profile_customer_tracking.sql` agrega sedes asociadas a cada tienda, perfil comercial, checkout con ubicación/WhatsApp, pedidos visibles solo para la cuenta cliente autenticada y eventos de seguimiento. Ejecutarla en Supabase Studio → SQL Editor antes de usar las nuevas vistas de perfil, sedes y pedidos; las tablas privadas no permiten escrituras directas desde roles cliente. GitHub Pages se actualiza al hacer push y no se requiere redesplegar una Edge Function para estos cambios.
 
 Para habilitar un domiciliario, genera y comparte su invitación desde `/admin/` → Domicilios. El panel del repartidor y el seguimiento siguen limitados a la tienda y pedido vinculados; el cliente solo ve ubicación reciente del repartidor asignado mientras su pedido está en camino.
+
+La migración `20261228132000_store_commercial_modes_promotions_purchases.sql` agrega toggles independientes de venta al detal y por cajas, precios regulares separados de escalas promocionales, registro de compras por empaque y snapshots contables. Ejecutarla en Supabase Studio → SQL Editor después de las migraciones anteriores y antes de publicar el frontend correspondiente. Las cotizaciones conservan sus datos contables para el panel privado; las respuestas de cotización, entrega y catálogo público no incluyen costo ni ganancia interna.

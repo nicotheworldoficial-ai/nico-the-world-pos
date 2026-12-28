@@ -256,8 +256,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: #F8FAFC;
   color: var(--text);
 }
+.product-options .pack-choice-wrap {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 9px;
+}
+.product-options .pack-choice-wrap select { width: 100%; }
 .product-price { color: var(--text); font-variant-numeric: tabular-nums; }
 .product-price small { margin-top: 2px; color: var(--muted); }
+.product-promo-details {
+  display: grid;
+  gap: 3px;
+  margin: 8px 0 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 9px;
+}
+.product-promo-details b { color: var(--brand-primary); }
+.product-promo-details span { font-variant-numeric: tabular-nums; }
+.catalog-promo-summary { display: block; margin-top: 4px; color: #7c2d12; font-size: 8px; }
 .add-cart {
   width: 38px;
   height: 38px;
@@ -949,7 +970,7 @@ html[data-theme="oscuro"] .quote-total b { color: var(--brand-accent); }
 .promotion-admin-copy li b { margin-left: 5px; color: var(--text); font-variant-numeric: tabular-nums; }
 .promotion-admin-copy>small { color: var(--muted); font-size: 9px; }
 .promotion-tier-list { display: grid; gap: 8px; }
-.promotion-tier-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, .5fr) auto; gap: 8px; align-items: end; padding: 9px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.promotion-tier-row { display: grid; grid-template-columns: minmax(70px, .45fr) minmax(0, 1fr) minmax(100px, .6fr) auto; gap: 8px; align-items: end; padding: 9px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .promotion-tier-row label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
 .promotion-tier-row input,
 .delivery-view input,
@@ -1105,7 +1126,7 @@ html[data-theme="oscuro"] .quote-total b { color: var(--brand-accent); }
   .promotion-admin-card { grid-template-columns: 1fr; }
   .promotion-admin-media img,
   .promotion-admin-media video { max-height: 240px; }
-  .promotion-tier-row { grid-template-columns: minmax(0, 1fr) minmax(90px, .55fr) auto; gap: 5px; }
+  .promotion-tier-row { grid-template-columns: minmax(52px, .4fr) minmax(0, 1fr) minmax(75px, .6fr) auto; gap: 5px; }
   .delivery-checkout { padding: 10px; }
   .courier-main,
   .tracking-main { margin-top: 12px; }

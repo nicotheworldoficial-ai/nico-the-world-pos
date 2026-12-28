@@ -845,8 +845,104 @@ function resetSupplierForm() {
 }
 
 function promotionText(promotion) {
-  const tiers = (promotion.priceTiers || []).map(tier => `• ${tier.label}: ${money(tier.price)}`).join('\n');
-  return promotion.whatsappCopy?.trim() || `${promotion.title}${promotion.productName ? ` · ${promotion.productName}` : ''}\n${tiers}\n${currentData().config.slug || ''}`;
+  const tiers = (promotion.priceTiers || []).map(tier => `• ${Number(tier.quantity) || 1} x ${money(tier.price)}${tier.label ? ` · ${tier.label}` : ''}`).join('\n');
+  return promotion.whatsappCopy?.trim() || `${promotion.promoTag ? `[${promotion.promoTag}] ` : ''}${promotion.title}${promotion.productName ? ` · ${promotion.productName}` : ''}\n${tiers}\n${currentData().config.slug || ''}`;
+}
+function activePromotionFor(product) {
+  const now = Date.now();
+  return (currentData().promotions || []).filter(promotion =>
+    promotion.active && promotion.productId === product.id
+    && (!promotion.startsAt || new Date(promotion.startsAt).getTime() <= now)
+    && (!promotion.endsAt || new Date(promotion.endsAt).getTime() > now)
+  );
+}
+function productShareMedia(product, type) {
+  if (type === 'video' && product?.video) return product.video;
+  return type === 'image' ? product?.image || '' : '';
+}
+function buildProductShareText(selectedProducts) {
+  const config = currentData().config || {};
+  const wholesaleBoxes = config.allowWholesaleBoxes !== false;
+  const catalogUrl = new URL('../catalogo/', location.href);
+  catalogUrl.searchParams.set('tienda', config.slug || 'nico-the-world');
+  const lines = selectedProducts.map(product => {
+    const promotions = activePromotionFor(product);
+    const campaign = promotions.map(promotion => {
+      const tiers = (promotion.priceTiers || []).map(tier =>
+        `  ${Number(tier.quantity) || 1} x ${money(tier.price)}${tier.label ? ` · ${tier.label}` : ''}`
+      ).join('\n');
+      return `Promoción${promotion.promoTag ? ` · ${promotion.promoTag}` : ` · ${promotion.title}`}:${tiers ? `\n${tiers}` : ''}`;
+    }).join('\n');
+    const boxes = wholesaleBoxes ? [
+      Number(product.stock) >= 10 && product.casePrice10 > 0 ? `Caja × 10: ${money(product.casePrice10)}` : '',
+      Number(product.stock) >= 15 && product.casePrice15 > 0 ? `Caja × 15: ${money(product.casePrice15)}` : '',
+      Number(product.stock) >= 100 && product.casePrice100 > 0 ? `Caja × 100: ${money(product.casePrice100)}` : ''
+    ].filter(Boolean).join('\n') : '';
+    const regularPrices = [
+      config.allowRetailSales !== false ? `Detal regular: ${money(product.retail)}` : '',
+      config.allowWholesaleBoxes !== false ? `Mayorista regular: ${money(product.wholesale)}` : '',
+      config.allowWholesaleBoxes !== false && product.resale > 0 ? `Sugerido reventa: ${money(product.resale)}` : ''
+    ].filter(Boolean).join(' · ');
+    const description = String(product.description || '').trim();
+    const capacity = `${product.name} ${description}`.match(/\b\d[\d.,]*\s*(?:k\s*)?(?:puffs?|ml|mah)\b/i)?.[0] || '';
+    return [
+      `${product.brand ? `${product.brand} · ` : ''}${product.name} · ${product.sku}`,
+      capacity ? `Puffs / capacidad: ${capacity}` : '',
+      description,
+      regularPrices,
+      campaign,
+      boxes
+    ].filter(Boolean).join('\n');
+  });
+  return `${lines.join('\n\n')}\n\n${catalogUrl.href}`;
+}
+function selectedShareProducts() {
+  const form = $('#product-share-form');
+  const scope = form.elements.scope.value;
+  const activeProducts = (currentData().products || []).filter(product => product.status === 'Activo');
+  if (scope === 'all') return activeProducts;
+  if (scope === 'selected') {
+    const ids = new Set([...form.elements.products.selectedOptions].map(option => option.value));
+    return activeProducts.filter(product => ids.has(String(product.id)));
+  }
+  return activeProducts.filter(product => activePromotionFor(product).length);
+}
+function generateProductShare() {
+  const products = selectedShareProducts();
+  if (!products.length) throw new Error('No hay productos activos para el alcance seleccionado.');
+  $('#product-share-form').elements.message.value = buildProductShareText(products);
+  $('#product-share-status').textContent = `${products.length} producto(s) listos. Precios base y promocionales se muestran por separado.`;
+  return products;
+}
+async function shareProductSelection() {
+  const form = $('#product-share-form');
+  const text = form.elements.message.value.trim();
+  if (!text) throw new Error('Genera o escribe el texto que deseas compartir.');
+  const products = selectedShareProducts();
+  const mediaUrl = productShareMedia(products[0], form.elements.media.value);
+  if (mediaUrl && navigator.share) {
+    try {
+      const response = await fetch(mediaUrl);
+      if (!response.ok) throw new Error(`No se pudo leer el medio (${response.status}).`);
+      const blob = await response.blob();
+      const file = new File([blob], `${products[0].sku}.${blob.type.includes('video') ? 'mp4' : 'jpg'}`, { type: blob.type });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ title: products[0].name, text, files: [file] });
+        return;
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      $('#product-share-status').textContent = `No se pudo adjuntar el archivo; compartiré el enlace del medio. ${error.message}`;
+    }
+    try {
+      await navigator.share({ title: products[0]?.name || 'Catálogo', text, url: mediaUrl });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      throw new Error(`El navegador no pudo compartir: ${error.message}`);
+    }
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${text}${mediaUrl ? `\n${mediaUrl}` : ''}`)}`, '_blank', 'noopener,noreferrer');
 }
 function renderPromotionProductSelect(selected = '') {
   const select = $('#promotion-form').elements.productId;
@@ -855,7 +951,7 @@ function renderPromotionProductSelect(selected = '') {
   ).join('');
 }
 function renderPromotionTiers(tiers = [{ label: '', price: '' }]) {
-  $('#promotion-tiers').innerHTML = tiers.map((tier, index) => `<div class="promotion-tier-row" data-tier-row><label>Etiqueta<input data-tier-label maxlength="60" value="${esc(tier.label || '')}" placeholder="Caja x 10"></label><label>Precio<input data-tier-price type="number" min="0" step="1" value="${esc(tier.price ?? '')}" placeholder="200000"></label><button class="small-action" type="button" data-remove-tier="${index}" aria-label="Quitar escala">×</button></div>`).join('');
+  $('#promotion-tiers').innerHTML = tiers.map((tier, index) => `<div class="promotion-tier-row" data-tier-row><label>Unidades por oferta<input data-tier-quantity type="number" min="1" max="500" step="1" value="${esc(tier.quantity || 1)}"></label><label>Detalle (opcional)<input data-tier-label maxlength="60" value="${esc(tier.label || '')}" placeholder="unidad, combo, sabor…"></label><label>Precio total<input data-tier-price type="number" min="0" step="1" value="${esc(tier.price ?? '')}" placeholder="60000"></label><button class="small-action" type="button" data-remove-tier="${index}" aria-label="Quitar escala">×</button></div>`).join('');
 }
 function promotionMediaMarkup(promotion) {
   if (promotion.mediaType === 'video') {
@@ -880,8 +976,41 @@ function renderPromotions() {
     const withName = { ...promotion, productName: product?.name || '' };
     const media = promotionMediaMarkup(promotion);
     const mediaUrl = normalizePublicLink(promotion.mediaUrl);
-    return `<article class="promotion-admin-card"><div class="promotion-admin-media">${media}</div><div class="promotion-admin-copy"><span class="status-pill ${promotion.active ? '' : 'hidden-status'}">${promotion.active ? 'Activa' : 'Pausada'}</span><h3>${esc(promotion.title)}</h3>${product ? `<p>${esc(product.name)} · ${esc(product.sku)}</p>` : ''}<ul>${(promotion.priceTiers || []).map(tier => `<li>${esc(tier.label)} <b>${money(tier.price)}</b></li>`).join('')}</ul><small>${promotion.startsAt ? `Desde ${fmtDate(promotion.startsAt)}` : 'Sin fecha de inicio'} · ${promotion.endsAt ? `hasta ${fmtDate(promotion.endsAt)}` : 'sin vencimiento'}</small><div class="row-actions"><button class="small-action" data-edit-promotion="${esc(promotion.id)}">Editar</button><button class="small-action" data-promotion-copy="${esc(promotion.id)}">Copiar texto</button><button class="small-action" data-promotion-share="${esc(promotion.id)}">Compartir</button>${mediaUrl ? `<a class="small-action" href="${esc(mediaUrl)}" target="_blank" rel="noopener noreferrer">Abrir medio ↗</a>` : ''}<button class="small-action" data-delete-promotion="${esc(promotion.id)}">Borrar</button></div></div></article>`;
+    return `<article class="promotion-admin-card"><div class="promotion-admin-media">${media}</div><div class="promotion-admin-copy"><span class="status-pill ${promotion.active ? '' : 'hidden-status'}">${promotion.active ? 'Activa' : 'Pausada'}</span><h3>${esc(promotion.title)}</h3>${promotion.promoTag ? `<p class="campaign-offer-badge">${esc(promotion.promoTag)}</p>` : ''}${product ? `<p>${esc(product.name)} · ${esc(product.sku)}</p>` : ''}<ul>${(promotion.priceTiers || []).map(tier => `<li>${Number(tier.quantity) || 1} x ${money(tier.price)}${tier.label ? ` · ${esc(tier.label)}` : ''}</li>`).join('')}</ul><small>${promotion.startsAt ? `Desde ${fmtDate(promotion.startsAt)}` : 'Sin fecha de inicio'} · ${promotion.endsAt ? `hasta ${fmtDate(promotion.endsAt)}` : 'sin vencimiento'}</small><div class="row-actions"><button class="small-action" data-edit-promotion="${esc(promotion.id)}">Editar</button><button class="small-action" data-promotion-copy="${esc(promotion.id)}">Copiar texto</button><button class="small-action" data-promotion-share="${esc(promotion.id)}">Compartir</button>${mediaUrl ? `<a class="small-action" href="${esc(mediaUrl)}" target="_blank" rel="noopener noreferrer">Abrir medio ↗</a>` : ''}<button class="small-action" data-delete-promotion="${esc(promotion.id)}">Borrar</button></div></div></article>`;
   }).join('') || '<div class="panel-card"><p class="form-note">Todavía no hay promociones seleccionadas.</p></div>';
+}
+function renderPurchaseHistory() {
+  const form = $('#purchase-form');
+  if (!form) return;
+  const selectedSku = form.elements.sku.value;
+  const products = currentData().products || [];
+  form.elements.sku.innerHTML = '<option value="">Selecciona un producto</option>' + products.map(product =>
+    `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)}</option>`
+  ).join('');
+  if (products.some(product => product.sku === selectedSku)) form.elements.sku.value = selectedSku;
+  $('#purchase-rows').innerHTML = (currentData().purchases || []).map(purchase =>
+    `<tr><td>${fmtDate(purchase.createdAt)}</td><td>${esc(purchase.productName)} · ${esc(purchase.sku)}${purchase.supplier ? `<small>${esc(purchase.supplier)}</small>` : ''}</td><td>${esc(purchase.packLabel)} × ${purchase.packCount}</td><td>${purchase.receivedUnits}</td><td>${money(purchase.totalCost)}</td><td>${money(purchase.unitCost)}</td><td>${purchase.inventoryImpact ? 'Inventario actualizado' : 'Sin impacto'}${purchase.expenseId ? ' · gasto' : ''}</td></tr>`
+  ).join('') || '<tr><td colspan="7">Aún no hay compras registradas.</td></tr>';
+  updatePurchasePreview();
+}
+function updatePurchasePreview() {
+  const form = $('#purchase-form');
+  if (!form) return;
+  const packs = Number(form.elements.packCount.value) || 0;
+  const unitsPerPack = Number(form.elements.unitsPerPack.value) || 1;
+  const totalCost = Number(form.elements.totalCost.value) || 0;
+  const units = packs * unitsPerPack;
+  $('#purchase-preview').textContent = units > 0
+    ? `${packs} × ${unitsPerPack === 1 ? 'unidad' : `caja de ${unitsPerPack}`} = ${units} unidades · ${money(totalCost / units)} por unidad calculado.`
+    : 'Ingresa una cantidad y costo válidos para calcular unidades y costo unitario.';
+}
+function renderProductShareOptions() {
+  const select = $('#product-share-form')?.elements.products;
+  if (!select) return;
+  const selected = new Set([...select.selectedOptions].map(option => option.value));
+  select.innerHTML = (currentData().products || []).filter(product => product.status === 'Activo').map(product =>
+    `<option value="${esc(product.id)}" ${selected.has(String(product.id)) ? 'selected' : ''}>${esc(product.brand ? `${product.brand} · ` : '')}${esc(product.name)} · ${esc(product.sku)}</option>`
+  ).join('');
 }
 function renderDeliveryView() {
   const courierPanel = new URL('../domicilios/', location.href);
@@ -1028,6 +1157,8 @@ function openPromotion(promotion) {
   form.reset();
   form.elements.id.value = promotion.id;
   form.elements.title.value = promotion.title || '';
+  form.elements.promoTag.value = promotion.promoTag || '';
+  form.elements.promoVariant.value = promotion.promoVariant || '';
   form.elements.mediaType.value = promotion.mediaType || 'image';
   form.elements.mediaUrl.value = promotion.mediaUrl || '';
   form.elements.whatsappCopy.value = promotion.whatsappCopy || '';
@@ -1493,7 +1624,25 @@ async function refreshData() {
   }
   renderDashboard();
   const config = state.data.config || {};
+  const posType = $('#pos-type');
+  if (posType) {
+    [...posType.options].forEach(option => {
+      option.disabled = option.value === 'Detal' && config.allowRetailSales === false
+        || option.value === 'Mayorista' && config.allowWholesaleBoxes === false;
+      option.hidden = option.disabled;
+    });
+    if (posType.selectedOptions[0]?.disabled) {
+      posType.value = config.allowRetailSales !== false ? 'Detal' : 'Mayorista';
+      calculatePosTotal();
+    }
+  }
   if ($('#catalog-public-published')) $('#catalog-public-published').checked = config.catalogPublicPublished !== false;
+  if ($('#allow-retail-sales')) $('#allow-retail-sales').checked = config.allowRetailSales !== false;
+  if ($('#allow-wholesale-boxes')) $('#allow-wholesale-boxes').checked = config.allowWholesaleBoxes !== false;
+  if ($('#show-wholesale-in-storefront')) {
+    $('#show-wholesale-in-storefront').checked = config.showWholesaleInStorefront !== false;
+    $('#show-wholesale-in-storefront').disabled = config.allowWholesaleBoxes === false;
+  }
   if ($('#receipt-settings-form')) {
     const receipt = config.receiptSettings || {};
     const form = $('#receipt-settings-form');
@@ -1512,14 +1661,16 @@ async function refreshData() {
   renderCashSession();
   renderPromotions();
   renderDeliveryView();
+  renderPurchaseHistory();
+  renderProductShareOptions();
 }
 function openProduct(product) {
   const form = $('#product-form');
   form.reset();
   $('#product-note').textContent = '';
   $('#product-dialog-title').textContent = product ? 'Editar producto' : 'Nuevo producto';
-  ['sku', 'name', 'brand', 'category', 'variants', 'stock', 'minStock', 'image', 'video', 'description', 'cost', 'wholesale', 'retail', 'resale', 'status'].forEach(key => {
-    form.elements[key].value = product?.[key] ?? (key === 'status' ? 'Activo' : key === 'stock' || key === 'minStock' ? '0' : '');
+  ['sku', 'name', 'brand', 'category', 'variants', 'stock', 'minStock', 'image', 'video', 'description', 'cost', 'wholesale', 'retail', 'resale', 'casePrice10', 'casePrice15', 'casePrice100', 'status'].forEach(key => {
+    form.elements[key].value = product?.[key] ?? (key === 'status' ? 'Activo' : key === 'stock' || key === 'minStock' || key.startsWith('casePrice') ? '0' : '');
   });
   form.elements.sku.readOnly = Boolean(product);
   $('#product-dialog').showModal();
@@ -1658,14 +1809,14 @@ function receiptMarkup(sale) {
     : `<span class="brand-mark">${esc(config.initials || 'NTW')}</span>`;
   return `<div class="receipt-brand">${logo}<div><b>${esc(config.storeName || 'Nico the World')}</b><small>${esc(config.whatsapp || '')}</small></div></div>
     <h3>Venta registrada ✓</h3><p><b>${esc(sale.saleId || sale.id)}</b> · ${esc(sale.customer || 'Venta mostrador')}</p>
-    ${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} × ${item.quantity} = ${money(item.subtotal)}</p>`).join('')}
+    ${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} · ${esc(item.packLabel || 'Unidad')}${item.promoTag ? ` · ${esc(item.promoTag)}` : ''} × ${item.quantity} = ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}</p>`).join('')}
     <p><b>Total ${money(sale.total)}</b></p><p class="receipt-internal">Ganancia interna: ${money(sale.profit)}</p>
     <div class="receipt-actions"><button class="button button-outline" id="receipt-print">Imprimir recibo</button><button class="button button-outline" id="receipt-whatsapp">Enviar recibo por WhatsApp ↗</button></div>`;
 }
 function sendReceipt(sale) {
   const phone = String(sale.phone || '').replace(/\D/g, '');
   if (!phone) return toast('Esta venta no tiene teléfono. Edita el cliente para enviar el recibo.');
-  const lines = (sale.products || []).map(item => `• ${item.sku} ${item.name} (${item.variant}) x${item.quantity} — ${money(item.subtotal)}`);
+  const lines = (sale.products || []).map(item => `• ${item.sku} ${item.name} (${item.variant}) · ${item.packLabel || 'Unidad'}${item.promoTag ? ` · ${item.promoTag}` : ''} x${item.quantity} — ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}`);
   const text = `Comprobante ${sale.saleId || sale.id} · ${sale.customer}\n${lines.join('\n')}\nTOTAL: ${money(sale.total)}\nGracias por tu compra.`;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 }
@@ -1937,6 +2088,47 @@ function init() {
       });
     }
   });
+  $('#purchase-form')?.addEventListener('input', updatePurchasePreview);
+  $('#purchase-form')?.addEventListener('change', updatePurchasePreview);
+  $('#purchase-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form).entries());
+    const cashOutflow = form.elements.cashOutflow.checked;
+    if (form.elements.recordExpense.checked && fields.paymentMethod === 'Efectivo' && !cashOutflow) {
+      $('#purchase-status').textContent = 'Para un gasto pagado en efectivo, registra la salida en una caja abierta.';
+      return toast('Marca “Registrar salida de caja” para el pago en efectivo.');
+    }
+    if (cashOutflow && !state.cashSessionId) {
+      $('#purchase-status').textContent = 'Abre una caja antes de registrar una salida de efectivo.';
+      return toast('Abre una caja antes de registrar la salida.');
+    }
+    if (cashOutflow && !form.elements.recordExpense.checked) {
+      $('#purchase-status').textContent = 'La salida de caja requiere registrar también el gasto de compra.';
+      return toast('Activa “Registrar compra en Finanzas” para descontar caja.');
+    }
+    await withBusy(form.querySelector('button[type=submit]'), async () => {
+      await mutate({ action: 'recordStorePurchase', purchase: {
+        sku: fields.sku,
+        packCount: Number(fields.packCount),
+        unitsPerPack: Number(fields.unitsPerPack),
+        totalCost: Number(fields.totalCost),
+        supplier: fields.supplier,
+        affectStock: form.elements.affectStock.checked,
+        recordExpense: form.elements.recordExpense.checked,
+        cashOutflow,
+        cashSessionId: cashOutflow ? state.cashSessionId : null,
+        paymentMethod: fields.paymentMethod
+      } });
+      form.reset();
+      form.elements.packCount.value = '1';
+      form.elements.affectStock.checked = true;
+      form.elements.recordExpense.checked = true;
+      await refreshData();
+      $('#purchase-status').textContent = 'Compra registrada. Inventario, kardex, gasto y caja se actualizaron según las opciones elegidas.';
+      toast('Compra registrada.');
+    });
+  });
   $('#inventory-stock-rows')?.addEventListener('click', async event => {
     const adjust = event.target.closest('[data-adjust-stock]');
     if (!adjust) return;
@@ -1978,6 +2170,37 @@ function init() {
       $('#catalog-public-status').textContent = event.currentTarget.checked
         ? 'Catálogo publicado.'
         : 'Catálogo pausado.';
+    });
+  });
+  document.querySelectorAll('#allow-retail-sales, #allow-wholesale-boxes, #show-wholesale-in-storefront').forEach(input => {
+    input.addEventListener('change', async () => {
+      const retail = $('#allow-retail-sales').checked;
+      const wholesale = $('#allow-wholesale-boxes').checked;
+      const previous = currentData().config || {};
+      if (!retail && !wholesale) {
+        input.checked = true;
+        $('#commercial-mode-status').textContent = 'Debe permanecer activa al menos una modalidad.';
+        return;
+      }
+      $('#show-wholesale-in-storefront').disabled = !wholesale;
+      await withBusy(input, async () => {
+        try {
+          await mutate({ action: 'saveCommercialModes', settings: {
+            allowRetailSales: retail,
+            allowWholesaleBoxes: wholesale,
+            showWholesaleInStorefront: wholesale && $('#show-wholesale-in-storefront').checked
+          } });
+        } catch (error) {
+          $('#allow-retail-sales').checked = previous.allowRetailSales !== false;
+          $('#allow-wholesale-boxes').checked = previous.allowWholesaleBoxes !== false;
+          $('#show-wholesale-in-storefront').checked = previous.showWholesaleInStorefront !== false;
+          $('#show-wholesale-in-storefront').disabled = previous.allowWholesaleBoxes === false;
+          $('#commercial-mode-status').textContent = error.message;
+          throw error;
+        }
+        await refreshData();
+        $('#commercial-mode-status').textContent = 'Modalidades comerciales guardadas.';
+      });
     });
   });
   $('#receipt-settings-form')?.addEventListener('submit', async event => {
@@ -2055,7 +2278,11 @@ function init() {
         variants: fields.variants.trim(), stock: Number(fields.stock), minStock: Number(fields.minStock),
         image: imageUrl, video: videoUrl ? normalizePromotionMediaUrl(videoUrl, 'video') : '',
         description: fields.description || '', cost: Number(fields.cost), wholesale: Number(fields.wholesale),
-        retail: Number(fields.retail), resale: Number(fields.resale), status: fields.status
+        retail: Number(fields.retail), resale: Number(fields.resale),
+        casePrice10: Number(fields.casePrice10) || 0,
+        casePrice15: Number(fields.casePrice15) || 0,
+        casePrice100: Number(fields.casePrice100) || 0,
+        status: fields.status
       };
       if (imageFile) {
         $('#product-note').textContent = 'Subiendo imagen original a Supabase Storage…';
@@ -2265,6 +2492,7 @@ function init() {
   });
   $('#add-promotion-tier').addEventListener('click', () => {
     const tiers = [...$('#promotion-tiers').querySelectorAll('[data-tier-row]')].map(row => ({
+      quantity: $('[data-tier-quantity]', row).value,
       label: $('[data-tier-label]', row).value,
       price: $('[data-tier-price]', row).value
     }));
@@ -2275,6 +2503,7 @@ function init() {
     const button = event.target.closest('[data-remove-tier]');
     if (!button) return;
     const tiers = [...$('#promotion-tiers').querySelectorAll('[data-tier-row]')].map(row => ({
+      quantity: $('[data-tier-quantity]', row).value,
       label: $('[data-tier-label]', row).value,
       price: $('[data-tier-price]', row).value
     }));
@@ -2293,11 +2522,12 @@ function init() {
     const button = form.querySelector('button[type=submit],button:not([type])');
     await withBusy(button, async () => {
       const tiers = [...$('#promotion-tiers').querySelectorAll('[data-tier-row]')].map(row => ({
+        quantity: Number($('[data-tier-quantity]', row).value),
         label: $('[data-tier-label]', row).value.trim(),
         price: Number($('[data-tier-price]', row).value)
       }));
-      if (!tiers.length || tiers.some(tier => !tier.label || !Number.isFinite(tier.price) || tier.price < 0)) {
-        throw new Error('Agrega al menos una escala con etiqueta y precio válido.');
+      if (!tiers.length || tiers.some(tier => !Number.isInteger(tier.quantity) || tier.quantity < 1 || tier.quantity > 500 || !Number.isFinite(tier.price) || tier.price < 0)) {
+        throw new Error('Cada escala requiere unidades (1–500) y un precio total válido.');
       }
       if (tiers.length > 20) throw new Error('Una promoción admite máximo 20 escalas.');
       const fields = Object.fromEntries(new FormData(form).entries());
@@ -2322,11 +2552,13 @@ function init() {
         throw new Error('La fecha final debe ser posterior a la fecha de inicio.');
       }
       const product = currentData().products.find(item => item.id === fields.productId);
-      const generatedText = `${fields.title.trim()}${product ? ` · ${product.name}` : ''}\n${tiers.map(tier => `• ${tier.label}: ${money(tier.price)}`).join('\n')}\n${currentData().config.slug}`;
+      const generatedText = `${fields.promoTag.trim() ? `[${fields.promoTag.trim()}] ` : ''}${fields.title.trim()}${product ? ` · ${product.name}` : ''}\n${tiers.map(tier => `• ${tier.quantity} x ${money(tier.price)}${tier.label ? ` · ${tier.label}` : ''}`).join('\n')}\n${currentData().config.slug}`;
       const promotion = {
         id: fields.id || '',
         productId: fields.productId || null,
         title: fields.title.trim(),
+        promoTag: fields.promoTag.trim(),
+        promoVariant: fields.promoVariant.trim(),
         mediaType,
         mediaUrl,
         priceTiers: tiers,
@@ -2364,6 +2596,56 @@ function init() {
       await refreshData();
       toast('Promoción eliminada.');
     });
+  });
+  const productShareForm = $('#product-share-form');
+  productShareForm.elements.scope.addEventListener('change', () => {
+    productShareForm.elements.products.disabled = productShareForm.elements.scope.value !== 'selected';
+    productShareForm.elements.message.value = '';
+  });
+  productShareForm.elements.media.addEventListener('change', () => {
+    const media = productShareForm.elements.media.value;
+    $('#product-share-status').textContent = media === 'text'
+      ? 'Se compartirá únicamente el texto.'
+      : `Se intentará adjuntar ${media === 'video' ? 'el video' : 'la imagen'} del primer producto; si el navegador no lo permite, se compartirá su enlace.`;
+  });
+  $('#generate-product-share').addEventListener('click', () => {
+    try { generateProductShare(); } catch (error) {
+      $('#product-share-status').textContent = error.message;
+      toast(error.message);
+    }
+  });
+  $('#copy-product-share').addEventListener('click', async () => {
+    if (!productShareForm.elements.message.value.trim()) {
+      try { generateProductShare(); } catch (error) { return toast(error.message); }
+    }
+    try {
+      await navigator.clipboard.writeText(productShareForm.elements.message.value);
+      toast('Texto copiado.');
+    } catch (error) {
+      $('#product-share-status').textContent = `No se pudo copiar: ${error.message}`;
+      toast('No se pudo copiar el texto.');
+    }
+  });
+  $('#send-product-share').addEventListener('click', async () => {
+    if (!productShareForm.elements.message.value.trim()) {
+      try { generateProductShare(); } catch (error) { return toast(error.message); }
+    }
+    try { await shareProductSelection(); } catch (error) {
+      $('#product-share-status').textContent = error.message;
+      toast(error.message);
+    }
+  });
+  $('#download-product-media').addEventListener('click', () => {
+    const products = selectedShareProducts();
+    const mediaUrl = products.length ? productShareMedia(products[0], productShareForm.elements.media.value) : '';
+    if (!mediaUrl) return toast('El producto seleccionado no tiene ese tipo de medio.');
+    const link = document.createElement('a');
+    link.href = mediaUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.download = '';
+    link.click();
+    $('#product-share-status').textContent = 'Se abrió el medio. Según el servidor, el navegador puede mostrarlo en lugar de descargarlo.';
   });
   $('#store-profile-form').addEventListener('submit', async event => {
     event.preventDefault();

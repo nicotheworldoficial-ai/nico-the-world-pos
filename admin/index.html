@@ -163,7 +163,9 @@
           <form class="panel-card settings-form" id="promotion-form">
             <input type="hidden" name="id">
             <label>Título promocional<input name="title" maxlength="140" placeholder="Hoy Rifbar 40.000 puff" required></label>
+            <label>Etiqueta de campaña<input name="promoTag" maxlength="60" placeholder="Black Day, Free Day, Promoción del día"></label>
             <label>Producto del catálogo<select name="productId"><option value="">Promoción independiente</option></select></label>
+            <label>Variante (opcional)<input name="promoVariant" maxlength="100" placeholder="Vacío = todas las variantes"></label>
             <label>Tipo de medio<select name="mediaType"><option value="image">Imagen</option><option value="video">Video (archivo o enlace)</option></select></label>
             <label>Subir imagen o video<input name="mediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"><small>Imágenes JPG/PNG/WebP/GIF y videos MP4/WebM. Sin tope fijo en el formulario; si Storage rechaza el archivo, conserva los datos, pega una URL/embed o comprímelo y reintenta.</small><span class="form-note" id="promotion-media-status" role="status">Elige un medio o pega un enlace HTTPS.</span></label>
             <label class="span-two">URL HTTPS pública de imagen o video<input name="mediaUrl" type="url" placeholder="https://…"></label>
@@ -176,6 +178,17 @@
             <div class="span-two"><button class="button button-lime" type="submit">Guardar promoción</button><button class="button button-outline" id="reset-promotion" type="button">Nueva promoción</button></div>
           </form>
           <div class="promotion-admin-grid" id="promotion-list"></div>
+          <section class="panel-card product-share-panel" aria-labelledby="product-share-title">
+            <div class="panel-title"><div><div class="eyebrow">DIFUSIÓN COMERCIAL</div><h2 id="product-share-title">Compartir por WhatsApp</h2></div></div>
+            <form id="product-share-form" class="form-grid">
+              <label>Alcance<select name="scope"><option value="all">Catálogo completo</option><option value="selected">Productos seleccionados</option><option value="promotions">Solo promociones activas</option></select></label>
+              <label>Media<select name="media"><option value="image">Imagen del producto</option><option value="video">Video del producto</option><option value="text">Solo texto</option></select></label>
+              <label class="span-two">Productos (para alcance seleccionado)<select name="products" multiple size="5" aria-label="Productos para compartir"></select></label>
+              <label class="span-two">Texto editable<textarea name="message" rows="7" maxlength="4000" placeholder="Se genera automáticamente según el alcance elegido."></textarea></label>
+              <p class="form-note span-two" id="product-share-status" role="status">Se incluirán precios regulares y campañas activas por separado.</p>
+              <div class="span-two row-actions"><button class="button button-outline" id="generate-product-share" type="button">Generar texto</button><button class="button button-outline" id="copy-product-share" type="button">Copiar texto</button><button class="button button-lime" id="send-product-share" type="button">Compartir / WhatsApp</button><button class="button button-outline" id="download-product-media" type="button">Descargar / abrir media</button></div>
+            </form>
+          </section>
         </section>
         <section class="admin-section" id="tab-profile">
           <div class="section-heading"><div><div class="eyebrow">IDENTIDAD COMERCIAL DE ESTA TIENDA</div><h1>Mi Perfil<span class="lime-period">.</span></h1></div></div>
@@ -252,6 +265,25 @@
             <div class="span-two"><button class="button button-lime" type="submit">Guardar gasto</button><button class="button button-outline" id="reset-expense" type="button">Nuevo</button></div>
           </form>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Categoría</th><th>Proveedor</th><th>Método</th><th>Monto</th><th>Nota</th><th>Acciones</th></tr></thead><tbody id="expense-rows"></tbody></table></div>
+          <section class="panel-card purchase-panel" aria-labelledby="purchase-title">
+            <div class="panel-title"><div><div class="eyebrow">INGRESO DE MERCANCÍA</div><h2 id="purchase-title">Compras por lote / caja</h2></div></div>
+            <p class="form-note">Cada lote convierte cajas a unidades reales y conserva costo unitario calculado. El stock propio solo cambia al marcar “Ingresar al inventario”.</p>
+            <form class="form-grid" id="purchase-form">
+              <label>Producto<select name="sku" required></select></label>
+              <label>Presentación<select name="unitsPerPack"><option value="1">Unidades</option><option value="10">Caja × 10</option><option value="15">Caja × 15</option><option value="100">Caja × 100</option></select></label>
+              <label>Cajas / paquetes<input name="packCount" type="number" min="1" step="1" value="1" required></label>
+              <label>Costo total del lote<input name="totalCost" type="number" min="0" step="1" required></label>
+              <label>Proveedor<input name="supplier" maxlength="120"></label>
+              <label>Forma de pago<select name="paymentMethod"><option>Efectivo</option><option>Nequi</option><option>Bancolombia</option><option selected>Transferencia</option></select></label>
+              <label class="check-label"><input name="affectStock" type="checkbox" checked> Ingresar al inventario y kardex</label>
+              <label class="check-label"><input name="recordExpense" type="checkbox" checked> Registrar compra en Finanzas</label>
+              <label class="check-label"><input name="cashOutflow" type="checkbox"> Registrar salida de caja (requiere caja abierta)</label>
+              <p class="form-note span-two" id="purchase-preview" aria-live="polite"></p>
+              <p class="form-note span-two" id="purchase-status" role="status"></p>
+              <div class="span-two"><button class="button button-lime" type="submit">Guardar compra</button></div>
+            </form>
+            <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Producto / SKU</th><th>Paquete</th><th>Unidades</th><th>Costo total</th><th>Costo / unidad</th><th>Stock / gasto</th></tr></thead><tbody id="purchase-rows"></tbody></table></div>
+          </section>
           <div class="row-actions finance-export-actions"><button class="button button-outline" type="button" data-export-report="sales">Exportar ventas CSV</button><button class="button button-outline" type="button" data-export-report="expenses">Exportar gastos CSV</button><button class="button button-outline" type="button" data-export-report="deliveries">Exportar entregas CSV</button></div>
         </section>
         <section class="admin-section" id="tab-team">
@@ -265,6 +297,13 @@
             <div class="panel-title"><div><div class="eyebrow">TU TIENDA EN LÍNEA</div><h2 id="channel-title">Canales públicos</h2></div><span class="channel-slug" id="channel-slug"></span></div>
             <p class="form-note">Enlaces directos generados con el identificador de esta tienda.</p>
             <div class="catalog-publication"><label class="check-label"><input id="catalog-public-published" type="checkbox" checked> Publicar catálogo público</label><span class="form-note" id="catalog-public-status" role="status"></span></div>
+            <fieldset class="commercial-mode-settings" id="commercial-mode-settings">
+              <legend>Modalidades comerciales de esta tienda</legend>
+              <label class="check-label"><input id="allow-retail-sales" type="checkbox" checked> Venta al detal</label>
+              <label class="check-label"><input id="allow-wholesale-boxes" type="checkbox" checked> Venta mayorista por cajas</label>
+              <label class="check-label"><input id="show-wholesale-in-storefront" type="checkbox" checked> Mostrar precios de cajas en la tienda</label>
+              <p class="form-note" id="commercial-mode-status" role="status">La tienda puede operar al detal, por cajas o ambas modalidades.</p>
+            </fieldset>
             <div class="channel-link-list">
               <article class="channel-link-card"><div><span class="channel-kind">TIENDA</span><strong>Vitrina y pedidos</strong><code id="storefront-url"></code></div><div class="channel-actions"><button class="small-action" type="button" data-copy-channel="storefront">Copiar enlace</button><a class="small-action" id="storefront-preview" target="_blank" rel="noopener">Abrir vista previa ↗</a><button class="small-action" type="button" data-share-channel="storefront">WhatsApp ↗</button></div></article>
               <article class="channel-link-card"><div><span class="channel-kind">CATÁLOGO</span><strong>Precios y disponibilidad</strong><code id="catalog-url"></code></div><div class="channel-actions"><button class="small-action" type="button" data-copy-channel="catalog">Copiar enlace</button><a class="small-action" id="catalog-preview" target="_blank" rel="noopener">Abrir vista previa ↗</a><button class="small-action" type="button" data-share-channel="catalog">WhatsApp ↗</button></div></article>
@@ -391,7 +430,7 @@
     </div>
   </main>
   <dialog class="app-dialog" id="product-dialog"><form id="product-form"><div class="dialog-heading"><div><div class="eyebrow">FICHA DE INVENTARIO</div><h2 id="product-dialog-title">Nuevo producto</h2></div><button type="button" class="icon-button" data-close-dialog>×</button></div><div class="form-grid">
-    <label>SKU<input id="product-sku" name="sku" required><button class="small-action scan-inline" data-open-scanner="product-sku" id="scan-product-sku" type="button">Escanear SKU ↗</button></label><label>Nombre<input name="name" required></label><label>Marca<input name="brand"></label><label>Categoría<input name="category" placeholder="Desechables, Pods…"></label><label class="span-two">Sabores / variantes (separados por coma)<input name="variants"></label><label>Stock<input name="stock" type="number" min="0" step="1" required></label><label>Stock mínimo<input name="minStock" type="number" min="0" step="1" value="0"></label>    <label>Foto obligatoria · PNG recomendado<input name="image" type="url" aria-required="true" placeholder="https://…/producto.png"><small>Elige URL o sube JPG/PNG/WebP. PNG es ideal para recortes y fondos transparentes.</small></label><label>O subir foto<input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" aria-required="true"><small>JPG, PNG o WebP. Sin tope fijo; Storage aplica el límite real.</small></label><label>Video opcional · solo catálogo web<input name="video" type="url" placeholder="https://youtube.com/watch?v=…"><small>Enlace de YouTube/Vimeo o MP4/WebM. La impresión/PDF usa solo la foto.</small></label><input name="description" type="hidden"><label>Precio proveedor<input name="cost" type="number" min="0" required></label><label>Precio mayorista<input name="wholesale" type="number" min="0" required></label><label>Precio detal<input name="retail" type="number" min="0" required></label><label>Precio sugerido reventa<input name="resale" type="number" min="0" required></label><label>Estado<select name="status"><option>Activo</option><option>Agotado</option><option>Oculto</option></select></label>
+    <label>SKU<input id="product-sku" name="sku" required><button class="small-action scan-inline" data-open-scanner="product-sku" id="scan-product-sku" type="button">Escanear SKU ↗</button></label><label>Nombre<input name="name" required></label><label>Marca<input name="brand"></label><label>Categoría<input name="category" placeholder="Desechables, Pods…"></label><label class="span-two">Sabores / variantes (separados por coma)<input name="variants"></label><label>Stock<input name="stock" type="number" min="0" step="1" required></label><label>Stock mínimo<input name="minStock" type="number" min="0" step="1" value="0"></label>    <label>Foto obligatoria · PNG recomendado<input name="image" type="url" aria-required="true" placeholder="https://…/producto.png"><small>Elige URL o sube JPG/PNG/WebP. PNG es ideal para recortes y fondos transparentes.</small></label><label>O subir foto<input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" aria-required="true"><small>JPG, PNG o WebP. Sin tope fijo; Storage aplica el límite real.</small></label><label>Video opcional · solo catálogo web<input name="video" type="url" placeholder="https://youtube.com/watch?v=…"><small>Enlace de YouTube/Vimeo o MP4/WebM. La impresión/PDF usa solo la foto.</small></label><input name="description" type="hidden"><label>Precio proveedor<input name="cost" type="number" min="0" required></label><label>Precio mayorista regular<input name="wholesale" type="number" min="0" required></label><label>Precio detal regular<input name="retail" type="number" min="0" required></label><label>Precio sugerido reventa<input name="resale" type="number" min="0" required></label><label>Precio Caja × 10 · total<input name="casePrice10" type="number" min="0" step="1" value="0"></label><label>Precio Caja × 15 · total<input name="casePrice15" type="number" min="0" step="1" value="0"></label><label>Precio Caja × 100 · total<input name="casePrice100" type="number" min="0" step="1" value="0"></label><label>Estado<select name="status"><option>Activo</option><option>Agotado</option><option>Oculto</option></select></label>
     <p class="form-note span-two" id="product-note" role="status" aria-live="polite"></p>
   </div><div class="dialog-actions"><button type="button" class="button button-outline" data-close-dialog>Cancelar</button><button class="button button-lime">Guardar producto</button></div></form></dialog>
   <dialog class="app-dialog scanner-dialog" id="barcode-scanner-dialog" aria-labelledby="barcode-scanner-title">
