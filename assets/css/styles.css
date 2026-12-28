@@ -654,7 +654,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 #seasonal-ribbon[data-season="year-end"] {
   background:
-    linear-gradient(90deg, rgba(4, 8, 18, .93), rgba(25, 12, 39, .82), rgba(4, 8, 18, .93)),
+    linear-gradient(90deg, rgba(4, 8, 18, .72), rgba(25, 12, 39, .58), rgba(4, 8, 18, .72)),
     url('../seasons/year-end-banner.svg') center / cover no-repeat,
     #090d19;
 }
