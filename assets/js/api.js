@@ -107,7 +107,7 @@ async function supabaseStoreContext(token) {
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
-  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address'];
+  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings'];
   const missingStoreFields = new Set();
   let stores;
   while (true) {
@@ -680,7 +680,7 @@ async function supabaseAdminData(token) {
   const canManageSuppliers = ['owner', 'admin'].includes(context.membership.role);
   const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
   const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
-  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications] = await Promise.all([
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications, expenses, team] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
@@ -723,7 +723,20 @@ async function supabaseAdminData(token) {
       : Promise.resolve([]),
     canManageSuppliers
       ? supabaseRequest(`ecosystem_notifications?select=id,subject_store_id,notification_type,payload,read_at,created_at&recipient_store_id=eq.${storeId}&order=created_at.desc&limit=50`, { token })
-      : Promise.resolve([])
+      : Promise.resolve([]),
+    supabaseRequest(`store_expenses?select=id,store_id,category,amount,expense_date,payment_method,vendor,note,created_by,created_at,updated_at&store_id=eq.${storeId}&order=expense_date.desc,created_at.desc`, { token }).catch(error => {
+      const message = String(error?.message || error).toLowerCase();
+      if (isMissingColumnError(error, 'store_expenses') || message.includes('store_expenses') && /42p01|pgrst205|does not exist|schema cache/.test(message)) return [];
+      throw error;
+    }),
+    supabaseRequest('rpc/get_store_team_members', {
+      method: 'POST',
+      token,
+      body: { p_store_slug: context.store.slug }
+    }).catch(error => {
+      if (isMissingFunctionError(error, 'get_store_team_members')) return [];
+      throw error;
+    })
   ]);
 
   const mappedProducts = (products || []).map(row => {
@@ -848,6 +861,10 @@ async function supabaseAdminData(token) {
     paymentInstructions: parsePaymentConfig(store.payment_config).instructions || '',
     paymentReceiptWhatsapp: parsePaymentConfig(store.payment_config).receipt_whatsapp !== false,
     paymentLink: normalizePublicLink(store.public_payment_link),
+    catalogPublicPublished: store.catalog_public_published !== false,
+    receiptSettings: store.receipt_settings && typeof store.receipt_settings === 'object'
+      ? store.receipt_settings
+      : {},
     plan: isMasterAccount ? 'pro' : store.plan === 'pro' && new Date(store.plan_expires_at) > new Date() ? 'pro' : 'standard',
     planExpiresAt: store.plan_expires_at || '',
     masterAccount: isMasterAccount
@@ -969,6 +986,22 @@ async function supabaseAdminData(token) {
       type: row.notification_type,
       payload: row.payload || {},
       readAt: row.read_at || '',
+      createdAt: row.created_at
+    })),
+    expenses: (expenses || []).map(row => ({
+      id: row.id,
+      category: row.category,
+      amount: Number(row.amount) || 0,
+      date: row.expense_date,
+      method: row.payment_method,
+      vendor: row.vendor || '',
+      note: row.note || '',
+      createdAt: row.created_at
+    })),
+    team: (team || []).map(row => ({
+      userId: row.user_id,
+      email: row.email || '',
+      role: row.role,
       createdAt: row.created_at
     })),
     deliveries: (deliveries || []).map(row => ({
@@ -2063,6 +2096,68 @@ async function supabasePostAction(payload) {
         profit: Number(data.gross_profit) || 0,
         paymentStatus: data.payment_status
       };
+    }
+    case 'saveExpense': {
+      const expense = payload.expense || {};
+      const result = await supabaseRequest('rpc/save_store_expense', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_id: expense.id || null,
+          p_category: String(expense.category || 'otros'),
+          p_amount: Number(expense.amount) || 0,
+          p_expense_date: expense.date || null,
+          p_payment_method: String(expense.method || 'Efectivo'),
+          p_vendor: String(expense.vendor || ''),
+          p_note: String(expense.note || '')
+        }
+      });
+      const row = Array.isArray(result) ? result[0] : result;
+      if (!row?.id) throw new Error('Supabase no confirmó el gasto.');
+      return { expense: row };
+    }
+    case 'deleteExpense': {
+      const deleted = await supabaseRequest('rpc/delete_store_expense', {
+        method: 'POST',
+        token: payload.token,
+        body: { p_store_slug: context.store.slug, p_id: payload.id }
+      });
+      if (deleted !== true) throw new Error('No se pudo eliminar el gasto.');
+      return { deleted: true };
+    }
+    case 'setCatalogPublication': {
+      await supabaseRequest('rpc/set_catalog_publication', {
+        method: 'POST',
+        token: payload.token,
+        body: { p_store_slug: context.store.slug, p_published: payload.published === true }
+      });
+      return { published: payload.published === true };
+    }
+    case 'saveReceiptSettings': {
+      const settings = payload.settings || {};
+      const result = await supabaseRequest('rpc/save_store_receipt_settings', {
+        method: 'POST',
+        token: payload.token,
+        body: { p_store_slug: context.store.slug, p_settings: settings }
+      });
+      return { settings: Array.isArray(result) ? result[0] : result };
+    }
+    case 'updateTeamMember': {
+      await supabaseRequest('rpc/update_store_team_member', {
+        method: 'POST',
+        token: payload.token,
+        body: { p_store_slug: context.store.slug, p_user_id: payload.userId, p_role: payload.role }
+      });
+      return { updated: true };
+    }
+    case 'removeTeamMember': {
+      await supabaseRequest('rpc/remove_store_team_member', {
+        method: 'POST',
+        token: payload.token,
+        body: { p_store_slug: context.store.slug, p_user_id: payload.userId }
+      });
+      return { removed: true };
     }
     default:
       throw new Error(`Acción Supabase no implementada: ${payload.action}`);

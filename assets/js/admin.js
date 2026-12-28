@@ -3,7 +3,7 @@ import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null, cashSessionId: '' };
+const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null, cashSessionId: '', privateVisible: true };
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
@@ -214,6 +214,9 @@ function activeTab(name) {
   document.querySelectorAll('.admin-section').forEach(section => section.classList.toggle('active', section.id === `tab-${name}`));
   if (name === 'pos') renderPosProducts();
   if (name === 'deliveries') renderDeliveryView();
+  if (name === 'inventory') renderStockView();
+  if (name === 'finances') renderFinanceOverview();
+  if (name === 'team') renderTeam();
 }
 function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], pickupPoints: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
 function renderCashSession() {
@@ -270,6 +273,51 @@ function exportStore(format) {
   XLSX.utils.book_append_sheet(workbook, sheet, 'Inventario');
   XLSX.writeFile(workbook, `${slug}-inventario-${date}.xlsx`);
 }
+function exportAdminReport(kind) {
+  const data = currentData();
+  let rows = [];
+  let name = kind;
+  if (kind === 'sales') {
+    rows = data.sales.map(sale => ({
+      Fecha: sale.date,
+      Venta: sale.id,
+      Cliente: sale.customer,
+      Metodo: sale.method,
+      Estado: sale.paymentStatus,
+      Total: sale.total,
+      Ganancia: sale.profit
+    }));
+  } else if (kind === 'expenses') {
+    rows = (data.expenses || []).map(expense => ({
+      Fecha: expense.date,
+      Categoria: expense.category,
+      Proveedor: expense.vendor,
+      Metodo: expense.method,
+      Monto: expense.amount,
+      Nota: expense.note
+    }));
+  } else if (kind === 'deliveries') {
+    rows = (data.deliveries || []).map(delivery => ({
+      Pedido: delivery.trackingCode,
+      Cliente: delivery.customerName,
+      Telefono: delivery.customerPhone,
+      Estado: delivery.status,
+      Pago: delivery.paymentStatus,
+      Tarifa: delivery.finalFee ?? delivery.estimatedFee,
+      Fecha: delivery.createdAt
+    }));
+  }
+  if (!rows.length) return toast('No hay datos para exportar.');
+  const sheet = XLSX.utils.json_to_sheet(rows);
+  const csv = XLSX.utils.sheet_to_csv(sheet);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${data.config.slug || 'tienda'}-${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 function renderDashboard() {
   const data = currentData();
   const today = new Date().toDateString();
@@ -280,6 +328,17 @@ function renderDashboard() {
   const profit = todaysSales.reduce((sum, sale) => sum + Number(sale.profit || 0), 0);
   const owed = data.clients.reduce((sum, client) => sum + Number(client.balance || 0), 0);
   const alerts = data.products.filter(product => product.status !== 'Oculto' && Number(product.stock) <= Number(product.minStock));
+  const stockValue = data.products.reduce((sum, product) => sum + Number(product.stock || 0) * Number(product.cost || 0), 0);
+  const stockAvailable = data.products.filter(product => Number(product.stock) > Number(product.minStock)).length;
+  const stockMinimum = data.products.filter(product => Number(product.stock) > 0 && Number(product.stock) <= Number(product.minStock)).length;
+  const stockOut = data.products.filter(product => Number(product.stock) <= 0).length;
+  const stockUncontrolled = data.products.filter(product => Number(product.minStock) <= 0).length;
+  const openDeliveries = (data.deliveries || []).filter(delivery => !['entregado', 'cancelado'].includes(delivery.status)).length;
+  const monthExpenses = (data.expenses || []).filter(expense => {
+    const date = new Date(`${expense.date}T00:00:00`);
+    const now = new Date();
+    return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+  }).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   const todayKey = calendarDate(new Date());
   const overdue = data.clients.filter(client => Number(client.balance) > 0 && calendarDate(client.dueDate) && calendarDate(client.dueDate) < todayKey).reduce((sum, client) => sum + Number(client.balance), 0);
   const recentSales = data.sales.filter(sale => new Date(sale.date).getTime() >= monthStart.getTime());
@@ -298,13 +357,115 @@ function renderDashboard() {
     <article class="metric-card"><span>Cartera por cobrar</span><strong>${money(owed)}</strong></article>
     <article class="metric-card ${overdue ? 'alert' : ''}"><span>Cartera vencida</span><strong>${money(overdue)}</strong></article>
     <article class="metric-card"><span>Margen bruto registrado</span><strong>${margin}%</strong></article>`;
+  if ($('#dashboard-today-sales')) $('#dashboard-today-sales').textContent = money(gross);
+  if ($('#dashboard-today-count')) $('#dashboard-today-count').textContent = `${todaysSales.length} ventas completadas`;
+  if ($('#dashboard-stock-total')) $('#dashboard-stock-total').textContent = `${data.products.length} productos`;
+  if ($('#dashboard-stock-value')) $('#dashboard-stock-value').textContent = `${money(stockValue)} en inventario`;
+  if ($('#dashboard-open-deliveries')) $('#dashboard-open-deliveries').textContent = String(openDeliveries);
+  if ($('#dashboard-credit-balance')) $('#dashboard-credit-balance').textContent = money(owed);
+  if ($('#dashboard-team-count')) $('#dashboard-team-count').textContent = String((data.team || []).length);
+  if ($('#dashboard-month-expenses')) $('#dashboard-month-expenses').textContent = money(monthExpenses);
+  if ($('#dashboard-stock-donut')) {
+    const total = Math.max(1, stockAvailable + stockMinimum + stockOut + stockUncontrolled);
+    const available = stockAvailable / total * 100;
+    const minimum = available + stockMinimum / total * 100;
+    const out = minimum + stockOut / total * 100;
+    $('#dashboard-stock-donut').style.setProperty('--stock-conic', `conic-gradient(#5fcf92 0 ${available}%, #f6c85f ${available}% ${minimum}%, #ef6b73 ${minimum}% ${out}%, #94a3b8 ${out}% 100%)`);
+    $('#dashboard-stock-donut').innerHTML = `<span><b>${data.products.length}</b><small>productos</small></span>`;
+  }
+  renderFinanceOverview();
+  renderStockView();
+  renderExpenses();
+  renderTeam();
   $('#low-stock').innerHTML = alerts.length ? alerts.map(product => `<div class="low-alert"><b>${esc(product.name)} · ${esc(product.sku)}</b><span>Stock ${product.stock} / mínimo ${product.minStock}</span></div>`).join('') : '<p class="form-note">No hay productos por debajo del mínimo.</p>';
   $('#recent-sales').innerHTML = todaysSales.slice(0, 8).map(sale => `<tr><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.type)}</td><td>${money(sale.total)}</td><td>${esc(sale.paymentStatus)}</td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay ventas hoy.</td></tr>';
+  if (!state.privateVisible) {
+    document.querySelectorAll('.private-currency').forEach(node => {
+      node.dataset.originalValue = node.dataset.originalValue || node.textContent;
+      node.textContent = '••••••';
+    });
+  }
 }
 function stockClass(product) {
   if (Number(product.stock) <= 0) return 'danger';
   if (Number(product.stock) <= Number(product.minStock)) return 'warn';
   return '';
+}
+function renderFinanceOverview() {
+  const data = currentData();
+  const period = $('#dashboard-finance-period')?.value || '30';
+  const now = new Date();
+  const days = period === '7' ? 7 : period === 'month'
+    ? now.getDate()
+    : 30;
+  const buckets = Array.from({ length: Math.min(days, 30) }, (_, index) => {
+    const date = new Date(now);
+    date.setHours(0, 0, 0, 0);
+    date.setDate(now.getDate() - (Math.min(days, 30) - 1 - index));
+    return date;
+  });
+  const salesByDay = buckets.map(date => data.sales
+    .filter(sale => new Date(sale.date).toDateString() === date.toDateString())
+    .reduce((sum, sale) => sum + Number(sale.total || 0), 0));
+  const expensesByDay = buckets.map(date => (data.expenses || [])
+    .filter(expense => expense.date === calendarDate(date))
+    .reduce((sum, expense) => sum + Number(expense.amount || 0), 0));
+  const max = Math.max(1, ...salesByDay, ...expensesByDay);
+  if ($('#dashboard-finance-chart')) {
+    $('#dashboard-finance-chart').innerHTML = buckets.map((date, index) => `
+      <div class="finance-bar-group" title="${esc(fmtDate(date))}">
+        <span class="finance-bar sales" style="height:${Math.round(salesByDay[index] / max * 100)}%"></span>
+        <span class="finance-bar expense" style="height:${Math.round(expensesByDay[index] / max * 100)}%"></span>
+      </div>`).join('');
+  }
+  const methods = ['Efectivo', 'Nequi', 'Bancolombia', 'Crédito'];
+  if ($('#dashboard-payment-methods')) {
+    $('#dashboard-payment-methods').innerHTML = methods.map(method => {
+      const total = data.sales.filter(sale => sale.method === method).reduce((sum, sale) => sum + Number(sale.total || 0), 0);
+      return `<div><span>${esc(method)}</span><strong class="private-currency">${money(total)}</strong></div>`;
+    }).join('');
+  }
+  const net = data.sales.reduce((sum, sale) => sum + Number(sale.total || 0), 0)
+    - (data.expenses || []).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  if ($('#finance-metrics')) {
+    $('#finance-metrics').innerHTML = `<article class="metric-card"><span>Ingresos</span><strong class="private-currency">${money(data.sales.reduce((sum, sale) => sum + Number(sale.total || 0), 0))}</strong></article>
+      <article class="metric-card"><span>Gastos</span><strong class="private-currency">${money((data.expenses || []).reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</strong></article>
+      <article class="metric-card"><span>Utilidad neta</span><strong class="private-currency">${money(net)}</strong></article>`;
+  }
+}
+function renderStockView() {
+  const filter = $('#inventory-stock-filter')?.value || 'all';
+  const query = $('#inventory-search')?.value.trim().toLocaleLowerCase('es') || '';
+  const products = currentData().products.filter(product => {
+    const matchesQuery = `${product.sku} ${product.name} ${product.brand}`.toLocaleLowerCase('es').includes(query);
+    const stock = Number(product.stock) || 0;
+    const minimum = Number(product.minStock) || 0;
+    const state = minimum <= 0 ? 'uncontrolled'
+      : stock <= 0 ? 'out'
+      : stock <= minimum ? 'minimum'
+      : 'available';
+    return matchesQuery && (filter === 'all' || state === filter);
+  });
+  if ($('#inventory-stock-rows')) {
+    $('#inventory-stock-rows').innerHTML = products.map(product => {
+      const stock = Number(product.stock) || 0;
+      const minimum = Number(product.minStock) || 0;
+      const state = minimum <= 0 ? 'Sin control' : stock <= 0 ? 'Agotado' : stock <= minimum ? 'Mínimo' : 'Disponible';
+      return `<tr><td><b>${esc(product.name)}</b><br><small>${esc(product.sku)}</small></td><td>${stock}</td><td>${minimum}</td><td>${esc(state)}</td><td><div class="row-actions"><button class="small-action" type="button" data-adjust-stock="${esc(product.sku)}" data-stock="${stock}">Ajustar</button><button class="small-action" type="button" data-edit-product="${esc(product.sku)}">Editar</button></div></td></tr>`;
+    }).join('') || '<tr><td colspan="5">No hay productos para este filtro.</td></tr>';
+  }
+}
+function renderExpenses() {
+  const expenses = currentData().expenses || [];
+  if ($('#expense-rows')) {
+    $('#expense-rows').innerHTML = expenses.map(expense => `<tr><td>${fmtDate(expense.date)}</td><td>${esc(expense.category)}</td><td>${esc(expense.vendor || '—')}</td><td>${esc(expense.method)}</td><td class="private-currency">${money(expense.amount)}</td><td>${esc(expense.note || '')}</td><td><div class="row-actions"><button class="small-action" type="button" data-edit-expense="${esc(expense.id)}">Editar</button><button class="small-action" type="button" data-delete-expense="${esc(expense.id)}">Eliminar</button></div></td></tr>`).join('') || '<tr><td colspan="7">Sin gastos registrados.</td></tr>';
+  }
+}
+function renderTeam() {
+  const team = currentData().team || [];
+  if ($('#team-rows')) {
+    $('#team-rows').innerHTML = team.map(member => `<tr><td>${esc(member.email || member.userId)}</td><td><select data-team-role="${esc(member.userId)}" aria-label="Rol del usuario"><option value="owner" ${member.role === 'owner' ? 'selected' : ''}>Propietario</option><option value="admin" ${member.role === 'admin' ? 'selected' : ''}>Administrador</option><option value="staff" ${member.role === 'staff' ? 'selected' : ''}>Vendedor</option></select></td><td>${fmtDate(member.createdAt)}</td><td><button class="small-action" type="button" data-remove-team-member="${esc(member.userId)}">Retirar</button></td></tr>`).join('') || '<tr><td colspan="4">Sin miembros visibles.</td></tr>';
+  }
 }
 function renderInventory() {
   const query = $('#inventory-search').value.trim().toLocaleLowerCase('es');
@@ -1248,6 +1409,16 @@ async function refreshData() {
   state.demo = Boolean(state.data.demo);
   $('#demo-alert').classList.toggle('hidden', !state.demo);
   renderDashboard();
+  const config = state.data.config || {};
+  if ($('#catalog-public-published')) $('#catalog-public-published').checked = config.catalogPublicPublished !== false;
+  if ($('#receipt-settings-form')) {
+    const receipt = config.receiptSettings || {};
+    const form = $('#receipt-settings-form');
+    if (form.elements.header && !form.elements.header.value) form.elements.header.value = receipt.header || '';
+    if (form.elements.footer && !form.elements.footer.value) form.elements.footer.value = receipt.footer || '';
+    if (form.elements.whatsapp && !form.elements.whatsapp.value) form.elements.whatsapp.value = receipt.whatsapp || '';
+    if (form.elements.includeTax) form.elements.includeTax.checked = receipt.includeTax === true;
+  }
   renderInventory();
   renderCredit();
   renderHistory();
@@ -1606,6 +1777,143 @@ function init() {
     showLogin();
   });
   $('#refresh').addEventListener('click', () => withBusy($('#refresh'), refreshData));
+  $('#toggle-private-cash').addEventListener('click', () => {
+    state.privateVisible = !state.privateVisible;
+    document.querySelectorAll('.private-currency').forEach(node => {
+      node.dataset.originalValue = node.dataset.originalValue || node.textContent;
+      node.textContent = state.privateVisible ? node.dataset.originalValue : '••••••';
+    });
+    $('#toggle-private-cash').textContent = state.privateVisible ? 'Ocultar cifras' : 'Mostrar cifras';
+    $('#toggle-private-cash').setAttribute('aria-pressed', String(state.privateVisible));
+  });
+  document.querySelectorAll('[data-open-tab]').forEach(button => {
+    button.addEventListener('click', () => activeTab(button.dataset.openTab));
+  });
+  $('#dashboard-finance-period')?.addEventListener('change', renderFinanceOverview);
+  document.querySelectorAll('[data-inventory-view]').forEach(button => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('[data-inventory-view]').forEach(item => item.classList.toggle('selected', item === button));
+      document.querySelectorAll('.inventory-view').forEach(view => view.classList.remove('active'));
+      $(`#inventory-${button.dataset.inventoryView}-view`)?.classList.add('active');
+      if (button.dataset.inventoryView === 'stock') renderStockView();
+    });
+  });
+  $('#inventory-stock-filter')?.addEventListener('change', renderStockView);
+  $('#expense-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form).entries());
+    await withBusy(form.querySelector('button[type=submit]'), async () => {
+      await mutate({ action: 'saveExpense', expense: {
+        id: fields.id || '',
+        category: fields.category,
+        amount: Number(fields.amount),
+        date: fields.date,
+        method: fields.method,
+        vendor: fields.vendor,
+        note: fields.note
+      } });
+      form.reset();
+      form.elements.date.value = calendarDate(new Date());
+      await refreshData();
+      $('#expense-status').textContent = 'Gasto guardado.';
+      toast('Gasto registrado.');
+    });
+  });
+  $('#new-expense')?.addEventListener('click', () => {
+    $('#expense-form')?.reset();
+    if ($('#expense-form')?.elements.date) $('#expense-form').elements.date.value = calendarDate(new Date());
+    activeTab('finances');
+  });
+  $('#reset-expense')?.addEventListener('click', () => {
+    $('#expense-form').reset();
+    $('#expense-form').elements.date.value = calendarDate(new Date());
+  });
+  $('#expense-rows')?.addEventListener('click', async event => {
+    const edit = event.target.closest('[data-edit-expense]');
+    const remove = event.target.closest('[data-delete-expense]');
+    const expense = currentData().expenses.find(item => item.id === (edit?.dataset.editExpense || remove?.dataset.deleteExpense));
+    if (!expense) return;
+    if (edit) {
+      const form = $('#expense-form');
+      form.elements.id.value = expense.id;
+      form.elements.category.value = expense.category;
+      form.elements.amount.value = String(expense.amount);
+      form.elements.date.value = expense.date;
+      form.elements.method.value = expense.method;
+      form.elements.vendor.value = expense.vendor;
+      form.elements.note.value = expense.note;
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (remove && confirm('¿Eliminar este gasto?')) {
+      await withBusy(remove, async () => {
+        await mutate({ action: 'deleteExpense', id: expense.id });
+        await refreshData();
+        toast('Gasto eliminado.');
+      });
+    }
+  });
+  $('#inventory-stock-rows')?.addEventListener('click', async event => {
+    const adjust = event.target.closest('[data-adjust-stock]');
+    if (!adjust) return;
+    const product = currentData().products.find(item => item.sku === adjust.dataset.adjustStock);
+    if (!product) return;
+    const value = prompt(`Stock actual de ${product.name}:`, String(product.stock));
+    if (value === null || value.trim() === '') return;
+    const stock = Number(value);
+    if (!Number.isInteger(stock) || stock < 0) return toast('Ingresa una cantidad válida.');
+    await withBusy(adjust, async () => {
+      await mutate({ action: 'saveProduct', product: { ...product, stock } });
+      await refreshData();
+      toast('Stock actualizado.');
+    });
+  });
+  $('#team-rows')?.addEventListener('change', async event => {
+    const select = event.target.closest('[data-team-role]');
+    if (!select) return;
+    await withBusy(select, async () => {
+      await mutate({ action: 'updateTeamMember', userId: select.dataset.teamRole, role: select.value });
+      await refreshData();
+      toast('Rol actualizado.');
+    });
+  });
+  $('#team-rows')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-remove-team-member]');
+    if (!button) return;
+    if (!confirm('¿Retirar a este usuario de la tienda?')) return;
+    await withBusy(button, async () => {
+      await mutate({ action: 'removeTeamMember', userId: button.dataset.removeTeamMember });
+      await refreshData();
+      toast('Miembro retirado.');
+    });
+  });
+  $('#catalog-public-published')?.addEventListener('change', async event => {
+    await withBusy(event.currentTarget, async () => {
+      await mutate({ action: 'setCatalogPublication', published: event.currentTarget.checked });
+      await refreshData();
+      $('#catalog-public-status').textContent = event.currentTarget.checked
+        ? 'Catálogo publicado.'
+        : 'Catálogo pausado.';
+    });
+  });
+  $('#receipt-settings-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget).entries());
+    await withBusy(event.currentTarget.querySelector('button[type=submit]'), async () => {
+      await mutate({ action: 'saveReceiptSettings', settings: {
+        header: String(fields.header || '').trim(),
+        footer: String(fields.footer || '').trim(),
+        whatsapp: String(fields.whatsapp || '').replace(/\D/g, ''),
+        includeTax: event.currentTarget.elements.includeTax.checked
+      } });
+      await refreshData();
+      $('#receipt-settings-status').textContent = 'Configuración de recibo guardada.';
+      toast('Recibo actualizado.');
+    });
+  });
+  document.querySelectorAll('[data-export-report]').forEach(button => {
+    button.addEventListener('click', () => exportAdminReport(button.dataset.exportReport));
+  });
   $('#cash-open').addEventListener('click', async () => {
     await withBusy($('#cash-open'), async () => {
       await mutate({ action: 'openCash', openingCash: Number($('#cash-opening').value) || 0 });
