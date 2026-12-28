@@ -913,8 +913,9 @@ function syncSettingsPreview() {
   if (seasonal.motif) document.body.dataset.motif = seasonal.motif;
   else delete document.body.dataset.motif;
   const ribbonText = $('#seasonal-ribbon-text');
-  ribbonText.textContent = seasonal.ribbon || ribbonText.dataset.defaultText;
-  $('#seasonal-ribbon').classList.toggle('is-year-end', seasonal.isYearEndClose);
+  ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
+  if (seasonal.id) $('#seasonal-ribbon').dataset.season = seasonal.id;
+  else delete $('#seasonal-ribbon').dataset.season;
   const adminRibbon = $('#admin-seasonal-ribbon');
   adminRibbon.textContent = seasonal.ribbon || '';
   adminRibbon.hidden = !seasonal.ribbon;
@@ -1379,8 +1380,9 @@ function init() {
   if (defaultSeason.motif) document.body.dataset.motif = defaultSeason.motif;
   else delete document.body.dataset.motif;
   const defaultRibbonText = $('#seasonal-ribbon-text');
-  defaultRibbonText.textContent = defaultSeason.ribbon || defaultRibbonText.dataset.defaultText;
-  $('#seasonal-ribbon').classList.toggle('is-year-end', defaultSeason.isYearEndClose);
+  defaultRibbonText.textContent = defaultSeason.title || defaultRibbonText.dataset.defaultText;
+  if (defaultSeason.id) $('#seasonal-ribbon').dataset.season = defaultSeason.id;
+  else delete $('#seasonal-ribbon').dataset.season;
   const defaultAdminRibbon = $('#admin-seasonal-ribbon');
   defaultAdminRibbon.textContent = defaultSeason.ribbon || '';
   defaultAdminRibbon.hidden = !defaultSeason.ribbon;

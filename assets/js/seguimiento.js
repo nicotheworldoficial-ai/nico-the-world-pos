@@ -1,4 +1,5 @@
-import { getDeliveryTracking } from './api.js';
+import { getDeliveryTracking, getPublicData, getPublicPromotions } from './api.js';
+import { getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
@@ -13,6 +14,19 @@ const labels = {
   cancelado: 'Cancelado'
 };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+function applySeasonalPresentation(config = {}, promotions = []) {
+  const seasonal = getSeasonalExperience(config.seasonalMode, promotions);
+  const root = document.documentElement;
+  if (seasonal.id) root.dataset.season = seasonal.id;
+  else delete root.dataset.season;
+  if (seasonal.motif) document.body.dataset.motif = seasonal.motif;
+  else delete document.body.dataset.motif;
+  const ribbon = $('#seasonal-ribbon');
+  const ribbonText = $('#seasonal-ribbon-text');
+  ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
+  if (seasonal.id) ribbon.dataset.season = seasonal.id;
+  else delete ribbon.dataset.season;
+}
 function toast(message) {
   const node = $('#toast');
   node.textContent = message;
@@ -67,6 +81,10 @@ function init() {
   storeUrl.searchParams.set('tienda', storeSlug);
   $('#tracking-store-link').href = storeUrl.href;
   $('#tracking-back-link').href = storeUrl.href;
+  applySeasonalPresentation();
+  Promise.all([getPublicData(storeSlug), getPublicPromotions(storeSlug)])
+    .then(([data, promotions]) => applySeasonalPresentation(data.config, promotions))
+    .catch(error => console.warn('No se pudo cargar la temporada pública.', error));
   load();
   window.setInterval(() => {
     if (!document.hidden) load();

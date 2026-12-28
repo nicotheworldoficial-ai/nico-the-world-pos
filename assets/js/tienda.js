@@ -283,8 +283,9 @@ function updateSeasonalPresentation() {
   else delete document.body.dataset.motif;
   const ribbon = $('#seasonal-ribbon');
   const ribbonText = $('#seasonal-ribbon-text');
-  ribbonText.textContent = seasonal.ribbon || ribbonText.dataset.defaultText;
-  ribbon.classList.toggle('is-year-end', seasonal.isYearEndClose);
+  ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
+  if (seasonal.id) ribbon.dataset.season = seasonal.id;
+  else delete ribbon.dataset.season;
   const accountRibbon = $('#account-seasonal-ribbon');
   accountRibbon.textContent = seasonal.ribbon || '';
   accountRibbon.hidden = !seasonal.ribbon;

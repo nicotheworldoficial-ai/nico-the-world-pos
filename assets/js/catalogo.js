@@ -223,8 +223,9 @@ function updateSeasonalPresentation() {
   else delete document.body.dataset.motif;
   const ribbon = $('#seasonal-ribbon');
   const ribbonText = $('#seasonal-ribbon-text');
-  ribbonText.textContent = seasonal.ribbon || ribbonText.dataset.defaultText;
-  ribbon.classList.toggle('is-year-end', seasonal.isYearEndClose);
+  ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
+  if (seasonal.id) ribbon.dataset.season = seasonal.id;
+  else delete ribbon.dataset.season;
   applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', theme);
   const badge = $('#catalog-seasonal-badge');
   badge.textContent = seasonal.label;
@@ -319,8 +320,9 @@ function init() {
   if (defaultSeason.motif) document.body.dataset.motif = defaultSeason.motif;
   else delete document.body.dataset.motif;
   const defaultRibbonText = $('#seasonal-ribbon-text');
-  defaultRibbonText.textContent = defaultSeason.ribbon || defaultRibbonText.dataset.defaultText;
-  $('#seasonal-ribbon').classList.toggle('is-year-end', defaultSeason.isYearEndClose);
+  defaultRibbonText.textContent = defaultSeason.title || defaultRibbonText.dataset.defaultText;
+  if (defaultSeason.id) $('#seasonal-ribbon').dataset.season = defaultSeason.id;
+  else delete $('#seasonal-ribbon').dataset.season;
   const params = new URLSearchParams(location.search);
   if (['wholesale', 'retail', 'availability'].includes(params.get('modo'))) mode = params.get('modo');
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';

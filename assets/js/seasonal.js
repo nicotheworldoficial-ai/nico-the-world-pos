@@ -80,6 +80,7 @@ function calendarSeason(value) {
     const isYearEndClose = day >= 25;
     return {
       id: isYearEndClose ? 'year-end' : 'christmas',
+      title: isYearEndClose ? 'Fin de año' : 'Navidad',
       label: isYearEndClose ? 'FELIZ FIN DE AÑO' : 'TEMPORADA NAVIDAD',
       ribbon: isYearEndClose ? 'FELIZ FIN DE AÑO · COLOMBIA' : 'TEMPORADA NAVIDAD · COLOMBIA',
       motif: isYearEndClose ? 'year-end' : 'christmas',
@@ -90,6 +91,7 @@ function calendarSeason(value) {
   if (month === 1) {
     return {
       id: 'new-year',
+      title: 'Año Nuevo',
       label: 'FELIZ AÑO NUEVO',
       ribbon: 'FELIZ AÑO NUEVO · COLOMBIA',
       motif: 'new-year',
@@ -100,6 +102,7 @@ function calendarSeason(value) {
   if (month === 8) {
     return {
       id: 'kites',
+      title: 'Día de las Cometas',
       label: 'TEMPORADA DE COMETAS',
       ribbon: 'TEMPORADA DE COMETAS · COLOMBIA',
       motif: 'kites',
@@ -110,6 +113,7 @@ function calendarSeason(value) {
   if (month === 10) {
     return {
       id: 'halloween',
+      title: 'Halloween',
       label: 'TEMPORADA HALLOWEEN',
       ribbon: 'TEMPORADA HALLOWEEN · COLOMBIA',
       motif: 'halloween',
@@ -143,6 +147,11 @@ function calendarSeason(value) {
   });
   return event ? {
     id: event.id,
+    title: event.id === 'mothers-day'
+      ? 'Día de la Madre'
+      : event.id === 'fathers-day'
+        ? 'Día del Padre'
+        : 'Día del Niño',
     label: event.label,
     ribbon: `${event.label} · COLOMBIA`,
     motif: event.id,
@@ -164,6 +173,7 @@ export function getSeasonalExperience(mode, promotions = [], value = new Date())
     const isFriday = currentDay === dateKey(year, 11, lastWeekdayInMonth(year, 11, 5));
     return {
       id: 'black-friday',
+      title: isFriday ? 'Viernes Negro' : 'Día Negro',
       label: isFriday ? 'VIERNES NEGRO · OFERTAS ACTIVAS' : 'DÍA NEGRO · OFERTAS EXTENDIDAS',
       isBlackFriday: true,
       ribbon: '',
@@ -176,6 +186,7 @@ export function getSeasonalExperience(mode, promotions = [], value = new Date())
   const season = seasonalMode === 'automatic' ? calendarSeason(value) : null;
   return {
     id: season?.id || '',
+    title: season?.title || '',
     label: season?.label || '',
     isBlackFriday: false,
     ribbon: season?.ribbon || '',

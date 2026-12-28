@@ -644,9 +644,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .catalog-card { box-shadow: none; }
 }
 
-.seasonal-ribbon.is-year-end {
-  background: linear-gradient(90deg, #16223a, #5b21b6, #0ea5e9, #16223a);
+#seasonal-ribbon[data-season] {
+  background: linear-gradient(90deg, #16223a, #4c1d95, #1e3a8a, #16223a);
   color: #fff;
+}
+.age-banner {
+  min-height: 46px;
+  height: auto;
+  padding: 8px 16px;
+  justify-content: center;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .08em;
 }
 .account-seasonal-ribbon,
 .admin-seasonal-ribbon {
@@ -1934,91 +1944,40 @@ html[data-season="black-friday"] .seasonal-badge,
   }
 }
 
+html[data-season] body::before,
 html[data-season] body::after {
   position: fixed;
   z-index: 999;
-  inset: 7px;
-  border: 2px solid transparent;
-  border-radius: 14px;
-  background: transparent;
-  border-color: var(--season-frame-a);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--season-frame-b) 18%, transparent);
-  content: "";
-  pointer-events: none;
-  animation: seasonal-frame-shimmer 9s ease-in-out infinite;
-}
-@supports ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
-  html[data-season] body::after {
-    border: 2px solid transparent;
-    background: conic-gradient(from 0deg, var(--season-frame-a), var(--season-frame-b), var(--season-frame-c), var(--season-frame-a)) border-box;
-    -webkit-mask:
-      linear-gradient(#000 0 0) padding-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask:
-      linear-gradient(#000 0 0) padding-box,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
-  }
-}
-html[data-season] body::before {
-  position: fixed;
-  z-index: 998;
-  top: 38px;
-  right: 18px;
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--season-frame-b) 45%, transparent);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--panel) 86%, transparent);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--season-frame-b) 20%, transparent);
-  font-size: 24px;
+  top: 0;
+  width: clamp(132px, 19vw, 255px);
+  height: clamp(132px, 19vw, 255px);
+  background-repeat: no-repeat;
+  background-position: top left;
+  background-size: contain;
   content: "";
   pointer-events: none;
 }
-html[data-season] body[data-motif="christmas"]::before { content: "🎄"; }
-html[data-season] body[data-motif="year-end"]::before { content: "🎉"; }
-html[data-season] body[data-motif="new-year"]::before { content: "🥂"; }
-html[data-season] body[data-motif="kites"]::before { content: "🪁"; }
-html[data-season] body[data-motif="mothers-day"]::before { content: "🌸"; }
-html[data-season] body[data-motif="fathers-day"]::before { content: "👔"; }
-html[data-season] body[data-motif="childrens-day"]::before { content: "🧸"; }
-html[data-season] body[data-motif="halloween"]::before { content: "🎃"; }
-html[data-season] body[data-motif="black-friday"]::before { content: "⚡"; }
-html[data-season] .account-dialog::before,
-html[data-season] #onboarding-panel::before {
-  position: absolute;
-  z-index: 0;
-  inset: 7px;
-  border: 1px solid transparent;
-  border-radius: inherit;
-  background: transparent;
-  border-color: var(--season-frame-a);
-  content: "";
-  pointer-events: none;
-}
-@supports ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
-  html[data-season] .account-dialog::before,
-  html[data-season] #onboarding-panel::before {
-    border: 1px solid transparent;
-    background: conic-gradient(from 0deg, var(--season-frame-a), var(--season-frame-b), var(--season-frame-c), var(--season-frame-a)) border-box;
-    -webkit-mask:
-      linear-gradient(#000 0 0) padding-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask:
-      linear-gradient(#000 0 0) padding-box,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
-  }
-}
-html[data-season] #onboarding-panel { position: relative; }
-@keyframes seasonal-frame-shimmer {
-  0%, 100% { filter: hue-rotate(0deg); }
-  50% { filter: hue-rotate(18deg); }
-}
+html[data-season] body::before { left: 0; }
+html[data-season] body::after { right: 0; transform: scaleX(-1); }
+html[data-season] body[data-motif="christmas"]::before,
+html[data-season] body[data-motif="christmas"]::after { background-image: url('../seasons/christmas.svg'); }
+html[data-season] body[data-motif="year-end"]::before,
+html[data-season] body[data-motif="year-end"]::after { background-image: url('../seasons/year-end.svg'); }
+html[data-season] body[data-motif="new-year"]::before,
+html[data-season] body[data-motif="new-year"]::after { background-image: url('../seasons/new-year.svg'); }
+html[data-season] body[data-motif="kites"]::before,
+html[data-season] body[data-motif="kites"]::after { background-image: url('../seasons/kites.svg'); }
+html[data-season] body[data-motif="mothers-day"]::before,
+html[data-season] body[data-motif="mothers-day"]::after { background-image: url('../seasons/mothers-day.svg'); }
+html[data-season] body[data-motif="fathers-day"]::before,
+html[data-season] body[data-motif="fathers-day"]::after { background-image: url('../seasons/fathers-day.svg'); }
+html[data-season] body[data-motif="childrens-day"]::before,
+html[data-season] body[data-motif="childrens-day"]::after { background-image: url('../seasons/childrens-day.svg'); }
+html[data-season] body[data-motif="halloween"]::before,
+html[data-season] body[data-motif="halloween"]::after { background-image: url('../seasons/halloween.svg'); }
+html[data-season] body[data-motif="black-friday"]::before,
+html[data-season] body[data-motif="black-friday"]::after { background-image: url('../seasons/black-friday.svg'); }
 @media (prefers-reduced-motion: reduce) {
-  html[data-season] body::after { animation: none; }
+  html[data-season] body::before,
+  html[data-season] body::after { animation: none; transition: none; }
 }
