@@ -201,11 +201,18 @@ as $$
 declare
   v_limit integer := 1;
   v_count integer;
+  v_is_root boolean;
 begin
   if new.active = false then
     return new;
   end if;
-  if public.store_is_pro(new.store_id) then
+  select exists (
+    select 1
+    from public.stores store
+    where store.id = new.store_id
+      and store.slug = 'nico-the-world'
+  ) into v_is_root;
+  if public.store_is_pro(new.store_id) or v_is_root then
     v_limit := 20;
   end if;
   perform pg_advisory_xact_lock(hashtextextended(new.store_id::text || ':couriers', 0));
