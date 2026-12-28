@@ -2025,15 +2025,20 @@ export async function updateCourierPassword(token, password) {
 
 export async function sendCourierInvitationEmail(token, payload) {
   if (!token) throw new Error('Inicia sesión para enviar la invitación.');
-  const response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/send-courier-invitation`, {
-    method: 'POST',
-    headers: {
-      apikey: SUPABASE_CONFIG.anonKey,
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(payload)
-  });
+  let response;
+  try {
+    response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/send-courier-invitation`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+  } catch {
+    throw new Error('No se pudo conectar con el servicio de correo.');
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'No se pudo enviar el correo de invitación.');
   return data;

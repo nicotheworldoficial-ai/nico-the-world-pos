@@ -131,17 +131,64 @@ Deno.serve(async request => {
   <div style="margin-top:9px;font-size:18px;font-weight:700;">${storeName}</div></td></tr>
   <tr><td style="padding:28px;"><p style="font-size:16px;">Hola ${courierName},</p><p style="line-height:1.55;font-size:14px;">Has sido invitado al panel de domiciliarios de ${storeName}.</p><p style="line-height:1.55;font-size:14px;">Activa tu cuenta y crea tu contraseña desde el siguiente botón.</p><p style="text-align:center;padding:10px 0 20px;"><a href="${safeActivationUrl}" style="display:inline-block;padding:14px 24px;border-radius:10px;background:#5b21b6;color:#fff;text-decoration:none;font-weight:700;">Activar mi cuenta y crear contraseña</a></p><p style="background:#f7f8fb;border:1px solid #e5e9f2;border-radius:10px;padding:12px;color:#657187;font-size:12px;line-height:1.5;">Este enlace es de un solo uso y vence en 24 horas. Tu vínculo quedará fijo a esta tienda hasta que se suspenda o revoque.</p></td></tr>
   </table></td></tr></table></body></html>`;
+  const text = [
+    `Hola ${String(courier.name || '')},`,
+    `Has sido invitado al panel de domiciliarios de ${String(store.name || '')}.`,
+    'Activa tu cuenta y crea tu contraseña con este enlace:',
+    invitationUrl.href,
+    'Este enlace es de un solo uso y vence en 24 horas. Al aceptarlo, tu cuenta quedará vinculada a esta tienda hasta que se suspenda o revoque.'
+  ].join('\n\n');
 
-  const appsScriptUrl = Deno.env.get('APPS_SCRIPT_WEBHOOK_URL') || '';
-  const appsScriptToken = Deno.env.get('APPS_SCRIPT_TOKEN') || '';
-  const resendKey = Deno.env.get('RESEND_API_KEY') || '';
-  const resendFrom = Deno.env.get('RESEND_FROM') || '';
-  const subject = `Activa tu cuenta de domiciliario · ${String(store.name || '')}`;
-
-  if (appsScriptUrl || appsScriptToken) {
+  const globalAppsScriptUrl = Deno.env.get('APPS_SCRIPT_WEBHOOK_URL') || '';
+  const globalAppsScriptToken = Deno.env.get('APPS_SCRIPT_TOKEN') || '';
+  const globalResendKey = Deno.env.get('RESEND_API_KEY') || '';
+  const globalResendFrom = Deno.env.get('RESEND_FROM') || '';
+  const { data: privateSettingsRows, error: privateSettingsError } = await supabase.rpc(
+    'get_courier_email_settings',
+    { p_store_id: storeId }
+  );
+  const missingOptionalSettingsFunction = privateSettingsError?.code === 'PGRST202' || privateSettingsError?.code === '42883';
+  if (privateSettingsError && !missingOptionalSettingsFunction) {
+    return jsonResponse({ error: 'No se pudo consultar la configuración privada de correo de la tienda.' }, 500);
+  }
+  const privateSettings = Array.isArray(privateSettingsRows)
+    ? privateSettingsRows[0] as Record<string, unknown> | undefined
+    : privateSettingsRows as Record<string, unknown> | null;
+  const privateProvider = String(privateSettings?.provider || '');
+  let appsScriptUrl = '';
+  let appsScriptToken = '';
+  let resendKey = '';
+  let resendFrom = '';
+  if (privateSettings) {
+    if (privateProvider === 'apps_script') {
+      appsScriptUrl = String(privateSettings.apps_script_webhook_url || '').trim();
+      appsScriptToken = String(privateSettings.apps_script_token || '').trim();
+      if (!appsScriptUrl || !appsScriptToken) {
+        return jsonResponse({ error: 'La configuración privada de Apps Script para esta tienda está incompleta.' }, 503);
+      }
+    } else if (privateProvider === 'resend') {
+      resendKey = String(privateSettings.resend_api_key || '').trim();
+      resendFrom = String(privateSettings.resend_from || '').trim();
+      if (!resendKey || !resendFrom) {
+        return jsonResponse({ error: 'La configuración privada de Resend para esta tienda está incompleta.' }, 503);
+      }
+    } else {
+      return jsonResponse({ error: 'El proveedor privado de correo de esta tienda no es válido.' }, 500);
+    }
+  } else if (globalAppsScriptUrl || globalAppsScriptToken) {
+    appsScriptUrl = globalAppsScriptUrl;
+    appsScriptToken = globalAppsScriptToken;
     if (!appsScriptUrl || !appsScriptToken) {
       return jsonResponse({ error: 'Completa APPS_SCRIPT_WEBHOOK_URL y APPS_SCRIPT_TOKEN en los secretos de Supabase.' }, 503);
     }
+  } else {
+    resendKey = globalResendKey;
+    resendFrom = globalResendFrom;
+  }
+  const subjectStoreName = String(store.name || '').replace(/[\r\n]+/g, ' ').slice(0, 120);
+  const subject = `Activa tu cuenta de domiciliario · ${subjectStoreName}`;
+
+  if (appsScriptUrl && appsScriptToken) {
     let webhook: URL;
     try {
       webhook = new URL(appsScriptUrl);
@@ -165,17 +212,17 @@ Deno.serve(async request => {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.sent !== true) {
-        return jsonResponse({ error: 'Apps Script rechazó el envío. Verifica su implementación y que responda JSON con sent: true.' }, 502);
+        return jsonResponse({ error: 'El proveedor de correo de la tienda rechazó el envío. Revisa su configuración y disponibilidad.' }, 502);
       }
       return jsonResponse({ sent: true, provider: 'apps_script' });
     } catch {
-      return jsonResponse({ error: 'No se pudo conectar con Apps Script. Verifica la URL y el despliegue del webhook.' }, 502);
+      return jsonResponse({ error: 'No se pudo conectar con el proveedor de correo de la tienda. Revisa la URL y el despliegue del webhook.' }, 502);
     }
   }
 
   if (!resendKey || !resendFrom) {
     return jsonResponse({
-      error: 'No hay proveedor de correo configurado. Configura RESEND_API_KEY y RESEND_FROM, o APPS_SCRIPT_WEBHOOK_URL y APPS_SCRIPT_TOKEN en Supabase.'
+      error: 'No hay proveedor de correo configurado para esta tienda. Configura su proveedor privado o los secretos globales de Apps Script o Resend.'
     }, 503);
   }
   try {
@@ -185,12 +232,12 @@ Deno.serve(async request => {
         Authorization: `Bearer ${resendKey}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ from: resendFrom, to: [email], subject, html })
+      body: JSON.stringify({ from: resendFrom, to: [email], subject, html, text })
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) return jsonResponse({ error: result.message || 'Resend no pudo enviar el correo.' }, 502);
+    if (!response.ok) return jsonResponse({ error: 'El proveedor Resend rechazó el envío. Revisa la cuenta, el remitente y la disponibilidad del servicio.' }, 502);
     return jsonResponse({ sent: true, provider: 'resend', id: result.id || null });
   } catch {
-    return jsonResponse({ error: 'No se pudo conectar con Resend. Verifica su disponibilidad y configuración.' }, 502);
+    return jsonResponse({ error: 'No se pudo conectar con Resend. Revisa su disponibilidad y configuración.' }, 502);
   }
 });

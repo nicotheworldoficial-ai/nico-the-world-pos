@@ -12,7 +12,9 @@
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:16px;border:1px solid #dde3ec;overflow:hidden;">
           <tr>
             <td style="background:#08101e;padding:22px;text-align:center;">
-              <img src="{{ .Data.store_logo_url }}" alt="{{ .Data.store_name }}" width="64" height="64" style="display:inline-block;max-width:64px;max-height:64px;border-radius:12px;object-fit:contain;background:#ffffff;">
+              {{ if .Data.store_logo_url }}
+              <img src="{{ .Data.store_logo_url }}" alt="Logotipo de {{ .Data.store_name }}" width="64" height="64" style="display:inline-block;max-width:64px;max-height:64px;border-radius:12px;object-fit:contain;background:#ffffff;">
+              {{ end }}
               <div style="margin-top:9px;color:#ffffff;font-size:18px;font-weight:700;">{{ .Data.store_name }}</div>
             </td>
           </tr>
@@ -29,7 +31,7 @@
                 </tr>
               </table>
               <p style="margin:0;padding:12px;border-radius:10px;background:#f7f8fb;border:1px solid #e5e9f2;color:#657187;font-size:12px;line-height:1.5;">
-                Este enlace es de un solo uso y tiene vigencia acotada. Una vez aceptado, tu cuenta quedará vinculada a {{ .Data.store_name }} hasta que el dueño la suspenda o revoque.
+                Este enlace es de un solo uso y vence en 24 horas. Una vez aceptado, tu cuenta quedará vinculada a {{ .Data.store_name }} hasta que el dueño la suspenda o revoque.
               </p>
             </td>
           </tr>
