@@ -538,13 +538,18 @@ function renderPublicProfile() {
 function renderAboutMap(points) {
   const node = $('#about-store-map');
   if (!points.length) {
-    node.textContent = 'La tienda aún no ha publicado coordenadas de sus sedes.';
+    if (aboutMap) {
+      aboutMap.remove();
+      aboutMap = null;
+    }
+    node.innerHTML = '<div class="about-map-empty"><b>Ubicación por publicar</b><p>La tienda aún no ha publicado coordenadas de sus sedes.</p></div>';
     return;
   }
   if (!window.L) {
     node.textContent = 'El mapa no está disponible en este momento.';
     return;
   }
+  node.querySelector('.about-map-empty')?.remove();
   const leaflet = window.L;
   if (!aboutMap) {
     aboutMap = leaflet.map(node).setView([points[0].latitude, points[0].longitude], 14);
