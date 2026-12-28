@@ -977,6 +977,24 @@ html[data-theme="oscuro"] .quote-total b { color: var(--brand-accent); }
 .delivery-view .data-table select,
 .delivery-view .data-table input { min-height: 34px; font-size: 10px; }
 .delivery-view .data-table small { display: inline-block; max-width: 220px; overflow-wrap: anywhere; color: var(--muted); }
+.courier-advanced {
+  width: 100%;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+}
+.courier-advanced summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+}
+.courier-advanced summary:focus-visible {
+  outline: 2px solid var(--brand-accent-text);
+  outline-offset: 4px;
+}
+.courier-advanced[open] summary { margin-bottom: 8px; }
 .courier-main,
 .tracking-main { width: min(900px, calc(100% - 24px)); min-height: 72vh; margin: 20px auto 50px; }
 .courier-login { width: min(440px, 100%); margin: 24px auto; }

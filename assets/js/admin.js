@@ -1970,6 +1970,7 @@ function init() {
       form.reset();
       form.elements.id.value = '';
       form.elements.active.checked = true;
+      form.querySelector('.courier-advanced')?.removeAttribute('open');
       if (invitationLink) form.elements.invitationLink.value = invitationLink;
       await refreshData();
       toast('Domiciliario guardado.');
@@ -1998,6 +1999,7 @@ function init() {
       form.elements.vehicle.value = courier.vehicle;
       form.elements.userId.value = courier.userId;
       form.elements.active.checked = courier.active;
+      form.querySelector('.courier-advanced')?.removeAttribute('open');
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     if (toggle) await withBusy(toggle, async () => {
