@@ -647,7 +647,7 @@ $$;
 
 create or replace function public.register_sale_atomic(
   p_store_id uuid, p_customer_id uuid, p_sale_type text, p_payment_method text,
-  p_items jsonb, p_cash_session_id uuid
+  p_items jsonb, p_cash_session_id uuid default null
 )
 returns jsonb
 language plpgsql
