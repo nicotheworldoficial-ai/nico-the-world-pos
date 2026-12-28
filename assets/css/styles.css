@@ -1981,3 +1981,6 @@ html[data-season] body[data-motif="black-friday"]::after { background-image: url
   html[data-season] body::before,
   html[data-season] body::after { animation: none; transition: none; }
 }
+@media (max-width: 680px) {
+  .age-banner #seasonal-ribbon-text { display: block; }
+}
