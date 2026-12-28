@@ -196,7 +196,16 @@ function init() {
     if (!button) return;
     button.disabled = true;
     try {
-      const data = await signUpCourier(fields.email.trim(), fields.password, new URL(`../domicilios/?tienda=${encodeURIComponent(storeSlug)}`, location.href).href);
+      const redirectUrl = new URL('../domicilios/', location.href);
+      redirectUrl.searchParams.set('tienda', storeSlug);
+      if (inviteToken) redirectUrl.searchParams.set('invite', inviteToken);
+      const data = await signUpCourier(
+        fields.email.trim(),
+        fields.password,
+        redirectUrl.href,
+        storeSlug,
+        inviteToken
+      );
       if (data.access_token) {
         token = data.access_token;
         sessionStorage.setItem(tokenKey, token);

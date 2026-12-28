@@ -158,8 +158,7 @@ async function signupConsent(accountType) {
   const [terms, privacy] = await Promise.all([termsResponse.text(), privacyResponse.text()]);
   if (!crypto.subtle) throw new Error('Este navegador no permite registrar el consentimiento de forma segura.');
   const source = `${accountType}|draft-colombia-v1|draft-colombia-v1|${terms}|${privacy}`;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
-  const consentTextHash = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
+  const consentTextHash = await sha256Hex(source);
   return {
     consent_accepted: 'true',
     terms_version: 'draft-colombia-v1',
@@ -167,6 +166,11 @@ async function signupConsent(accountType) {
     consent_scope: `${accountType}:alta; suspension reversible; eliminación sujeta a política de retención`,
     consent_text_hash: consentTextHash
   };
+}
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function parsePaymentConfig(value) {
@@ -1984,10 +1988,22 @@ async function supabaseAuthRequest(path, body, token = '') {
   return data;
 }
 
-export async function signUpCourier(email, password, redirectTo) {
+export async function signUpCourier(email, password, redirectTo, storeSlug, invitationToken) {
+  const courierStoreSlug = String(storeSlug || '').trim().toLowerCase();
+  const inviteToken = String(invitationToken || '').trim();
+  if (!courierStoreSlug || !inviteToken) {
+    throw new Error('Para crear la cuenta necesitas un enlace de invitación vigente.');
+  }
+  if (!crypto.subtle) throw new Error('Este navegador no permite validar la invitación de forma segura.');
+  const invitationHash = await sha256Hex(inviteToken);
   return supabaseAuthRequest('signup', {
     email: String(email || '').trim(),
     password,
+    data: {
+      account_type: 'courier',
+      courier_store_slug: courierStoreSlug,
+      courier_invitation_hash: invitationHash
+    },
     options: redirectTo ? { email_redirect_to: redirectTo } : {}
   });
 }
