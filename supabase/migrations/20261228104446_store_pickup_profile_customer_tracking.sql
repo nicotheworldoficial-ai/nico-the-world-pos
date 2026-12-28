@@ -47,6 +47,7 @@ revoke all on function public.is_publicly_active_store(uuid) from public;
 grant execute on function public.is_publicly_active_store(uuid) to anon, authenticated;
 grant select (id, store_id, label, address, latitude, longitude, contact_phone, is_default)
   on public.store_pickup_points to anon, authenticated;
+drop policy if exists store_pickup_points_public_active_read on public.store_pickup_points;
 create policy store_pickup_points_public_active_read
   on public.store_pickup_points
   for select to anon, authenticated
@@ -117,21 +118,70 @@ alter table public.delivery_customer_locations enable row level security;
 revoke all on public.delivery_customer_locations from public, anon, authenticated, service_role;
 
 create table if not exists public.delivery_status_events (
-  id bigint generated always as identity primary key,
+  id uuid primary key default gen_random_uuid(),
   store_id uuid not null references public.stores(id) on delete cascade,
   delivery_id uuid not null references public.deliveries(id) on delete cascade,
-  event_type text not null check (event_type in (
-    'pendiente', 'asignado', 'aceptado', 'recogida', 'producto_recogido',
-    'en_camino', 'entregado', 'cancelado'
-  )),
+  status text not null,
   actor_user_id uuid references auth.users(id) on delete set null,
-  notification_status text not null default 'not_applicable'
-    check (notification_status in ('not_applicable', 'manual_pending', 'sent', 'failed')),
+  actor_role text not null default 'system'
+    check (actor_role in ('owner', 'admin', 'staff', 'courier', 'customer', 'system')),
+  note text not null default '',
+  notification_status text not null default 'not_applicable',
   created_at timestamptz not null default now()
 );
 
+alter table public.delivery_status_events
+  add column if not exists status text;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'delivery_status_events'
+      and column_name = 'event_type'
+  ) then
+    update public.delivery_status_events
+    set status = event_type
+    where status is null;
+    alter table public.delivery_status_events drop column event_type;
+  end if;
+  alter table public.delivery_status_events alter column status set not null;
+end;
+$$;
+
+alter table public.delivery_status_events
+  add column if not exists actor_user_id uuid references auth.users(id) on delete set null,
+  add column if not exists actor_role text not null default 'system',
+  add column if not exists note text not null default '',
+  add column if not exists notification_status text not null default 'not_applicable';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'delivery_status_events_actor_role_check'
+      and conrelid = 'public.delivery_status_events'::regclass
+  ) then
+    alter table public.delivery_status_events
+      add constraint delivery_status_events_actor_role_check
+      check (actor_role in ('owner', 'admin', 'staff', 'courier', 'customer', 'system'));
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'delivery_status_events_notification_status_check'
+      and conrelid = 'public.delivery_status_events'::regclass
+  ) then
+    alter table public.delivery_status_events
+      add constraint delivery_status_events_notification_status_check
+      check (notification_status in ('not_applicable', 'manual_pending', 'sent', 'failed'));
+  end if;
+end;
+$$;
+
 alter table public.delivery_status_events enable row level security;
 revoke all on public.delivery_status_events from public, anon, authenticated, service_role;
+grant select on public.delivery_status_events to authenticated;
 create index if not exists delivery_status_events_delivery_idx
   on public.delivery_status_events(delivery_id, created_at);
 
@@ -147,45 +197,69 @@ language plpgsql
 security definer
 set search_path = pg_catalog, public, auth, pg_temp
 as $$
+declare
+  v_actor_role text;
 begin
+  select member.role into v_actor_role
+  from public.store_members member
+  where member.store_id = new.store_id and member.user_id = auth.uid()
+  limit 1;
+  if coalesce(v_actor_role, '') not in ('owner', 'admin', 'staff') then
+    if exists (
+      select 1 from public.courier_accounts account
+      where account.store_id = new.store_id
+        and account.user_id = auth.uid()
+        and account.status = 'active'
+    ) then
+      v_actor_role := 'courier';
+    elsif new.customer_user_id = auth.uid() then
+      v_actor_role := 'customer';
+    else
+      v_actor_role := 'system';
+    end if;
+  end if;
+
   if tg_op = 'INSERT' then
     insert into public.delivery_status_events (
-      store_id, delivery_id, event_type, actor_user_id
+      store_id, delivery_id, status, actor_user_id, actor_role, note
     ) values (
-      new.store_id, new.id, new.status, auth.uid()
+      new.store_id, new.id, new.status, auth.uid(), v_actor_role, 'Pedido recibido'
     );
     return new;
   end if;
 
   if old.courier_accepted_at is null and new.courier_accepted_at is not null then
     insert into public.delivery_status_events (
-      store_id, delivery_id, event_type, actor_user_id
+      store_id, delivery_id, status, actor_user_id, actor_role, note
     ) values (
-      new.store_id, new.id, 'aceptado', auth.uid()
+      new.store_id, new.id, 'aceptado', auth.uid(), v_actor_role, 'Pedido aceptado por el domiciliario'
     );
   end if;
   if old.pickup_arrived_at is null and new.pickup_arrived_at is not null then
     insert into public.delivery_status_events (
-      store_id, delivery_id, event_type, actor_user_id
+      store_id, delivery_id, status, actor_user_id, actor_role, note
     ) values (
-      new.store_id, new.id, 'recogida', auth.uid()
+      new.store_id, new.id, 'recogida', auth.uid(), v_actor_role, 'Llegada al punto de recogida'
     );
   end if;
   if old.product_picked_up_at is null and new.product_picked_up_at is not null then
     insert into public.delivery_status_events (
-      store_id, delivery_id, event_type, actor_user_id, notification_status
+      store_id, delivery_id, status, actor_user_id, actor_role, note, notification_status
     ) values (
-      new.store_id, new.id, 'producto_recogido', auth.uid(), 'manual_pending'
+      new.store_id, new.id, 'producto_recogido', auth.uid(), v_actor_role,
+      'Producto recogido; aviso manual pendiente', 'manual_pending'
     );
   end if;
   if old.status is distinct from new.status then
     insert into public.delivery_status_events (
-      store_id, delivery_id, event_type, actor_user_id, notification_status
+      store_id, delivery_id, status, actor_user_id, actor_role, note, notification_status
     ) values (
       new.store_id,
       new.id,
       new.status,
       auth.uid(),
+      v_actor_role,
+      'Estado del pedido actualizado',
       case when new.status = 'en_camino' then 'manual_pending' else 'not_applicable' end
     );
   end if;
@@ -719,7 +793,7 @@ begin
   left join public.store_pickup_points point
     on point.id = delivery.pickup_point_id and point.store_id = delivery.store_id
   left join lateral (
-    select jsonb_agg(jsonb_build_object('event', event.event_type, 'created_at', event.created_at)
+    select jsonb_agg(jsonb_build_object('event', event.status, 'created_at', event.created_at)
                      order by event.created_at) as timeline
     from public.delivery_status_events event
     where event.delivery_id = delivery.id and event.store_id = delivery.store_id
@@ -757,7 +831,7 @@ as $$
               then delivery.courier_updated_at else null end,
          coalesce(point.label, 'Punto de recogida'), coalesce(point.address, store.pickup_address, ''),
          coalesce((
-           select jsonb_agg(jsonb_build_object('event', event.event_type, 'created_at', event.created_at)
+           select jsonb_agg(jsonb_build_object('event', event.status, 'created_at', event.created_at)
                             order by event.created_at)
            from public.delivery_status_events event
            where event.delivery_id = delivery.id and event.store_id = delivery.store_id
