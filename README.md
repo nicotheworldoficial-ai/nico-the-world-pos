@@ -25,6 +25,7 @@ Google Sheets y Apps Script ya no son el motor activo; cualquier copia heredada 
 - `supabase/migrations/20261228140000_product_metadata_print_pwa.sql`: atributos multi-rubro por producto, garantía congelada en líneas de venta y catálogo público sin campos internos.
 - `supabase/migrations/20261228150000_location_inventory_pos_payments.sql`: inventario/kardex por sede, caja y venta vinculadas a sede, traslados, pagos manuales y próximos ingresos.
 - `supabase/migrations/20261228160000_public_upcoming_rpc_permissions.sql`: permisos explícitos de lectura pública para la RPC segura de próximos ingresos.
+- `supabase/migrations/20261228170000_qualify_pickup_point_default_flag.sql`: corrige el guardado de sedes calificando la columna del indicador predeterminado.
 - `supabase/`: tablas `stores`, `store_members`, `products`, `customers`, `cash_sessions`, `sales`, `sale_items`, `payments` e `inventory_movements`.
 - `service-worker.js` y `assets/js/pwa.js`: instalación PWA y caché limitada a recursos estáticos; Auth y API de Supabase nunca se cachean.
 - `docs/hardware-bridge.md`: requisitos de seguridad y operación para una futura integración con puente local ESC/POS.

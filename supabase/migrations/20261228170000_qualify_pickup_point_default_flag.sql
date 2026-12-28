@@ -1,0 +1,95 @@
+create or replace function public.upsert_store_pickup_point(
+  p_store_slug text,
+  p_id uuid,
+  p_label text,
+  p_neighborhood text,
+  p_address text,
+  p_latitude numeric,
+  p_longitude numeric,
+  p_contact_phone text,
+  p_is_default boolean,
+  p_active boolean
+)
+returns table (
+  id uuid,
+  label text,
+  neighborhood text,
+  address text,
+  latitude numeric,
+  longitude numeric,
+  contact_phone text,
+  is_default boolean,
+  active boolean
+)
+language plpgsql
+volatile
+security definer
+set search_path = pg_catalog, public, auth, pg_temp
+as $$
+declare
+  v_store_id uuid;
+  v_id uuid;
+  v_label text := left(trim(coalesce(p_label, '')), 100);
+  v_phone text := regexp_replace(coalesce(p_contact_phone, ''), '[^0-9]', '', 'g');
+begin
+  if auth.uid() is null then raise exception 'Autenticación requerida'; end if;
+  if v_label = '' then raise exception 'El nombre del punto de recogida es obligatorio'; end if;
+  if (p_latitude is null) <> (p_longitude is null)
+     or p_latitude is not null and (p_latitude not between -90 and 90 or p_longitude not between -180 and 180) then
+    raise exception 'Las coordenadas del punto de recogida no son válidas';
+  end if;
+  if v_phone <> '' and char_length(v_phone) not between 7 and 20 then
+    raise exception 'El teléfono debe tener entre 7 y 20 dígitos';
+  end if;
+  select store.id into v_store_id
+  from public.stores store
+  where store.slug = lower(trim(p_store_slug))
+    and public.is_store_admin(store.id)
+  for update;
+  if v_store_id is null then raise exception 'No tienes permiso para administrar esta tienda'; end if;
+  if p_id is not null and not exists (
+    select 1 from public.store_pickup_points point
+    where point.id = p_id and point.store_id = v_store_id
+  ) then raise exception 'El punto de recogida no pertenece a esta tienda'; end if;
+  if coalesce(p_is_default, false) and coalesce(p_active, true) then
+    update public.store_pickup_points as point
+    set is_default = false, updated_at = now()
+    where point.store_id = v_store_id
+      and point.is_default
+      and point.id is distinct from p_id;
+  end if;
+  insert into public.store_pickup_points as saved_point (
+    id, store_id, label, neighborhood, address, latitude, longitude, contact_phone,
+    is_default, active, updated_at
+  ) values (
+    coalesce(p_id, gen_random_uuid()), v_store_id, v_label,
+    left(trim(coalesce(p_neighborhood, '')), 100),
+    left(trim(coalesce(p_address, '')), 300), p_latitude, p_longitude,
+    coalesce(p_is_default, false) and coalesce(p_active, true),
+    coalesce(p_active, true), now()
+  )
+  on conflict (id) do update
+    set label = excluded.label,
+        neighborhood = excluded.neighborhood,
+        address = excluded.address,
+        latitude = excluded.latitude,
+        longitude = excluded.longitude,
+        contact_phone = excluded.contact_phone,
+        is_default = excluded.is_default,
+        active = excluded.active,
+        updated_at = excluded.updated_at
+  returning saved_point.id into v_id;
+  return query
+  select point.id, point.label, point.neighborhood, point.address,
+         point.latitude, point.longitude, point.contact_phone, point.is_default, point.active
+  from public.store_pickup_points point
+  where point.id = v_id and point.store_id = v_store_id;
+end;
+$$;
+
+revoke all on function public.upsert_store_pickup_point(text,uuid,text,text,text,numeric,numeric,text,boolean,boolean)
+  from public, anon;
+grant execute on function public.upsert_store_pickup_point(text,uuid,text,text,text,numeric,numeric,text,boolean,boolean)
+  to authenticated;
+
+notify pgrst, 'reload schema';
