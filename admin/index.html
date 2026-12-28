@@ -147,7 +147,7 @@
         <section class="admin-section" id="tab-pos">
           <div class="section-heading"><div><div class="eyebrow">REGISTRO DE VENTAS</div><h1>Punto de Venta<span class="lime-period">.</span></h1></div></div>
           <div class="pos-layout"><div class="panel-card"><h2>Agregar productos</h2><div class="pos-add-row"><select id="pos-product"><option value="">Selecciona un producto</option></select><input id="pos-sku-entry" aria-label="SKU escaneado o escrito" placeholder="SKU / código"><button class="button button-outline scan-button" data-open-scanner="pos-sku-entry" type="button">Escanear</button><button class="button button-outline" id="pos-add" type="button">Añadir +</button></div><div id="pos-lines"></div></div>
-            <form class="panel-card pos-checkout" id="pos-form"><h2>Detalle de la venta</h2><label>Tipo de venta<select id="pos-type"><option>Detal</option><option>Mayorista</option></select></label><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador"></label><label>Teléfono<input id="pos-phone" inputmode="tel" placeholder="Opcional"></label><label>Método de pago<select id="pos-method"><option>Efectivo</option><option>Nequi</option><option>Bancolombia</option><option>Crédito</option></select></label><label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label><div class="pos-total"><span>Total</span><strong id="pos-total">$0</strong></div><button class="button button-lime full-button">Confirmar venta</button></form>
+            <form class="panel-card pos-checkout" id="pos-form"><h2>Detalle de la venta</h2><div class="pos-cash-guard hidden" id="pos-cash-guard"><p>Abre la caja antes de confirmar cualquier venta.</p><button class="button button-outline" id="pos-open-cash" type="button">Ir a Caja y Cierres →</button></div><label>Tipo de venta<select id="pos-type"><option>Detal</option><option>Mayorista</option></select></label><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador"></label><label>Teléfono<input id="pos-phone" inputmode="tel" placeholder="Opcional"></label><label>Método de pago<select id="pos-method"><option>Efectivo</option><option>Nequi</option><option>Bancolombia</option><option>Crédito</option></select></label><label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label><div class="pos-total"><span>Total</span><strong id="pos-total">$0</strong></div><button class="button button-lime full-button" type="submit">Confirmar venta</button></form>
           </div><div id="receipt" class="receipt hidden"></div>
         </section>
         <section class="admin-section" id="tab-credit">
@@ -207,9 +207,11 @@
             <form class="panel-card form-grid" id="pickup-point-form">
               <input type="hidden" name="id">
               <label>Nombre de sede / bodega<input name="label" maxlength="100" required></label>
+              <label>Barrio<input name="neighborhood" maxlength="100" placeholder="Centro, Los Álamos…"></label>
               <label>Dirección<input name="address" maxlength="300"></label>
               <label>Latitud<input name="latitude" type="number" min="-90" max="90" step="0.0000001"></label>
               <label>Longitud<input name="longitude" type="number" min="-180" max="180" step="0.0000001"></label>
+              <div class="span-two"><p class="form-note">Selecciona o arrastra el pin para guardar las coordenadas del punto de recogida.</p><div id="pickup-point-map" class="pickup-point-map" role="application" aria-label="Mapa para seleccionar sede"></div><p id="pickup-map-status" class="form-note" role="status">El mapa gratuito usa OpenStreetMap.</p></div>
               <label>Teléfono de contacto<input name="contactPhone" inputmode="tel" maxlength="24"></label>
               <label class="check-label"><input name="isDefault" type="checkbox"> Sede predeterminada</label>
               <label class="check-label"><input name="active" type="checkbox" checked> Sede activa</label>

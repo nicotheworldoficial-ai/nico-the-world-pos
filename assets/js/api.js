@@ -679,6 +679,7 @@ async function supabaseAdminData(token) {
   const storeId = context.store.id;
   const canManageSuppliers = ['owner', 'admin'].includes(context.membership.role);
   const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
+  const canManageFinance = ['owner', 'admin'].includes(context.membership.role);
   const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
   const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications, expenses, team] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
@@ -724,11 +725,13 @@ async function supabaseAdminData(token) {
     canManageSuppliers
       ? supabaseRequest(`ecosystem_notifications?select=id,subject_store_id,notification_type,payload,read_at,created_at&recipient_store_id=eq.${storeId}&order=created_at.desc&limit=50`, { token })
       : Promise.resolve([]),
-    supabaseRequest(`store_expenses?select=id,store_id,category,amount,expense_date,payment_method,vendor,note,created_by,created_at,updated_at&store_id=eq.${storeId}&order=expense_date.desc,created_at.desc`, { token }).catch(error => {
-      const message = String(error?.message || error).toLowerCase();
-      if (isMissingColumnError(error, 'store_expenses') || message.includes('store_expenses') && /42p01|pgrst205|does not exist|schema cache/.test(message)) return [];
-      throw error;
-    }),
+    canManageFinance
+      ? supabaseRequest(`store_expenses?select=id,store_id,category,amount,expense_date,payment_method,vendor,note,created_by,created_at,updated_at&store_id=eq.${storeId}&order=expense_date.desc,created_at.desc`, { token }).catch(error => {
+        const message = String(error?.message || error).toLowerCase();
+        if (isMissingColumnError(error, 'store_expenses') || message.includes('store_expenses') && /42p01|pgrst205|does not exist|schema cache/.test(message)) return [];
+        throw error;
+      })
+      : Promise.resolve([]),
     supabaseRequest('rpc/get_store_team_members', {
       method: 'POST',
       token,
@@ -920,6 +923,7 @@ async function supabaseAdminData(token) {
     pickupPoints: (pickupPoints || []).map(row => ({
       id: row.id,
       label: row.label,
+      neighborhood: row.neighborhood || '',
       address: row.address || '',
       latitude: row.latitude == null ? null : Number(row.latitude),
       longitude: row.longitude == null ? null : Number(row.longitude),
@@ -1808,10 +1812,12 @@ async function supabasePostAction(payload) {
     }
     case 'savePickupPoint': {
       const point = payload.point || {};
-      const rows = await supabaseRequest('rpc/upsert_store_pickup_point', {
+      const request = body => supabaseRequest('rpc/upsert_store_pickup_point', {
         method: 'POST',
         token: payload.token,
-        body: {
+        body
+      });
+      const base = {
           p_store_slug: context.store.slug,
           p_id: point.id || null,
           p_label: String(point.label || '').trim(),
@@ -1821,11 +1827,19 @@ async function supabasePostAction(payload) {
           p_contact_phone: String(point.contactPhone || '').replace(/\D/g, ''),
           p_is_default: point.isDefault === true,
           p_active: point.active !== false
-        }
-      });
+      };
+      let neighborhoodSaved = true;
+      let rows;
+      try {
+        rows = await request({ ...base, p_neighborhood: String(point.neighborhood || '').trim() });
+      } catch (error) {
+        if (!isMissingFunctionError(error, 'upsert_store_pickup_point')) throw error;
+        rows = await request(base);
+        neighborhoodSaved = false;
+      }
       const row = Array.isArray(rows) ? rows[0] : rows;
       if (!row?.id) throw new Error('Supabase no confirmó el punto de recogida.');
-      return { point: row };
+      return { point: row, neighborhoodSaved };
     }
     case 'setDeliveryPaymentStatus': {
       const rows = await supabaseRequest('rpc/set_delivery_payment_status', {
@@ -2041,19 +2055,15 @@ async function supabasePostAction(payload) {
       return { imported: rows.length };
     }
     case 'openCash': {
-      const userId = await supabaseUser(payload.token).then(user => user.id);
-      const rows = await supabaseRequest('cash_sessions?select=*', {
+      const result = await supabaseRequest('rpc/open_store_cash_session', {
         method: 'POST',
         token: payload.token,
-        headersExtra: { Prefer: 'return=representation' },
-        body: [{
-          store_id: storeId,
-          opened_by: userId,
-          opening_cash: Number(payload.openingCash) || 0,
-          status: 'open'
-        }]
+        body: {
+          p_store_id: storeId,
+          p_opening_cash: Number(payload.openingCash) || 0
+        }
       });
-      return { cashSession: rows?.[0] };
+      return { cashSession: Array.isArray(result) ? result[0] : result };
     }
     case 'closeCash': {
       const userId = await supabaseUser(payload.token).then(user => user.id);
@@ -2184,6 +2194,7 @@ export async function getPublicPickupPoints(tenantSlug) {
   return (rows || []).map(row => ({
     id: row.id || '',
     label: row.label || 'Punto de recogida',
+    neighborhood: row.neighborhood || '',
     address: row.address || '',
     latitude: row.latitude == null ? null : Number(row.latitude),
     longitude: row.longitude == null ? null : Number(row.longitude),
@@ -2200,6 +2211,7 @@ export async function getStorePickupPoints(token, storeSlug) {
   return (rows || []).map(row => ({
     id: row.id,
     label: row.label,
+    neighborhood: row.neighborhood || '',
     address: row.address || '',
     latitude: row.latitude == null ? null : Number(row.latitude),
     longitude: row.longitude == null ? null : Number(row.longitude),
@@ -2354,6 +2366,17 @@ export async function getCourierData(token, storeSlug) {
 }
 
 export async function getCourierProfile(token, storeSlug) {
+  let shiftSessionEnforced = true;
+  try {
+    await supabaseRequest('rpc/touch_courier_shift', {
+      method: 'POST',
+      token,
+      body: { p_store_slug: String(storeSlug || '').trim().toLowerCase() }
+    });
+  } catch (error) {
+    if (!isMissingFunctionError(error, 'touch_courier_shift')) throw error;
+    shiftSessionEnforced = false;
+  }
   const rows = await supabaseRequest('rpc/get_courier_profile', {
     method: 'POST',
     token,
@@ -2371,7 +2394,8 @@ export async function getCourierProfile(token, storeSlug) {
     storeWhatsapp: row.store_whatsapp || '',
     pickupAddress: row.pickup_address || '',
     pickupLat: row.pickup_lat == null ? null : Number(row.pickup_lat),
-    pickupLng: row.pickup_lng == null ? null : Number(row.pickup_lng)
+    pickupLng: row.pickup_lng == null ? null : Number(row.pickup_lng),
+    shiftSessionEnforced
   };
 }
 

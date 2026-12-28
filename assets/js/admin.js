@@ -21,6 +21,9 @@ let scannerTimer = 0;
 let scannerDetector = null;
 let scannerTargetId = '';
 let scannerBusy = false;
+let pickupMap = null;
+let pickupMapMarker = null;
+let pickupMapPromise = null;
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
@@ -223,6 +226,9 @@ function renderCashSession() {
   const open = (currentData().cashSessions || []).find(session => session.status === 'open');
   state.cashSessionId = open?.id || '';
   $('#cash-status').textContent = open ? `Caja abierta · ${fmtDate(open.openedAt)}` : 'Caja cerrada';
+  $('#pos-cash-guard')?.classList.toggle('hidden', Boolean(open));
+  const submitSaleButton = $('#pos-form')?.querySelector('button[type="submit"]');
+  if (submitSaleButton) submitSaleButton.disabled = !open;
   $('#cash-open').disabled = Boolean(open);
   $('#cash-close').disabled = !open;
   $('#cash-opening').disabled = Boolean(open);
@@ -365,6 +371,9 @@ function renderDashboard() {
   if ($('#dashboard-credit-balance')) $('#dashboard-credit-balance').textContent = money(owed);
   if ($('#dashboard-team-count')) $('#dashboard-team-count').textContent = String((data.team || []).length);
   if ($('#dashboard-month-expenses')) $('#dashboard-month-expenses').textContent = money(monthExpenses);
+  const canManageFinance = ['owner', 'admin'].includes(data.role);
+  document.querySelectorAll('.admin-tab[data-tab="finances"], #tab-finances, [data-open-tab="finances"]')
+    .forEach(node => node.classList.toggle('hidden', !canManageFinance));
   if ($('#dashboard-stock-donut')) {
     const total = Math.max(1, stockAvailable + stockMinimum + stockOut + stockUncontrolled);
     const available = stockAvailable / total * 100;
@@ -463,8 +472,9 @@ function renderExpenses() {
 }
 function renderTeam() {
   const team = currentData().team || [];
+  const canManage = ['owner', 'admin'].includes(currentData().role);
   if ($('#team-rows')) {
-    $('#team-rows').innerHTML = team.map(member => `<tr><td>${esc(member.email || member.userId)}</td><td><select data-team-role="${esc(member.userId)}" aria-label="Rol del usuario"><option value="owner" ${member.role === 'owner' ? 'selected' : ''}>Propietario</option><option value="admin" ${member.role === 'admin' ? 'selected' : ''}>Administrador</option><option value="staff" ${member.role === 'staff' ? 'selected' : ''}>Vendedor</option></select></td><td>${fmtDate(member.createdAt)}</td><td><button class="small-action" type="button" data-remove-team-member="${esc(member.userId)}">Retirar</button></td></tr>`).join('') || '<tr><td colspan="4">Sin miembros visibles.</td></tr>';
+    $('#team-rows').innerHTML = team.map(member => `<tr><td>${esc(member.email || member.userId)}</td><td><select data-team-role="${esc(member.userId)}" aria-label="Rol del usuario" ${canManage ? '' : 'disabled'}><option value="owner" ${member.role === 'owner' ? 'selected' : ''}>Propietario</option><option value="admin" ${member.role === 'admin' ? 'selected' : ''}>Administrador</option><option value="staff" ${member.role === 'staff' ? 'selected' : ''}>Vendedor</option></select></td><td>${fmtDate(member.createdAt)}</td><td>${canManage ? `<button class="small-action" type="button" data-remove-team-member="${esc(member.userId)}">Retirar</button>` : '—'}</td></tr>`).join('') || '<tr><td colspan="4">Sin miembros visibles.</td></tr>';
   }
 }
 function renderInventory() {
@@ -919,9 +929,78 @@ function renderPickupPoints() {
     : 'Solo propietarios y administradores pueden modificar sedes.';
   $('#pickup-point-note').classList.toggle('warning', !available || !canManage);
   $('#pickup-point-rows').innerHTML = available ? (currentData().pickupPoints || []).map(point =>
-    `<tr><td><b>${esc(point.label)}</b><br><small>${point.latitude == null ? 'Sin coordenadas' : `${point.latitude}, ${point.longitude}`}</small></td><td>${esc(point.address || '—')}</td><td>${esc(point.contactPhone || '—')}</td><td><span class="status-pill ${point.active ? '' : 'hidden-status'}">${point.active ? 'Activa' : 'Pausada'}</span></td><td>${point.isDefault ? 'Sí' : 'No'}</td><td><div class="row-actions"><button class="small-action" data-edit-pickup-point="${esc(point.id)}">Editar</button><button class="small-action" data-toggle-pickup-point="${esc(point.id)}">${point.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
+    `<tr><td><b>${esc(point.label)}</b><br><small>${esc(point.neighborhood || 'Barrio no indicado')} · ${point.latitude == null ? 'Sin coordenadas' : `${point.latitude}, ${point.longitude}`}</small></td><td>${esc(point.address || '—')}</td><td>${esc(point.contactPhone || '—')}</td><td><span class="status-pill ${point.active ? '' : 'hidden-status'}">${point.active ? 'Activa' : 'Pausada'}</span></td><td>${point.isDefault ? 'Sí' : 'No'}</td><td><div class="row-actions"><button class="small-action" data-edit-pickup-point="${esc(point.id)}">Editar</button><button class="small-action" data-toggle-pickup-point="${esc(point.id)}">${point.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
   ).join('') || '<tr><td colspan="6">No hay puntos registrados; la tienda usará la dirección de recogida heredada mientras se crea una sede.</td></tr>'
     : '<tr><td colspan="6">La gestión de sedes estará disponible después de aplicar la migración.</td></tr>';
+}
+function loadPickupMap() {
+  if (window.L) return Promise.resolve(window.L);
+  if (pickupMapPromise) return pickupMapPromise;
+  pickupMapPromise = new Promise((resolve, reject) => {
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    stylesheet.crossOrigin = 'anonymous';
+    document.head.append(stylesheet);
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.crossOrigin = 'anonymous';
+    script.onload = () => window.L ? resolve(window.L) : reject(new Error('Leaflet no quedó disponible.'));
+    script.onerror = () => reject(new Error('No se pudo cargar Leaflet. Revisa la conexión.'));
+    document.head.append(script);
+  }).catch(error => {
+    pickupMapPromise = null;
+    throw error;
+  });
+  return pickupMapPromise;
+}
+function setPickupMapPin(latitude, longitude, pan = true) {
+  if (latitude == null || latitude === '' || longitude == null || longitude === '') {
+    if (pickupMap && pickupMapMarker) pickupMap.removeLayer(pickupMapMarker);
+    pickupMapMarker = null;
+    return;
+  }
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !window.L || !pickupMap) return;
+  const coordinates = [lat, lng];
+  if (!pickupMapMarker) {
+    pickupMapMarker = window.L.marker(coordinates, { draggable: true }).addTo(pickupMap);
+    pickupMapMarker.on('dragend', () => {
+      const position = pickupMapMarker.getLatLng();
+      $('#pickup-point-form').elements.latitude.value = position.lat.toFixed(7);
+      $('#pickup-point-form').elements.longitude.value = position.lng.toFixed(7);
+    });
+  } else pickupMapMarker.setLatLng(coordinates);
+  if (pan) pickupMap.setView(coordinates, Math.max(pickupMap.getZoom(), 14));
+}
+async function setupPickupMap() {
+  const status = $('#pickup-map-status');
+  try {
+    const L = await loadPickupMap();
+    const container = $('#pickup-point-map');
+    if (!pickupMap) {
+      pickupMap = L.map(container, { scrollWheelZoom: false }).setView([3.4516, -76.5320], 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(pickupMap);
+      pickupMap.on('click', event => {
+        $('#pickup-point-form').elements.latitude.value = event.latlng.lat.toFixed(7);
+        $('#pickup-point-form').elements.longitude.value = event.latlng.lng.toFixed(7);
+        setPickupMapPin(event.latlng.lat, event.latlng.lng, false);
+      });
+    }
+    const form = $('#pickup-point-form');
+    if (form.elements.latitude.value && form.elements.longitude.value) {
+      setPickupMapPin(form.elements.latitude.value, form.elements.longitude.value);
+    }
+    window.setTimeout(() => pickupMap?.invalidateSize(), 50);
+    status.textContent = 'Toca el mapa para ubicar la sede o arrastra el pin para ajustar.';
+  } catch (error) {
+    status.textContent = error.message;
+    status.classList.add('warning');
+  }
 }
 function setDeliveryView(view) {
   document.querySelectorAll('[data-delivery-view]').forEach(button => {
@@ -930,6 +1009,7 @@ function setDeliveryView(view) {
     button.setAttribute('aria-selected', String(selected));
   });
   document.querySelectorAll('.delivery-view').forEach(section => section.classList.toggle('active', section.id === `delivery-${view}-view`));
+  if (view === 'pickup-points') setupPickupMap();
 }
 function resetPromotionForm() {
   const form = $('#promotion-form');
@@ -1408,6 +1488,9 @@ async function refreshData() {
   state.data = await getAdminData(state.token);
   state.demo = Boolean(state.data.demo);
   $('#demo-alert').classList.toggle('hidden', !state.demo);
+  if (!['owner', 'admin'].includes(state.data.role) && $('#tab-finances').classList.contains('active')) {
+    activeTab('dashboard');
+  }
   renderDashboard();
   const config = state.data.config || {};
   if ($('#catalog-public-published')) $('#catalog-public-published').checked = config.catalogPublicPublished !== false;
@@ -1777,6 +1860,7 @@ function init() {
     showLogin();
   });
   $('#refresh').addEventListener('click', () => withBusy($('#refresh'), refreshData));
+  $('#pos-open-cash')?.addEventListener('click', () => activeTab('cash'));
   $('#toggle-private-cash').addEventListener('click', () => {
     state.privateVisible = !state.privateVisible;
     document.querySelectorAll('.private-currency').forEach(node => {
@@ -2331,9 +2415,10 @@ function init() {
       const latitude = String(fields.latitude || '').trim();
       const longitude = String(fields.longitude || '').trim();
       if ((latitude === '') !== (longitude === '')) throw new Error('Ingresa ambas coordenadas o deja las dos vacías.');
-      await mutate({ action: 'savePickupPoint', point: {
+      const saved = await mutate({ action: 'savePickupPoint', point: {
         id: fields.id || '',
         label: String(fields.label || '').trim(),
+        neighborhood: String(fields.neighborhood || '').trim(),
         address: String(fields.address || '').trim(),
         latitude: latitude === '' ? null : Number(latitude),
         longitude: longitude === '' ? null : Number(longitude),
@@ -2343,16 +2428,30 @@ function init() {
       } });
       form.reset();
       form.elements.id.value = '';
+      setPickupMapPin(null, null);
       form.elements.active.checked = true;
       await refreshData();
-      $('#pickup-point-note').textContent = 'Punto de recogida guardado.';
+      $('#pickup-point-note').textContent = saved.neighborhoodSaved
+        ? 'Punto de recogida guardado.'
+        : 'Sede guardada; aplica 20261228123000_multisite_pos_courier_shift_hardening.sql para guardar el barrio.';
       toast('Punto de recogida actualizado.');
     });
+  });
+  $('#pickup-point-form').addEventListener('input', event => {
+    if (event.target.name === 'latitude' || event.target.name === 'longitude') {
+      const form = event.currentTarget;
+      if (form.elements.latitude.value && form.elements.longitude.value) {
+        setPickupMapPin(form.elements.latitude.value, form.elements.longitude.value);
+      }
+    }
   });
   $('#reset-pickup-point').addEventListener('click', () => {
     const form = $('#pickup-point-form');
     form.reset();
     form.elements.id.value = '';
+    form.elements.latitude.value = '';
+    form.elements.longitude.value = '';
+    setPickupMapPin(null, null);
     form.elements.active.checked = true;
     $('#pickup-point-note').textContent = 'Nuevo punto de recogida.';
   });
@@ -2365,12 +2464,16 @@ function init() {
       const form = $('#pickup-point-form');
       form.elements.id.value = point.id;
       form.elements.label.value = point.label;
+      form.elements.neighborhood.value = point.neighborhood || '';
       form.elements.address.value = point.address;
       form.elements.latitude.value = point.latitude ?? '';
       form.elements.longitude.value = point.longitude ?? '';
       form.elements.contactPhone.value = point.contactPhone || '';
       form.elements.isDefault.checked = point.isDefault;
       form.elements.active.checked = point.active;
+      setupPickupMap().then(() => setPickupMapPin(point.latitude, point.longitude)).catch(error => {
+        $('#pickup-map-status').textContent = error.message;
+      });
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (toggle) {
       await withBusy(toggle, async () => {

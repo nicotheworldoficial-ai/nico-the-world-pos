@@ -322,6 +322,12 @@ function renderProfile() {
     form.elements.vehicle.value = courierProfile.vehicle || '';
     form.elements.availabilityStatus.value = availabilityStatus;
   }
+  if (courierProfile.shiftSessionEnforced === false) {
+    $('#courier-profile-note').textContent = 'Para exigir turnos activos, aplica 20261228123000_multisite_pos_courier_shift_hardening.sql en Supabase.';
+    $('#courier-profile-note').classList.add('warning');
+  } else {
+    $('#courier-profile-note').classList.remove('warning');
+  }
   const phone = String(courierProfile.storeWhatsapp || '').replace(/\D/g, '');
   const whatsapp = $('#courier-store-whatsapp');
   whatsapp.classList.toggle('hidden', !phone);
@@ -734,9 +740,11 @@ function init() {
   });
   $('#courier-gps-toggle').addEventListener('click', async () => {
     if (watchId !== null) {
-      gpsManuallyPaused = true;
-      await stopOperationalGps(true);
-      toast('GPS pausado. El cliente dejará de ver tu ubicación activa.');
+      const form = $('#courier-profile-form');
+      form.elements.availabilityStatus.value = 'no_disponible';
+      profileFormDirty = true;
+      form.requestSubmit();
+      toast('Cerrando turno y pausando GPS.');
       return;
     }
     if (!courierProfile || courierProfile.availabilityStatus === 'no_disponible') {
@@ -751,6 +759,17 @@ function init() {
     const logoutButton = event.currentTarget;
     logoutButton.disabled = true;
     gpsManuallyPaused = true;
+    if (courierProfile) {
+      try {
+        await updateCourierProfile(token, storeSlug, {
+          contactPhone: courierProfile.contactPhone || '',
+          vehicle: courierProfile.vehicle || '',
+          availabilityStatus: 'no_disponible'
+        });
+      } catch (error) {
+        toast(`No se pudo cerrar el turno en servidor: ${error.message}`);
+      }
+    }
     await stopOperationalGps(true);
     token = '';
     profileFormDirty = false;

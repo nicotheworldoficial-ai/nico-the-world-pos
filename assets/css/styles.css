@@ -2254,3 +2254,4 @@ html[data-season] body[data-side-mirror="false"]::after { transform: none; }
   .today-card{min-height:170px}
   .catalog-publication{align-items:flex-start}
 }
+.pickup-point-map{height:clamp(260px,42vh,420px);width:100%;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel2)}
