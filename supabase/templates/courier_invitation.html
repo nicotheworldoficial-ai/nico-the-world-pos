@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activación de domiciliario</title>
+</head>
+<body style="margin:0;background:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#172033;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f6f8;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:16px;border:1px solid #dde3ec;overflow:hidden;">
+          <tr>
+            <td style="background:#08101e;padding:22px;text-align:center;">
+              <img src="{{ .Data.store_logo_url }}" alt="{{ .Data.store_name }}" width="64" height="64" style="display:inline-block;max-width:64px;max-height:64px;border-radius:12px;object-fit:contain;background:#ffffff;">
+              <div style="margin-top:9px;color:#ffffff;font-size:18px;font-weight:700;">{{ .Data.store_name }}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <p style="margin:0 0 10px;font-size:16px;">Hola {{ .Data.courier_name }},</p>
+              <p style="margin:0 0 18px;line-height:1.55;font-size:14px;">{{ .Data.store_name }} te ha invitado a acceder al panel exclusivo de domiciliarios de NTW POS.</p>
+              <p style="margin:0 0 22px;line-height:1.55;font-size:14px;">Usa el botón siguiente para activar tu cuenta, crear tu contraseña y vincularte de forma permanente a esta tienda.</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="center" style="padding:4px 0 22px;">
+                    <a href="{{ .Data.activation_url }}" style="display:inline-block;padding:14px 24px;border-radius:10px;background:#5b21b6;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">Activar mi cuenta y crear contraseña</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;padding:12px;border-radius:10px;background:#f7f8fb;border:1px solid #e5e9f2;color:#657187;font-size:12px;line-height:1.5;">
+                Este enlace es de un solo uso y tiene vigencia acotada. Una vez aceptado, tu cuenta quedará vinculada a {{ .Data.store_name }} hasta que el dueño la suspenda o revoque.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 28px;background:#f7f8fb;color:#657187;font-size:11px;text-align:center;">
+              NTW POS · Colombia · COP
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

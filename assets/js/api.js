@@ -1967,6 +1967,78 @@ export async function getAdminData(token) {
   return supabaseAdminData(token);
 }
 
+async function supabaseAuthRequest(path, body, token = '') {
+  const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/${path}`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${token || SUPABASE_CONFIG.anonKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.msg || data.error_description || data.message || 'No se pudo completar la operación de cuenta.');
+  }
+  return data;
+}
+
+export async function signUpCourier(email, password, redirectTo) {
+  return supabaseAuthRequest('signup', {
+    email: String(email || '').trim(),
+    password,
+    options: redirectTo ? { email_redirect_to: redirectTo } : {}
+  });
+}
+
+export async function signInCourier(email, password) {
+  return supabaseAuthRequest('token?grant_type=password', {
+    email: String(email || '').trim(),
+    password
+  });
+}
+
+export async function resetCourierPassword(email, redirectTo) {
+  return supabaseAuthRequest('recover', {
+    email: String(email || '').trim(),
+    redirect_to: redirectTo
+  });
+}
+
+export async function updateCourierPassword(token, password) {
+  const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ password })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.msg || data.error_description || data.message || 'No se pudo actualizar la contraseña.');
+  }
+  return data;
+}
+
+export async function sendCourierInvitationEmail(token, payload) {
+  if (!token) throw new Error('Inicia sesión para enviar la invitación.');
+  const response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/send-courier-invitation`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(payload)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'No se pudo enviar el correo de invitación.');
+  return data;
+}
+
 export async function postAction(payload) {
   return supabasePostAction(payload);
 }

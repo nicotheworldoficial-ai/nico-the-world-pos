@@ -1,4 +1,4 @@
-import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail } from './api.js';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
@@ -1990,8 +1990,18 @@ function init() {
       invitationUrl.searchParams.set('tienda', currentData().config.slug || 'nico-the-world');
       invitationUrl.searchParams.set('invite', result.invitationToken);
       form.elements.invitationLink.value = invitationUrl.href;
+      try {
+        await sendCourierInvitationEmail(getToken(), {
+          store_id: currentData().config.storeId,
+          courier_id: result.courier.id,
+          email: fields.email.trim(),
+          activation_url: invitationUrl.href
+        });
+        toast('Link generado y correo enviado al domiciliario.');
+      } catch (error) {
+        toast(`${error.message} El link quedó generado y puedes copiarlo.`);
+      }
       await refreshData();
-      toast('Vínculo generado. Copia y envía el link al repartidor.');
     });
   });
   $('#copy-courier-invite').addEventListener('click', async () => {

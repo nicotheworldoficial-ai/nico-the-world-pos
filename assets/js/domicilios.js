@@ -1,4 +1,4 @@
-import { acceptCourierInvitation, applyBrandContrast, getCourierData, getPublicData, getPublicPromotions, postAction, updateCourierDelivery } from './api.js';
+import { acceptCourierInvitation, applyBrandContrast, getCourierData, getPublicData, getPublicPromotions, resetCourierPassword, signInCourier, signUpCourier, updateCourierPassword, updateCourierDelivery } from './api.js';
 import { applySeasonalPresentation, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
@@ -127,6 +127,61 @@ function init() {
   Promise.all([getPublicData(storeSlug), getPublicPromotions(storeSlug)])
     .then(([data, promotions]) => applyCourierSeason(data.config, promotions))
     .catch(error => console.warn('No se pudo cargar la presentación estacional del repartidor.', error));
+  const authPanels = [...document.querySelectorAll('[data-courier-auth-panel]')];
+  const authTabs = [...document.querySelectorAll('[data-courier-auth-tab]')];
+  function selectCourierAuthTab(name) {
+    authTabs.forEach(button => {
+      const selected = button.dataset.courierAuthTab === name;
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-selected', String(selected));
+    });
+    authPanels.forEach(panel => panel.classList.toggle('hidden', panel.dataset.courierAuthPanel !== name));
+  }
+  authTabs.forEach(button => button.addEventListener('click', () => selectCourierAuthTab(button.dataset.courierAuthTab)));
+
+  const recoveryParams = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.search);
+  if (recoveryParams.get('type') === 'recovery') {
+    const recoveryToken = recoveryParams.get('access_token') || '';
+    if (recoveryToken) token = recoveryToken;
+    authPanels.forEach(panel => panel.classList.add('hidden'));
+    $('#courier-reset-form').classList.remove('hidden');
+  } else if (inviteToken) {
+    selectCourierAuthTab('activate');
+  } else {
+    selectCourierAuthTab('login');
+  }
+
+  $('#courier-activate-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form).entries());
+    if (fields.password !== fields.confirmation) {
+      $('#courier-login-note').textContent = 'Las contraseñas no coinciden.';
+      return;
+    }
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    try {
+      const data = await signUpCourier(fields.email.trim(), fields.password, new URL(`../domicilios/?tienda=${encodeURIComponent(storeSlug)}`, location.href).href);
+      if (data.access_token) {
+        token = data.access_token;
+        sessionStorage.setItem(tokenKey, token);
+        if (inviteToken) await acceptCourierInvitation(token, storeSlug, inviteToken);
+        clearInvitationParam();
+        const assigned = await getCourierData(token, storeSlug);
+        await showApp(assigned);
+        toast('Cuenta creada y vinculada.');
+      } else {
+        $('#courier-login-note').textContent = 'Cuenta creada. Confirma el correo recibido y luego inicia sesión con tu contraseña.';
+        selectCourierAuthTab('login');
+      }
+    } catch (error) {
+      $('#courier-login-note').textContent = error.message || 'No se pudo crear la cuenta.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $('#courier-login-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -134,12 +189,9 @@ function init() {
     button.disabled = true;
     $('#courier-login-note').textContent = 'Verificando acceso…';
     try {
-      const result = await postAction({
-        action: 'login',
-        email: form.elements.email.value.trim(),
-        password: form.elements.password.value
-      });
-      token = result.token;
+      const auth = await signInCourier(form.elements.email.value.trim(), form.elements.password.value);
+      token = auth.access_token;
+      if (!token) throw new Error('Supabase no devolvió una sesión activa.');
       if (inviteToken) {
         await acceptCourierInvitation(token, storeSlug, inviteToken);
         clearInvitationParam();
@@ -152,6 +204,46 @@ function init() {
       token = '';
       sessionStorage.removeItem(tokenKey);
       $('#courier-login-note').textContent = error.message || 'No se pudo validar la cuenta de domiciliario.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $('#courier-recover-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    try {
+      await resetCourierPassword(
+        form.elements.email.value.trim(),
+        new URL(`../domicilios/?tienda=${encodeURIComponent(storeSlug)}&type=recovery`, location.href).href
+      );
+      $('#courier-login-note').textContent = 'Revisa tu correo. El enlace abrirá el formulario para crear una contraseña nueva.';
+    } catch (error) {
+      $('#courier-login-note').textContent = error.message || 'No se pudo enviar el enlace de recuperación.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $('#courier-reset-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form).entries());
+    if (fields.password !== fields.confirmation) {
+      $('#courier-login-note').textContent = 'Las contraseñas no coinciden.';
+      return;
+    }
+    const button = form.querySelector('button[type=submit]');
+    button.disabled = true;
+    try {
+      if (!token) throw new Error('El enlace de recuperación ya venció o no contiene una sesión válida.');
+      await updateCourierPassword(token, fields.password);
+      authPanels.forEach(panel => panel.classList.add('hidden'));
+      selectCourierAuthTab('login');
+      $('#courier-login-note').textContent = 'Contraseña actualizada. Ya puedes iniciar sesión.';
+      history.replaceState({}, '', new URL(`../domicilios/?tienda=${encodeURIComponent(storeSlug)}`, location.href).href);
+    } catch (error) {
+      $('#courier-login-note').textContent = error.message || 'No se pudo actualizar la contraseña.';
     } finally {
       button.disabled = false;
     }
