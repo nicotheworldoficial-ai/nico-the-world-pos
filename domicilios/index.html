@@ -94,6 +94,27 @@
     <section class="hidden" id="courier-app">
       <div class="section-heading"><div><div class="eyebrow">OPERACIÓN Y LIQUIDACIONES</div><h1>Mi jornada<span class="lime-period">.</span></h1></div><div class="courier-app-actions"><a class="small-action hidden" id="courier-store-whatsapp" target="_blank" rel="noopener">WhatsApp tienda ↗</a><button class="button button-outline" id="courier-refresh" type="button">Actualizar ↻</button></div></div>
       <p class="courier-connectivity" id="courier-connectivity" role="status" aria-live="polite">Conectando…</p>
+      <section class="panel-card courier-live-panel" aria-label="Mapa y estado del GPS">
+        <div class="courier-live-heading">
+          <div>
+            <div class="eyebrow">UBICACIÓN DE TU JORNADA</div>
+            <h2>Mapa operativo</h2>
+          </div>
+          <div class="courier-gps-controls">
+            <span class="courier-mode-status" id="courier-operational-status">Disponible</span>
+            <span class="courier-gps-status paused" id="courier-gps-status" role="status" aria-live="polite"><i></i>Pausado</span>
+            <button class="button button-lime" id="courier-gps-toggle" type="button">Activar GPS</button>
+          </div>
+        </div>
+        <div class="courier-map" id="courier-map" role="application" aria-label="Mapa de recogida, dispositivo y destino"></div>
+        <p class="form-note" id="courier-map-note">La ubicación solo se comparte con la tienda mientras tu estado sea Disponible o En ruta. El cliente solo la ve durante su entrega en camino.</p>
+        <div class="courier-map-actions">
+          <a class="small-action hidden" id="courier-map-pickup-google" target="_blank" rel="noopener">Google Maps · recogida ↗</a>
+          <a class="small-action hidden" id="courier-map-pickup-waze" target="_blank" rel="noopener">Waze · recogida ↗</a>
+          <a class="small-action hidden" id="courier-map-destination-google" target="_blank" rel="noopener">Google Maps · destino ↗</a>
+          <a class="small-action hidden" id="courier-map-destination-waze" target="_blank" rel="noopener">Waze · destino ↗</a>
+        </div>
+      </section>
       <div class="courier-metrics" aria-label="Resumen de ganancias">
         <article class="metric-card"><span>Ganancias de hoy</span><strong id="courier-today-earnings">$0</strong></article>
         <article class="metric-card"><span>Ganancias del mes</span><strong id="courier-month-earnings">$0</strong></article>

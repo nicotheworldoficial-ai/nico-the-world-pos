@@ -1,4 +1,4 @@
-import { acceptCourierInvitation, applyBrandContrast, getCourierData, getCourierEarnings, getCourierProfile, getPublicData, getPublicPromotions, resetCourierPassword, signInCourier, signUpCourier, updateCourierPassword, updateCourierDelivery, updateCourierProfile, stopCourierDeliveryLocation } from './api.js';
+import { acceptCourierInvitation, applyBrandContrast, getCourierData, getCourierEarnings, getCourierProfile, getPublicData, getPublicPromotions, resetCourierPassword, signInCourier, signUpCourier, updateCourierPassword, updateCourierDelivery, updateCourierProfile, stopCourierDeliveryLocation, setCourierPresenceLocation } from './api.js';
 import { applySeasonalPresentation, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
@@ -12,12 +12,22 @@ let courierProfile = null;
 let earnings = { today: 0, month: 0, pending: 0, paid: 0 };
 let profileFormDirty = false;
 let watchId = null;
-let watchingDeliveryId = '';
 let locationShareGeneration = 0;
 let locationUpdatePromise = Promise.resolve();
 let locationUpdatePending = false;
+let gpsManuallyPaused = true;
+let devicePosition = null;
+let mapInstance = null;
+let mapMarkers = {};
+let mapRoute = null;
+let leafletPromise = null;
+let mapLoadFailed = false;
+let mapBoundsKey = '';
+let mapHasDevicePosition = false;
 let lastLocationSentAt = 0;
 let pendingLocation = null;
+let hasLoadedAssignedDeliveries = false;
+const highlightedDeliveryIds = new Set();
 const money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 function toast(message) {
@@ -96,9 +106,7 @@ function routeLinks(delivery) {
     : delivery.fulfillmentType === 'pickup'
       ? courierProfile?.pickupAddress || delivery.address
       : delivery.address;
-  const google = !query ? '' : hasDestinationCoordinates
-    ? `https://maps.google.com/?q=${encodeURIComponent(query)}`
-    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  const google = !query ? '' : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
   const waze = !query ? '' : hasDestinationCoordinates
     ? `https://waze.com/ul?ll=${encodeURIComponent(query)}&navigate=yes`
     : `https://waze.com/ul?q=${encodeURIComponent(query)}&navigate=yes`;
@@ -109,26 +117,164 @@ function routeLinks(delivery) {
   return {
     google,
     waze,
-    pickupGoogle: pickupQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pickupQuery)}` : '',
+    pickupGoogle: pickupQuery ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(pickupQuery)}` : '',
     pickupWaze: hasPickupCoordinates
       ? `https://waze.com/ul?ll=${encodeURIComponent(pickupQuery)}&navigate=yes`
       : pickupQuery ? `https://waze.com/ul?q=${encodeURIComponent(pickupQuery)}&navigate=yes` : ''
   };
+}
+function activeDelivery() {
+  return deliveries.find(delivery => delivery.status === 'en_camino')
+    || deliveries.find(delivery => delivery.status === 'asignado')
+    || null;
+}
+function setGpsStatus(state) {
+  const node = $('#courier-gps-status');
+  const labels = {
+    active: 'Activo',
+    denied: 'Permiso denegado',
+    searching: 'Buscando señal',
+    paused: 'Pausado'
+  };
+  node.className = `courier-gps-status ${state}`;
+  node.innerHTML = `<i aria-hidden="true"></i>${labels[state] || labels.paused}`;
+  $('#courier-gps-toggle').textContent = state === 'active' || state === 'searching'
+    ? 'Pausar GPS'
+    : state === 'denied' ? 'Reintentar GPS' : 'Activar GPS';
+}
+function setMapNote(message) {
+  const prefix = mapLoadFailed ? 'El mapa no se pudo cargar. ' : '';
+  $('#courier-map-note').textContent = `${prefix}${message} La línea punteada es una referencia directa; Google Maps o Waze calculan la ruta por calles.`;
+}
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletPromise) return leafletPromise;
+  leafletPromise = new Promise((resolve, reject) => {
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    stylesheet.crossOrigin = 'anonymous';
+    document.head.append(stylesheet);
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.crossOrigin = 'anonymous';
+    script.onload = () => window.L ? resolve(window.L) : reject(new Error('Leaflet no quedó disponible.'));
+    script.onerror = () => reject(new Error('No se pudo cargar el mapa. Revisa la conexión.'));
+    document.head.append(script);
+  }).catch(error => {
+    leafletPromise = null;
+    throw error;
+  });
+  return leafletPromise;
+}
+async function setupOperationalMap() {
+  try {
+    const L = await loadLeaflet();
+    const container = $('#courier-map');
+    if (!mapInstance) {
+      mapInstance = L.map(container, { zoomControl: true, scrollWheelZoom: false }).setView([0, 0], 2);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(mapInstance);
+      mapBoundsKey = '';
+    }
+    window.setTimeout(() => mapInstance?.invalidateSize(), 50);
+    mapLoadFailed = false;
+    renderOperationalMap();
+  } catch (error) {
+    mapLoadFailed = true;
+    setMapNote(`${error.message} El GPS puede seguir activo y mostrar su estado.`);
+  }
+}
+function updateMapLink(selector, url) {
+  const link = $(selector);
+  link.classList.toggle('hidden', !url);
+  if (url) link.href = url;
+  else link.removeAttribute('href');
+}
+function renderOperationalMap() {
+  if (!mapInstance || !window.L) return;
+  const L = window.L;
+  const pickup = courierProfile?.pickupLat != null && courierProfile?.pickupLng != null
+    ? [courierProfile.pickupLat, courierProfile.pickupLng]
+    : null;
+  const delivery = activeDelivery();
+  const destination = delivery?.customerLat != null && delivery?.customerLng != null
+    ? [delivery.customerLat, delivery.customerLng]
+    : null;
+  const device = devicePosition ? [devicePosition.lat, devicePosition.lng] : null;
+  const setMarker = (key, coordinates, label, type) => {
+    if (!coordinates) {
+      if (mapMarkers[key]) mapInstance.removeLayer(mapMarkers[key]);
+      delete mapMarkers[key];
+      return;
+    }
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="courier-map-pin ${type}" title="${esc(label)}"><span></span></div>`,
+      iconSize: [30, 36],
+      iconAnchor: [15, 34]
+    });
+    if (!mapMarkers[key]) mapMarkers[key] = L.marker(coordinates, { icon }).addTo(mapInstance);
+    else mapMarkers[key].setLatLng(coordinates).setIcon(icon);
+    mapMarkers[key].bindPopup(esc(label));
+  };
+  setMarker('pickup', pickup, 'Punto de recogida', 'pickup');
+  setMarker('destination', destination, delivery?.address || 'Destino del cliente', 'destination');
+  setMarker('device', device, 'Tu ubicación', 'device');
+
+  if (mapRoute) mapInstance.removeLayer(mapRoute);
+  const routePoints = pickup && destination ? [pickup, destination] : device && destination ? [device, destination] : [];
+  mapRoute = routePoints.length > 1
+    ? L.polyline(routePoints, { color: '#2563eb', weight: 4, opacity: 0.78, dashArray: '8 7' }).addTo(mapInstance)
+    : null;
+
+  const routes = delivery ? routeLinks(delivery) : routeLinks({
+    fulfillmentType: 'delivery',
+    address: '',
+    customerLat: null,
+    customerLng: null
+  });
+  updateMapLink('#courier-map-pickup-google', routes.pickupGoogle);
+  updateMapLink('#courier-map-pickup-waze', routes.pickupWaze);
+  updateMapLink('#courier-map-destination-google', delivery ? routes.google : '');
+  updateMapLink('#courier-map-destination-waze', delivery ? routes.waze : '');
+
+  const fitKey = `${delivery?.id || ''}:${pickup?.join(',') || ''}:${destination?.join(',') || ''}`;
+  if (fitKey !== mapBoundsKey || device && !mapHasDevicePosition) {
+    const points = [pickup, destination, device].filter(Boolean);
+    if (points.length) mapInstance.fitBounds(L.latLngBounds(points), { padding: [28, 28], maxZoom: 15 });
+    mapBoundsKey = fitKey;
+  }
+  mapHasDevicePosition = Boolean(device);
 }
 function renderDeliveries() {
   $('#courier-deliveries').innerHTML = deliveries.length ? deliveries.map(delivery => {
     const routes = routeLinks(delivery);
     const fee = delivery.agreedFee ?? delivery.finalFee ?? delivery.estimatedFee;
     const collect = delivery.paymentMethod === 'contra_entrega' ? delivery.orderTotal + fee : null;
-    const nextButton = delivery.status === 'asignado'
-      ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="en_camino">Iniciar ruta · En camino</button>`
+    const routeModeButton = courierProfile?.availabilityStatus === 'en_ruta'
+      ? ''
+      : `<button class="button button-outline full-button" data-set-route-mode>Activar estado En ruta</button>`;
+    const nextButton = delivery.status === 'asignado' && !delivery.pickupArrivedAt
+      ? `${courierProfile?.availabilityStatus === 'en_ruta'
+        ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="recogida">Llegué a recogida</button>`
+        : routeModeButton}`
+      : delivery.status === 'asignado'
+        ? `${courierProfile?.availabilityStatus === 'en_ruta'
+          ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="en_camino">En camino</button>`
+          : routeModeButton}`
       : delivery.status === 'en_camino'
         ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="entregado">Confirmar entrega realizada</button>`
         : '';
     const settlementStatus = delivery.settlementStatus || 'unsettled';
     const settlementLabel = settlementStatus === 'settled' ? 'Pagado' : settlementStatus === 'pending_review' ? 'En revisión' : 'En espera de pago';
     const feeState = delivery.agreedFee != null || delivery.finalFee != null ? 'asignada' : 'estimada';
-    return `<article class="courier-card" data-courier-delivery="${esc(delivery.id)}"><div class="courier-card-heading"><div><span class="eyebrow">${delivery.fulfillmentType === 'pickup' ? 'RECOGER EN TIENDA' : 'DOMICILIO · ' + esc(delivery.zoneName || '')}</span><h2>${esc(delivery.customerName || 'Cliente')}</h2></div><span class="status-pill">${esc(delivery.status.replaceAll('_', ' '))}</span></div><p class="courier-address">${esc(delivery.address || courierProfile?.pickupAddress || 'Recogida en tienda')}</p><div class="courier-payment"><span>${delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia'}</span><b>${collect == null ? `Pedido ${money(delivery.orderTotal)}` : `Cobrar ${money(collect)}`}</b><small>Tarifa ${feeState}: ${money(fee)} · Liquidación: ${settlementLabel}${delivery.paymentMethod === 'contra_entrega' ? ` · Incluida en el cobro: ${money(collect)}` : ''}</small></div><div class="courier-links">${routes.pickupGoogle ? `<a class="small-action" href="${esc(routes.pickupGoogle)}" target="_blank" rel="noopener">Google Maps recogida ↗</a><a class="small-action" href="${esc(routes.pickupWaze)}" target="_blank" rel="noopener">Waze recogida ↗</a>` : ''}${routes.google ? `<a class="small-action" href="${esc(routes.google)}" target="_blank" rel="noopener">Google Maps destino ↗</a>` : ''}${routes.waze ? `<a class="small-action" href="${esc(routes.waze)}" target="_blank" rel="noopener">Waze destino ↗</a>` : ''}${delivery.customerPhone ? `<a class="small-action" href="https://wa.me/${esc(delivery.customerPhone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp cliente ↗</a>` : ''}<a class="small-action" href="${esc(trackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener">Seguimiento ↗</a></div>${nextButton}${delivery.status === 'en_camino' ? `<button class="button button-outline full-button" data-share-location="${esc(delivery.id)}">${watchingDeliveryId === delivery.id ? 'Dejar de compartir ubicación' : 'Compartir mi ubicación'}</button>` : ''}<small class="form-note">Pedido ${esc(delivery.trackingCode)} · ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.deliveredAt || delivery.createdAt))}</small></article>`;
+    const statusText = delivery.status === 'en_camino'
+      ? 'En camino'
+      : delivery.status === 'entregado' ? 'Entregado' : 'Asignado';
+    return `<article class="courier-card${highlightedDeliveryIds.has(delivery.id) ? ' courier-card-new' : ''}" data-courier-delivery="${esc(delivery.id)}"><div class="courier-card-heading"><div><span class="eyebrow">${delivery.fulfillmentType === 'pickup' ? 'RECOGER EN TIENDA' : 'DOMICILIO · ' + esc(delivery.zoneName || '')}</span><h2>${esc(delivery.customerName || 'Cliente')}</h2></div><span class="status-pill">${statusText}</span></div><p class="courier-address">${esc(delivery.address || courierProfile?.pickupAddress || 'Recogida en tienda')}</p><div class="courier-payment"><span>${delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia'}</span><b>${collect == null ? `Pedido ${money(delivery.orderTotal)}` : `Cobrar ${money(collect)}`}</b><small>Tarifa ${feeState}: ${money(fee)} · Liquidación: ${settlementLabel}${delivery.paymentMethod === 'contra_entrega' ? ` · Incluida en el cobro: ${money(collect)}` : ''}</small></div><div class="courier-links">${routes.pickupGoogle ? `<a class="small-action" href="${esc(routes.pickupGoogle)}" target="_blank" rel="noopener">Google Maps recogida ↗</a><a class="small-action" href="${esc(routes.pickupWaze)}" target="_blank" rel="noopener">Waze recogida ↗</a>` : ''}${routes.google ? `<a class="small-action" href="${esc(routes.google)}" target="_blank" rel="noopener">Google Maps destino ↗</a>` : ''}${routes.waze ? `<a class="small-action" href="${esc(routes.waze)}" target="_blank" rel="noopener">Waze destino ↗</a>` : ''}${delivery.customerPhone ? `<a class="small-action" href="https://wa.me/${esc(delivery.customerPhone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp cliente ↗</a>` : ''}<a class="small-action" href="${esc(trackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener">Seguimiento ↗</a></div>${delivery.pickupArrivedAt && delivery.status === 'asignado' ? '<small class="form-note">Llegada a recogida confirmada.</small>' : ''}${nextButton}<small class="form-note">Pedido ${esc(delivery.trackingCode)} · ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.deliveredAt || delivery.createdAt))}</small></article>`;
   }).join('') : '<div class="panel-card courier-empty"><h2>No tienes entregas asignadas</h2><p>Las entregas aparecerán aquí cuando la tienda te las asigne.</p></div>';
 }
 function renderEarnings() {
@@ -140,10 +286,19 @@ function renderEarnings() {
 function renderProfile() {
   if (!courierProfile) return;
   const form = $('#courier-profile-form');
+  const availabilityStatus = courierProfile.availabilityStatus || 'disponible';
+  const statusLabels = {
+    disponible: 'Disponible',
+    en_ruta: 'En ruta',
+    no_disponible: 'No disponible'
+  };
+  const statusNode = $('#courier-operational-status');
+  statusNode.textContent = statusLabels[availabilityStatus] || statusLabels.disponible;
+  statusNode.className = `courier-mode-status${availabilityStatus === 'en_ruta' ? ' route' : availabilityStatus === 'no_disponible' ? ' rest' : ''}`;
   if (!profileFormDirty) {
     form.elements.contactPhone.value = courierProfile.contactPhone || '';
     form.elements.vehicle.value = courierProfile.vehicle || '';
-    form.elements.availabilityStatus.value = courierProfile.availabilityStatus || 'disponible';
+    form.elements.availabilityStatus.value = availabilityStatus;
   }
   const phone = String(courierProfile.storeWhatsapp || '').replace(/\D/g, '');
   const whatsapp = $('#courier-store-whatsapp');
@@ -154,8 +309,8 @@ function renderConnectivity() {
   const node = $('#courier-connectivity');
   const offline = !navigator.onLine;
   node.textContent = offline
-    ? `Sin conexión${pendingLocation ? ' · 1 ubicación pendiente en memoria' : ''}. Se reintentará al recuperar señal.`
-    : pendingLocation ? 'Con conexión · 1 ubicación pendiente de envío.' : 'Con conexión · sin acciones pendientes.';
+    ? `Sin conexión${pendingLocation ? ' · última ubicación pendiente en memoria' : ''}. Se reintentará al recuperar señal.`
+    : pendingLocation ? 'Con conexión · última ubicación pendiente de envío.' : 'Con conexión · sin acciones pendientes.';
   node.classList.toggle('offline', offline);
 }
 async function refreshDeliveries(assignedDeliveries = null) {
@@ -164,116 +319,192 @@ async function refreshDeliveries(assignedDeliveries = null) {
     getCourierProfile(token, storeSlug),
     getCourierEarnings(token, storeSlug)
   ]);
+  const previousAssignedIds = new Set(deliveries
+    .filter(delivery => delivery.status === 'asignado' || delivery.status === 'en_camino')
+    .map(delivery => delivery.id));
   deliveries = nextDeliveries;
   courierProfile = nextProfile;
   earnings = nextEarnings;
-  if (watchingDeliveryId
-    && !deliveries.some(delivery => delivery.id === watchingDeliveryId && delivery.status === 'en_camino')) {
-    stopLocationSharing();
+  const assignedNow = new Set(deliveries
+    .filter(delivery => delivery.status === 'asignado' || delivery.status === 'en_camino')
+    .map(delivery => delivery.id));
+  if (hasLoadedAssignedDeliveries) {
+    const newAssignments = [...assignedNow].filter(id => !previousAssignedIds.has(id));
+    if (newAssignments.length) {
+      newAssignments.forEach(id => highlightedDeliveryIds.add(id));
+      toast(newAssignments.length === 1 ? 'Tienes una nueva entrega asignada.' : `Tienes ${newAssignments.length} nuevas entregas asignadas.`);
+      window.setTimeout(() => {
+        newAssignments.forEach(id => highlightedDeliveryIds.delete(id));
+        renderDeliveries();
+      }, 10000);
+    }
   }
+  hasLoadedAssignedDeliveries = true;
   renderProfile();
   renderEarnings();
   renderDeliveries();
+  renderOperationalMap();
   renderConnectivity();
+  if (courierProfile.availabilityStatus === 'no_disponible' && watchId !== null) {
+    gpsManuallyPaused = true;
+    await stopOperationalGps(true);
+  } else if (!gpsManuallyPaused && watchId === null && courierProfile.availabilityStatus !== 'no_disponible') {
+    startOperationalGps();
+  }
 }
-function stopLocationSharing(clearRemote = false) {
-  const deliveryId = watchingDeliveryId;
-  const sessionToken = token;
+async function clearRemoteLocation(deliveryId, sessionToken = token) {
+  if (!sessionToken || !navigator.onLine) return;
   const pendingUpdate = locationUpdatePromise;
+  await pendingUpdate.catch(() => {});
+  await setCourierPresenceLocation(sessionToken, storeSlug);
+  if (deliveryId) {
+    const delivery = deliveries.find(item => item.id === deliveryId && item.status === 'en_camino');
+    if (delivery) await stopCourierDeliveryLocation(sessionToken, storeSlug, deliveryId);
+  }
+}
+async function stopOperationalGps(clearRemote = false) {
+  const deliveryId = activeDelivery()?.id || '';
+  const sessionToken = token;
   locationShareGeneration += 1;
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
   watchId = null;
-  watchingDeliveryId = '';
+  devicePosition = null;
   pendingLocation = null;
+  setGpsStatus('paused');
+  setMapNote('GPS pausado. Actívalo cuando estés Disponible o En ruta.');
+  renderOperationalMap();
   renderConnectivity();
-  if (clearRemote && deliveryId && sessionToken && navigator.onLine) {
-    pendingUpdate.catch(() => {})
-      .then(() => stopCourierDeliveryLocation(sessionToken, storeSlug, deliveryId))
-      .catch(error => toast(error.message || 'No se pudo pausar la ubicación en el seguimiento.'));
+  if (clearRemote && sessionToken && navigator.onLine) {
+    try {
+      await clearRemoteLocation(deliveryId, sessionToken);
+    } catch (error) {
+      toast(error.message || 'No se pudo limpiar la ubicación activa.');
+    }
   }
 }
-function startLocationSharing(deliveryId) {
-  if (!navigator.geolocation) return toast('Este dispositivo no ofrece geolocalización.');
-  if (!deliveries.some(delivery => delivery.id === deliveryId && delivery.status === 'en_camino')) {
-    return toast('Solo puedes compartir ubicación durante una entrega en ruta.');
-  }
-  if (watchingDeliveryId === deliveryId) {
-    stopLocationSharing(true);
-    renderDeliveries();
-    toast(navigator.onLine ? 'Ubicación pausada para el cliente.' : 'Pausa local; la última ubicación se ocultará al vencer su vigencia.');
+async function publishLocation(location, generation) {
+  if (generation !== locationShareGeneration || !token || !courierProfile
+    || !['disponible', 'en_ruta'].includes(courierProfile.availabilityStatus)) return;
+  if (!navigator.onLine) {
+    pendingLocation = { location };
+    renderConnectivity();
     return;
   }
-  stopLocationSharing(true);
-  watchingDeliveryId = deliveryId;
+  if (locationUpdatePending) {
+    pendingLocation = { location };
+    renderConnectivity();
+    return;
+  }
+  const active = activeDelivery();
+  const publicDeliveryId = courierProfile.availabilityStatus === 'en_ruta'
+    && active?.status === 'en_camino' ? active.id : '';
+  const sessionToken = token;
+  try {
+    locationUpdatePending = true;
+    locationUpdatePromise = locationUpdatePromise.catch(() => {})
+      .then(async () => {
+        await setCourierPresenceLocation(sessionToken, storeSlug, location);
+        if (publicDeliveryId) {
+          await updateCourierDelivery(sessionToken, storeSlug, publicDeliveryId, null, location);
+        }
+      })
+      .finally(() => { locationUpdatePending = false; });
+    await locationUpdatePromise;
+    if (pendingLocation?.location === location) pendingLocation = null;
+    renderConnectivity();
+  } catch (error) {
+    if (!navigator.onLine) {
+      pendingLocation = { location };
+      renderConnectivity();
+      return;
+    }
+    gpsManuallyPaused = true;
+    await stopOperationalGps(true);
+    toast(error.message || 'No se pudo actualizar la ubicación. El GPS quedó pausado.');
+  }
+}
+function startOperationalGps() {
+  if (gpsManuallyPaused || !courierProfile || courierProfile.availabilityStatus === 'no_disponible') {
+    setGpsStatus('paused');
+    return;
+  }
+  if (!navigator.geolocation) {
+    gpsManuallyPaused = true;
+    setGpsStatus('denied');
+    setMapNote('Este dispositivo o navegador no ofrece geolocalización.');
+    return;
+  }
+  if (watchId !== null) return;
   const generation = ++locationShareGeneration;
   lastLocationSentAt = 0;
-  watchId = navigator.geolocation.watchPosition(async position => {
-    if (generation !== locationShareGeneration) return;
-    if (Date.now() - lastLocationSentAt < 20000) return;
-    lastLocationSentAt = Date.now();
+  setGpsStatus('searching');
+  setMapNote('Buscando señal GPS. Mantén esta pantalla abierta durante el turno.');
+  watchId = navigator.geolocation.watchPosition(position => {
+    if (generation !== locationShareGeneration || gpsManuallyPaused) return;
     const location = {
       lat: position.coords.latitude,
       lng: position.coords.longitude
     };
-    if (!navigator.onLine) {
-      pendingLocation = { deliveryId, location };
-      renderConnectivity();
-      return;
-    }
-    if (locationUpdatePending) return;
-    try {
-      locationUpdatePending = true;
-      locationUpdatePromise = locationUpdatePromise.catch(() => {})
-        .then(() => updateCourierDelivery(token, storeSlug, deliveryId, null, location))
-        .finally(() => { locationUpdatePending = false; });
-      await locationUpdatePromise;
-      if (pendingLocation?.deliveryId === deliveryId) pendingLocation = null;
-      renderConnectivity();
-    } catch (error) {
-      if (!navigator.onLine) {
-        pendingLocation = { deliveryId, location };
-        renderConnectivity();
-        return;
-      }
-      stopLocationSharing(true);
-      renderDeliveries();
-      toast(error.message || 'No se pudo compartir la ubicación.');
+    devicePosition = location;
+    setGpsStatus('active');
+    setMapNote('GPS activo. La ubicación se actualiza durante tu turno; el cliente solo la ve si su pedido está En camino.');
+    renderOperationalMap();
+    if (Date.now() - lastLocationSentAt >= 20000) {
+      lastLocationSentAt = Date.now();
+      publishLocation(location, generation);
     }
   }, error => {
-    stopLocationSharing(true);
-    renderDeliveries();
-    toast(error.code === 1 ? 'Permite la ubicación para compartirla.' : 'No se pudo obtener tu ubicación.');
+    if (generation !== locationShareGeneration) return;
+    const permissionDenied = error.code === 1;
+    gpsManuallyPaused = permissionDenied;
+    if (permissionDenied) {
+      locationShareGeneration += 1;
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    devicePosition = null;
+    setGpsStatus(permissionDenied ? 'denied' : 'searching');
+    renderOperationalMap();
+    setMapNote(permissionDenied
+      ? 'Permiso denegado. Habilita la ubicación para este sitio en los ajustes del navegador y pulsa Reintentar GPS.'
+      : 'Buscando señal GPS. Comprueba que la ubicación del dispositivo esté activada.');
+    clearRemoteLocation(activeDelivery()?.id || '').catch(clearError => toast(clearError.message));
+    if (permissionDenied) toast('Permiso de ubicación denegado.');
   }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
-  renderDeliveries();
-  toast('Compartiendo ubicación mientras esta pantalla esté abierta.');
+  renderOperationalMap();
 }
 async function flushPendingLocation() {
-  if (!pendingLocation || !navigator.onLine || !watchingDeliveryId) return;
+  if (!pendingLocation || !navigator.onLine || gpsManuallyPaused || watchId === null) return;
   if (locationUpdatePending) return;
   const pending = pendingLocation;
-  if (pending.deliveryId !== watchingDeliveryId
-    || !deliveries.some(delivery => delivery.id === pending.deliveryId && delivery.status === 'en_camino')) {
-    pendingLocation = null;
-    renderConnectivity();
-    return;
-  }
-  try {
-    locationUpdatePending = true;
-    locationUpdatePromise = locationUpdatePromise.catch(() => {})
-      .then(() => updateCourierDelivery(token, storeSlug, pending.deliveryId, null, pending.location))
-      .finally(() => { locationUpdatePending = false; });
-    await locationUpdatePromise;
-    if (pendingLocation === pending) pendingLocation = null;
-    renderConnectivity();
-  } catch (error) {
-    if (navigator.onLine) toast(error.message || 'No se pudo enviar la ubicación pendiente.');
-  }
+  await publishLocation(pending.location, locationShareGeneration);
 }
 async function showApp(assignedDeliveries = null) {
   await refreshDeliveries(assignedDeliveries);
   $('#courier-login-panel').classList.add('hidden');
   $('#courier-app').classList.remove('hidden');
   $('#courier-logout').classList.remove('hidden');
+  await setupOperationalMap();
+  if (courierProfile.availabilityStatus === 'no_disponible') {
+    await clearRemoteLocation(activeDelivery()?.id || '').catch(error => toast(error.message));
+  } else if (navigator.permissions?.query) {
+    try {
+      const permission = await navigator.permissions.query({ name: 'geolocation' });
+      if (permission.state === 'granted') {
+        gpsManuallyPaused = false;
+        startOperationalGps();
+      } else if (permission.state === 'denied') {
+        setGpsStatus('denied');
+        setMapNote('Permiso denegado. Habilita la ubicación para este sitio en los ajustes del navegador y pulsa Reintentar GPS.');
+      } else {
+        setMapNote('Pulsa Activar GPS para autorizar el acceso a tu ubicación durante el turno.');
+      }
+    } catch {
+      setMapNote('Pulsa Activar GPS para autorizar el acceso a tu ubicación durante el turno.');
+    }
+  } else {
+    setMapNote('Pulsa Activar GPS para autorizar el acceso a tu ubicación durante el turno.');
+  }
 }
 function init() {
   applyCourierBrand();
@@ -425,7 +656,10 @@ function init() {
     finally { button.disabled = false; }
   });
   $('#courier-profile-form').addEventListener('input', () => { profileFormDirty = true; });
-  $('#courier-profile-form').addEventListener('change', () => { profileFormDirty = true; });
+  $('#courier-profile-form').addEventListener('change', event => {
+    profileFormDirty = true;
+    if (event.target.name === 'availabilityStatus') event.currentTarget.requestSubmit();
+  });
   $('#courier-profile-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -433,18 +667,32 @@ function init() {
     const note = $('#courier-profile-note');
     button.disabled = true;
     note.textContent = 'Guardando perfil…';
+    const previousAvailabilityStatus = courierProfile.availabilityStatus;
     try {
       const profile = {
         contactPhone: form.elements.contactPhone.value.trim(),
         vehicle: form.elements.vehicle.value.trim(),
         availabilityStatus: form.elements.availabilityStatus.value
       };
+      if (profile.availabilityStatus === 'no_disponible') {
+        gpsManuallyPaused = true;
+        await stopOperationalGps(true);
+      }
       await updateCourierProfile(token, storeSlug, profile);
       courierProfile = { ...courierProfile, ...profile };
       profileFormDirty = false;
       renderProfile();
+      if (profile.availabilityStatus !== 'no_disponible') {
+        gpsManuallyPaused = false;
+        startOperationalGps();
+      }
       note.textContent = 'Perfil actualizado.';
     } catch (error) {
+      courierProfile.availabilityStatus = previousAvailabilityStatus;
+      form.elements.availabilityStatus.value = previousAvailabilityStatus;
+      renderProfile();
+      gpsManuallyPaused = previousAvailabilityStatus === 'no_disponible';
+      if (!gpsManuallyPaused) startOperationalGps();
       note.textContent = error.message || 'No se pudo guardar el perfil.';
     } finally {
       button.disabled = false;
@@ -452,16 +700,40 @@ function init() {
   });
   window.addEventListener('online', () => {
     renderConnectivity();
-    if (token) refreshDeliveries().then(flushPendingLocation).catch(error => toast(error.message));
+    if (token && courierProfile?.availabilityStatus === 'no_disponible') {
+      clearRemoteLocation(activeDelivery()?.id || '').catch(error => toast(error.message));
+    } else if (token) {
+      refreshDeliveries().then(flushPendingLocation).catch(error => toast(error.message));
+    }
   });
   window.addEventListener('offline', renderConnectivity);
-  $('#courier-logout').addEventListener('click', () => {
-    stopLocationSharing(true);
+  $('#courier-gps-toggle').addEventListener('click', async () => {
+    if (watchId !== null) {
+      gpsManuallyPaused = true;
+      await stopOperationalGps(true);
+      toast('GPS pausado. El cliente dejará de ver tu ubicación activa.');
+      return;
+    }
+    if (!courierProfile || courierProfile.availabilityStatus === 'no_disponible') {
+      toast('Cambia tu estado a Disponible o En ruta para activar el GPS.');
+      return;
+    }
+    gpsManuallyPaused = false;
+    startOperationalGps();
+    toast('Permite la ubicación del dispositivo para iniciar el GPS.');
+  });
+  $('#courier-logout').addEventListener('click', async event => {
+    const logoutButton = event.currentTarget;
+    logoutButton.disabled = true;
+    gpsManuallyPaused = true;
+    await stopOperationalGps(true);
     token = '';
     profileFormDirty = false;
     courierProfile = null;
     deliveries = [];
     earnings = { today: 0, month: 0, pending: 0, paid: 0 };
+    devicePosition = null;
+    hasLoadedAssignedDeliveries = false;
     sessionStorage.removeItem(tokenKey);
     $('#courier-app').classList.add('hidden');
     $('#courier-login-panel').classList.remove('hidden');
@@ -469,27 +741,48 @@ function init() {
     $('#courier-login-form').reset();
     $('#courier-profile-form').reset();
     $('#courier-profile-note').textContent = '';
+    logoutButton.disabled = false;
   });
   $('#courier-deliveries').addEventListener('click', async event => {
+    const routeModeButton = event.target.closest('[data-set-route-mode]');
     const statusButton = event.target.closest('[data-status-delivery]');
-    const locationButton = event.target.closest('[data-share-location]');
-    if (locationButton) return startLocationSharing(locationButton.dataset.shareLocation);
+    if (routeModeButton) {
+      const form = $('#courier-profile-form');
+      form.elements.availabilityStatus.value = 'en_ruta';
+      profileFormDirty = true;
+      form.requestSubmit();
+      return;
+    }
     if (!statusButton) return;
     if (statusButton.dataset.nextStatus === 'entregado'
       && !confirm('¿Confirmas que completaste esta entrega?')) return;
     statusButton.disabled = true;
     try {
-      stopLocationSharing(true);
-      await updateCourierDelivery(token, storeSlug, statusButton.dataset.statusDelivery, statusButton.dataset.nextStatus);
+      const nextStatus = statusButton.dataset.nextStatus;
+      await updateCourierDelivery(
+        token,
+        storeSlug,
+        statusButton.dataset.statusDelivery,
+        nextStatus,
+        nextStatus === 'en_camino' ? devicePosition : null
+      );
       await refreshDeliveries();
-      toast(statusButton.dataset.nextStatus === 'entregado' ? 'Entrega marcada como realizada.' : 'Pedido marcado en camino.');
+      const messages = {
+        recogida: 'Llegada a recogida confirmada.',
+        en_camino: 'Pedido marcado En camino; se compartirá tu ubicación en el seguimiento.',
+        entregado: 'Entrega marcada como realizada.'
+      };
+      toast(messages[nextStatus]);
     } catch (error) {
       toast(error.message || 'No se pudo actualizar el estado.');
     } finally {
       statusButton.disabled = false;
     }
   });
-  window.addEventListener('beforeunload', () => stopLocationSharing());
+  window.addEventListener('beforeunload', () => {
+    gpsManuallyPaused = true;
+    stopOperationalGps(false);
+  });
   if (token) (async () => {
     if (inviteToken) {
       await acceptCourierInvitation(token, storeSlug, inviteToken);

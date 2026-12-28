@@ -1992,11 +1992,24 @@ export async function getDeliveryTracking(trackingCode) {
 export async function getCourierData(token, storeSlug) {
   if (!token) throw new Error('Inicia sesión para continuar.');
   await supabaseUser(token);
-  const rows = await supabaseRequest('rpc/get_courier_dashboard_deliveries', {
-    method: 'POST',
-    token,
-    body: { p_store_slug: String(storeSlug || '').trim().toLowerCase() }
-  });
+  const body = { p_store_slug: String(storeSlug || '').trim().toLowerCase() };
+  const [rows, pickupArrivals] = await Promise.all([
+    supabaseRequest('rpc/get_courier_dashboard_deliveries', {
+      method: 'POST',
+      token,
+      body
+    }),
+    supabaseRequest('rpc/get_courier_pickup_arrivals', {
+      method: 'POST',
+      token,
+      body
+    }).catch(error => {
+      if (isMissingFunctionError(error, 'get_courier_pickup_arrivals')) return [];
+      throw error;
+    })
+  ]);
+  const pickupArrivalByDelivery = new Map((pickupArrivals || [])
+    .map(row => [row.delivery_id, row.pickup_arrived_at || '']));
   return (rows || []).map(row => ({
     id: row.id,
     trackingCode: row.tracking_code,
@@ -2016,7 +2029,8 @@ export async function getCourierData(token, storeSlug) {
     createdAt: row.created_at,
     deliveredAt: row.delivered_at || '',
     settlementStatus: row.settlement_status || 'unsettled',
-    settledAt: row.settled_at || ''
+    settledAt: row.settled_at || '',
+    pickupArrivedAt: pickupArrivalByDelivery.get(row.id) || ''
   }));
 }
 
@@ -2102,6 +2116,32 @@ export async function stopCourierDeliveryLocation(token, storeSlug, deliveryId) 
   });
   const row = Array.isArray(rows) ? rows[0] : rows;
   if (!row?.id) throw new Error('Supabase no confirmó la pausa de ubicación.');
+  return row;
+}
+
+export async function setCourierPresenceLocation(token, storeSlug, location = null) {
+  let rows;
+  try {
+    rows = await supabaseRequest('rpc/set_courier_presence_location', {
+      method: 'POST',
+      token,
+      body: {
+        p_store_slug: String(storeSlug || '').trim().toLowerCase(),
+        p_lat: location?.lat ?? null,
+        p_lng: location?.lng ?? null,
+        p_active: Boolean(location)
+      }
+    });
+  } catch (error) {
+    if (isMissingFunctionError(error, 'set_courier_presence_location')) {
+      throw new Error('El GPS requiere aplicar 20261228101000_courier_live_map_operations.sql en Supabase.');
+    }
+    throw error;
+  }
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row || row.active !== Boolean(location)) {
+    throw new Error('Supabase no confirmó el estado de ubicación del turno.');
+  }
   return row;
 }
 

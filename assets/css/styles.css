@@ -1029,6 +1029,38 @@ html[data-theme="oscuro"] .quote-total b { color: var(--brand-accent); }
 .courier-app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .courier-connectivity { margin: -8px 0 12px; color: var(--brand-primary-text); font-size: 10px; }
 .courier-connectivity.offline { color: var(--red); }
+.courier-live-panel { display: grid; gap: 12px; margin-bottom: 12px; }
+.courier-live-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.courier-live-heading h2 { margin: 4px 0 0; font: 600 21px var(--display); }
+.courier-gps-controls { display: flex; align-items: center; gap: 10px; }
+.courier-gps-controls .button { min-height: 48px; padding-inline: 20px; }
+.courier-mode-status { padding: 8px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); color: var(--text); font-size: 10px; font-weight: 800; white-space: nowrap; }
+.courier-mode-status.route { border-color: #2563eb; color: #2563eb; }
+.courier-mode-status.rest { color: var(--muted); }
+.courier-gps-status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.courier-gps-status i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 16%, transparent); }
+.courier-gps-status.active { color: #22c55e; }
+.courier-gps-status.searching { color: #f59e0b; }
+.courier-gps-status.denied { color: var(--red); }
+.courier-gps-status.paused { color: var(--muted); }
+.courier-map { width: 100%; height: clamp(250px, 42vw, 390px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel2); }
+.courier-map-note { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.courier-map-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.courier-map-actions:empty { display: none; }
+.courier-page .leaflet-container { z-index: 1; color: #1f2937; font: 12px/1.5 var(--sans); }
+.courier-page .leaflet-control-attribution { font-size: 9px; }
+.courier-map-pin { display: grid; width: 30px; height: 30px; place-items: center; border: 3px solid #fff; border-radius: 50% 50% 50% 0; box-shadow: 0 2px 8px #1118; transform: rotate(-45deg); }
+.courier-map-pin span { transform: rotate(45deg); font-size: 14px; }
+.courier-map-pin.device { background: #16a34a; }
+.courier-map-pin.pickup { background: #2563eb; }
+.courier-map-pin.destination { background: #dc2626; }
+.courier-map-pin.device span::before { content: "●"; color: #fff; }
+.courier-map-pin.pickup span::before { content: "P"; color: #fff; font-weight: 800; }
+.courier-map-pin.destination span::before { content: "D"; color: #fff; font-weight: 800; }
+.courier-card-new { animation: courier-arrival-highlight 1.2s ease-in-out 3; }
+@keyframes courier-arrival-highlight {
+  50% { border-color: var(--brand-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-primary) 22%, transparent); }
+}
 .courier-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
 .courier-profile-form { border-radius: var(--radius-md); }
 .courier-profile-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 10px; }
@@ -2179,6 +2211,10 @@ html[data-season] body[data-side-mirror="false"]::after { transform: none; }
   .courier-page .courier-card-heading { gap: 6px; }
   .courier-page .courier-payment { grid-template-columns: 1fr; }
   .courier-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .courier-live-heading { align-items: stretch; flex-direction: column; }
+  .courier-gps-controls { justify-content: space-between; flex-wrap: wrap; }
+  .courier-gps-controls .button { flex: 1; min-height: 54px; }
+  .courier-map { height: 300px; }
   .courier-profile-fields { grid-template-columns: 1fr; }
   .courier-app-actions { justify-content: flex-end; }
   .courier-app-actions .button { min-height: 38px; padding-inline: 9px; }
