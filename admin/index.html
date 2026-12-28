@@ -131,12 +131,40 @@
             <div class="span-two"><button class="button button-lime">Guardar proveedor</button><button class="button button-outline" id="reset-supplier" type="button">Nuevo</button></div>
           </form>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Empresa</th><th>Contacto</th><th>Teléfono</th><th>Correo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="supplier-rows"></tbody></table></div>
+          <div class="panel-card supplier-workflow-card">
+            <div class="panel-title"><div><div class="eyebrow">ABASTECIMIENTO VINCULADO</div><h2>Mapeos SKU y cotizaciones</h2></div></div>
+            <p class="form-note">Solo usa relaciones mayoristas activas con una tienda proveedora. La existencia se consulta al cotizar, no se reserva; el precio nunca baja del mayorista del proveedor más el recargo. Costos y margen solo aparecen en este panel privado.</p>
+            <form class="form-grid" id="supplier-mapping-form">
+              <label>Producto de esta tienda<select id="supplier-mapping-product" name="buyerSku" required></select></label>
+              <label>Tienda proveedora vinculada<select id="supplier-mapping-store" name="supplierStoreId" required></select></label>
+              <label>SKU del proveedor<input name="supplierSku" maxlength="160" required></label>
+              <label>Recargo por unidad<input name="surcharge" type="number" min="0" step="1" value="0" required></label>
+              <label class="check-label"><input name="active" type="checkbox" checked> Mapeo activo</label>
+              <div class="span-two"><button class="button button-lime">Guardar mapeo</button><button class="button button-outline" id="reset-supplier-mapping" type="button">Nuevo mapeo</button></div>
+            </form>
+            <div class="table-scroll"><table class="data-table"><thead><tr><th>Producto local</th><th>Proveedor</th><th>SKU proveedor</th><th>Recargo/unidad</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="supplier-mapping-rows"></tbody></table></div>
+            <div class="supplier-quote-block">
+              <h3>Cotizar desde proveedor</h3>
+              <p class="form-note">Cotización sujeta a confirmación del proveedor y con vigencia de 24 horas. No descuenta inventario ni equivale a una venta.</p>
+              <form class="form-grid" id="supplier-quote-form">
+                <label>Mapeo activo<select id="supplier-quote-mapping" name="mappingId" required></select></label>
+                <label>Cantidad<input name="quantity" type="number" min="1" max="500" step="1" value="1" required></label>
+                <label>Modalidad<select name="saleType"><option value="Detal">Detal</option><option value="Mayorista">Mayorista</option></select></label>
+                <label>Variante<input name="variant" maxlength="100" value="Estándar"></label>
+                <label>Cliente (opcional)<input name="customerName" maxlength="100"></label>
+                <label>Teléfono<input name="customerPhone" maxlength="32" inputmode="tel"></label>
+                <div class="span-two"><button class="button button-lime">Crear cotización</button></div>
+              </form>
+              <p class="form-note hidden" id="supplier-quote-schema-note">Aplica `20261228200000_supplier_mapped_quotes.sql` en Supabase para habilitar las cotizaciones trazables.</p>
+              <div class="table-scroll"><table class="data-table"><thead><tr><th>Cotización</th><th>Cliente / producto</th><th>Unidades</th><th>Precio</th><th>Total</th><th>Costo proveedor</th><th>Recargo</th><th>Margen estimado</th><th>Acción</th></tr></thead><tbody id="supplier-quote-rows"></tbody></table></div>
+            </div>
+          </div>
         </section>
         <section class="admin-section" id="tab-inventory">
           <div class="section-heading"><div><div class="eyebrow">PRODUCTOS, PRECIOS Y EXISTENCIAS</div><h1>Inventario<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-product">+ Nuevo producto</button></div>
           <div class="inventory-subnav" role="tablist" aria-label="Gestión de productos"><button class="selected" type="button" data-inventory-view="items">Ítems</button><button type="button" data-inventory-view="stock">Stock</button></div>
           <div class="inventory-view active" id="inventory-items-view">
-          <div class="inventory-tools"><input id="inventory-search" placeholder="Buscar por nombre, SKU, barcode o marca"><button class="button button-outline" data-open-scanner="inventory-search" type="button">Escanear ↗</button><button class="button button-outline" id="toggle-import">Importar CSV / Excel</button><button class="button button-outline" id="export-store-csv">Exportar CSV</button><button class="button button-outline" id="export-store-xlsx">Exportar XLSX</button></div>
+          <div class="inventory-tools"><input id="inventory-search" placeholder="Buscar por nombre, SKU, barcode o marca"><button class="button button-outline" data-open-scanner="inventory-search" type="button">Escanear ↗</button><button class="button button-outline" id="print-barcode-labels" type="button">Imprimir etiquetas EAN-13</button><button class="button button-outline" id="toggle-import">Importar CSV / Excel</button><button class="button button-outline" id="export-store-csv">Exportar CSV</button><button class="button button-outline" id="export-store-xlsx">Exportar XLSX</button></div>
           <div class="import-panel hidden" id="import-panel"><h3>Importación por lote</h3><p>Sube .csv/.xlsx o pega filas CSV. Columnas base: SKU, Nombre, Marca, Categoria, Variantes, Stock, Stock_Minimo, Imagen_URL, Precio_Proveedor, Precio_Mayorista, Precio_Detal, Precio_Sugerido_Reventa, Estado. Opcionales al final: Codigo_Barras, Puffs, ABV_Volumen, Garantia_Meses, Notas_Garantia, Serial_IMEI_Interno, Lote_Interno.</p><input type="file" id="import-file" accept=".csv,.xlsx,.xls"><textarea id="import-text" rows="4" placeholder="SKU,Nombre,Marca,Categoria,Sabores,Stock,Stock_Minimo,Imagen_URL,Costo,Mayorista,Detal,Sugerido,Estado"></textarea><button class="button button-lime" id="import-submit">Importar a Supabase</button><span id="import-status"></span></div>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Producto / SKU</th><th>Stock total</th><th>Existencias por sede</th><th>Proveedor</th><th>Mayorista</th><th>Ganancia</th><th>Margen</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="inventory-rows"></tbody></table></div>
           </div>
@@ -147,9 +175,46 @@
         </section>
         <section class="admin-section" id="tab-pos">
           <div class="section-heading"><div><div class="eyebrow">REGISTRO DE VENTAS</div><h1>Punto de Venta<span class="lime-period">.</span></h1></div></div>
-          <div class="pos-layout"><div class="panel-card"><h2>Agregar productos</h2><div class="pos-add-row"><select id="pos-product"><option value="">Selecciona un producto</option></select><input id="pos-sku-entry" aria-label="SKU o código de barras escaneado o escrito" placeholder="SKU / código de barras"><button class="button button-outline scan-button" data-open-scanner="pos-sku-entry" type="button">Escanear</button><button class="button button-outline" id="pos-add" type="button">Añadir +</button></div><div id="pos-lines"></div></div>
-            <form class="panel-card pos-checkout" id="pos-form"><h2>Detalle de la venta</h2><div class="pos-cash-guard hidden" id="pos-cash-guard"><p>Abre la caja de la sede seleccionada antes de confirmar cualquier venta.</p><button class="button button-outline" id="pos-open-cash" type="button">Ir a Caja y Cierres →</button></div><label>Sede que registra la venta<select id="pos-location" required></select></label><label>Sede de recogida / despacho<select id="pos-fulfillment-location" required></select></label><label>Tipo de venta<select id="pos-type"><option>Detal</option><option>Mayorista</option></select></label><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador"></label><label>Teléfono<input id="pos-phone" inputmode="tel" placeholder="Opcional"></label><label>Método de pago<select id="pos-method"><option value="Efectivo">Efectivo</option><option value="Tarjeta POS">Datáfono / tarjeta POS</option><option value="QR">QR</option><option value="Transferencia">Transferencia</option><option value="Nequi">Nequi</option><option value="Bancolombia">Bancolombia</option><option value="Crédito">Crédito</option></select></label><label id="payment-provider-wrap" class="hidden">Perfil del datáfono (referencia manual)<input id="payment-provider-profile" maxlength="80" placeholder="Bold · terminal tienda"></label><label id="payment-reference-wrap" class="hidden">Referencia / autorización<input id="payment-reference" maxlength="160"></label><label id="payment-voucher-wrap" class="hidden">Voucher HTTPS (opcional)<input id="payment-voucher" type="url" maxlength="1000" placeholder="https://..."></label><p class="form-note" id="payment-review-note" role="status"></p><label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label><div class="pos-total"><span>Total</span><strong id="pos-total">$0</strong></div><button class="button button-lime full-button" type="submit">Confirmar venta</button></form>
-          </div><div id="receipt" class="receipt hidden"></div>
+          <form class="pos-workspace" id="pos-form">
+            <header class="panel-card pos-statusbar">
+              <div class="pos-session">
+                <span class="pos-session-dot" id="pos-cash-dot" aria-hidden="true"></span>
+                <div><span class="eyebrow">ESTADO DE CAJA</span><strong id="pos-cash-state" role="status">Verificando…</strong></div>
+              </div>
+              <div class="pos-status-controls">
+                <label class="pos-location-control">Vende desde<select id="pos-location" required></select></label>
+                <label class="pos-location-control">Despacha desde<select id="pos-fulfillment-location" required></select></label>
+                <button class="button button-outline" id="pos-open-cash" type="button">Caja y cierres →</button>
+              </div>
+            </header>
+            <div class="pos-layout">
+              <section class="panel-card pos-catalog-panel" aria-labelledby="pos-catalog-title">
+                <div class="pos-panel-heading"><div><div class="eyebrow">CATÁLOGO DE LA SEDE</div><h2 id="pos-catalog-title">Agrega productos</h2></div><span class="pos-key-hint" id="pos-result-count" role="status" aria-live="polite">Lector USB: escanea y presiona Enter</span></div>
+                <div class="pos-search-row">
+                  <label class="pos-search-wrap"><span aria-hidden="true">⌕</span><input id="pos-sku-entry" type="search" autocomplete="off" aria-label="Buscar producto o escanear SKU o código de barras" placeholder="Nombre, SKU o código de barras…"><kbd>/</kbd></label>
+                  <button class="button button-outline scan-button" data-open-scanner="pos-sku-entry" type="button" aria-label="Escanear con cámara">Cámara</button>
+                </div>
+                <nav class="pos-category-filters" id="pos-category-filters" aria-label="Filtrar productos"></nav>
+                <div class="pos-product-grid" id="pos-product-grid"></div>
+                <div class="pos-hidden-controls" hidden><select id="pos-product"><option value="">Selecciona un producto</option></select><button id="pos-add" type="button">Añadir</button></div>
+              </section>
+              <section class="panel-card pos-checkout">
+                <div class="pos-panel-heading pos-cart-heading"><div><div class="eyebrow">VENTA EN CURSO</div><h2>Carrito <span class="pos-cart-count" id="pos-cart-count">0</span></h2></div><label class="pos-sale-type">Precio<select id="pos-type"><option>Detal</option><option>Mayorista</option></select></label></div>
+                <div class="pos-cash-guard hidden" id="pos-cash-guard"><p>Abre caja para habilitar el cobro de esta venta.</p><button class="button button-outline" data-open-tab="cash" type="button">Abrir caja →</button></div>
+                <div id="pos-lines" class="pos-cart-lines"></div>
+                <div class="pos-customer-fields"><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador"></label><label>WhatsApp<input id="pos-phone" inputmode="tel" placeholder="Opcional"></label></div>
+                <label class="pos-payment-method">Método de pago<select id="pos-method"><option value="Efectivo">Efectivo</option><option value="Tarjeta POS">Datáfono / tarjeta POS</option><option value="QR">QR</option><option value="Transferencia">Transferencia</option><option value="Nequi">Nequi</option><option value="Bancolombia">Bancolombia</option><option value="Crédito">Crédito</option></select></label>
+                <label id="payment-provider-wrap" class="hidden">Perfil del datáfono (referencia manual)<input id="payment-provider-profile" maxlength="80" placeholder="Bold · terminal tienda"></label>
+                <label id="payment-reference-wrap" class="hidden">Referencia / autorización<input id="payment-reference" maxlength="160"></label>
+                <label id="payment-voucher-wrap" class="hidden">Voucher HTTPS (opcional)<input id="payment-voucher" type="url" maxlength="1000" placeholder="https://..."></label>
+                <p class="form-note" id="payment-review-note" role="status"></p>
+                <label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label>
+                <div class="pos-total"><span>Total a cobrar</span><strong id="pos-total">$0</strong></div>
+                <button class="button button-lime full-button pos-submit" type="submit">Confirmar venta</button>
+              </section>
+            </div>
+          </form>
+          <div id="receipt" class="receipt hidden"></div>
         </section>
         <section class="admin-section" id="tab-credit">
           <div class="section-heading"><div><div class="eyebrow">RELACIÓN CON TUS CLIENTES</div><h1>Clientes / CRM<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-client">+ Nuevo cliente</button></div>
@@ -244,7 +309,20 @@
         </section>
         <section class="admin-section" id="tab-cash">
           <div class="section-heading"><div><div class="eyebrow">CONTROL DIARIO Y ARQUEO</div><h1>Caja y Cierres<span class="lime-period">.</span></h1></div></div>
-          <div class="panel-card cash-panel"><div><div class="eyebrow">SESIÓN DE CAJA</div><h2 id="cash-status">Caja cerrada</h2></div><label>Sede de caja<select id="cash-location" required></select></label><label>Base de apertura<input id="cash-opening" type="number" min="0" value="0"></label><button class="button button-outline" id="cash-open">Abrir caja</button><label>Efectivo contado<input id="cash-closing" type="number" min="0" value="0"></label><div class="cash-totals"><span>Esperado <b id="cash-expected">$0</b></span><span>Diferencia <b id="cash-difference">$0</b></span></div><button class="button button-lime" id="cash-close">Cerrar caja</button></div>
+          <div class="panel-card cash-panel"><div><div class="eyebrow">SESIÓN DE CAJA</div><h2 id="cash-status">Caja cerrada</h2></div><label>Sede de caja<select id="cash-location" required></select></label><label>Base de apertura<input id="cash-opening" type="number" min="0" value="0"></label><button class="button button-outline" id="cash-open">Abrir caja</button><label>Efectivo contado<input id="cash-closing" type="number" min="0" value="0"></label><div class="cash-totals"><span>Esperado <b id="cash-expected">$0</b></span><span>Diferencia <b id="cash-difference">$0</b></span></div><p class="form-note cash-reconciliation-breakdown" id="cash-reconciliation-breakdown" role="status">Abre una caja para ver su conciliación de efectivo.</p><button class="button button-lime" id="cash-close">Cerrar caja</button></div>
+          <section class="panel-card cash-movements-panel" aria-labelledby="cash-movements-title">
+            <div class="panel-title"><div><div class="eyebrow">ENTRADAS Y RETIROS</div><h2 id="cash-movements-title">Movimientos manuales de efectivo</h2></div></div>
+            <form id="cash-movement-form" class="cash-movement-form">
+              <label>Movimiento<select name="type"><option value="entrada">Entrada adicional</option><option value="salida">Salida / retiro</option></select></label>
+              <label>Monto<input name="amount" type="number" min="0.01" step="0.01" required></label>
+              <label>Motivo<input name="reason" maxlength="300" required placeholder="Ej. retiro para cambio"></label>
+              <button class="button button-outline" type="submit">Registrar movimiento</button>
+              <button class="small-action" id="cash-movement-clear-pending" type="button" hidden>Limpiar intento pendiente…</button>
+              <p class="form-note" id="cash-movement-status" role="status">Los movimientos manuales requieren una caja abierta.</p>
+            </form>
+            <p class="form-note">Usa esto solo para entradas o retiros no asociados a un gasto/compra ya registrada en Finanzas; así se evita descontar dos veces el efectivo.</p>
+            <div class="table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Motivo</th><th>Sede</th><th>Sesión</th></tr></thead><tbody id="cash-movement-rows"></tbody></table></div>
+          </section>
           <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">ARQUEOS</div><h2>Sesiones recientes</h2></div></div><table class="data-table"><thead><tr><th>Estado</th><th>Apertura</th><th>Cierre</th><th>Esperado</th><th>Diferencia</th><th>Abierta</th></tr></thead><tbody id="cash-session-rows"></tbody></table></div>
           <div class="section-heading"><div><div class="eyebrow">TRAZABILIDAD DE INVENTARIO</div><h2>Movimientos</h2></div></div>
           <div class="inventory-tools"><select id="movement-filter"><option value="">Todos los tipos</option></select><input id="movement-search" placeholder="Buscar movimiento"></div>
@@ -438,6 +516,14 @@
     <label>SKU<input id="product-sku" name="sku" required><button class="small-action scan-inline" data-open-scanner="product-sku" id="scan-product-sku" type="button">Escanear SKU ↗</button></label><label>Código de barras / EAN<input id="product-barcode" name="barcode" maxlength="160" inputmode="numeric"><button class="small-action scan-inline" data-open-scanner="product-barcode" type="button">Escanear código ↗</button></label><label>Nombre<input name="name" required></label><label>Marca<input name="brand"></label><label>Categoría<input name="category" placeholder="Licores, Tecnología, Vapes…"></label><label class="span-two">Sabores / variantes (separados por coma)<input name="variants"></label><label>Puffs / capacidad<input name="puffs" type="number" min="1" step="1" placeholder="Opcional"></label><label>ABV / volumen / tamaño<input name="abvOrVolume" maxlength="80" placeholder="40% · 750 ml · 128 GB"></label><label>Garantía (meses; 0 = sin garantía)<input name="warrantyMonths" type="number" min="0" step="1" value="0"></label><label>Notas de garantía<input name="warrantyNotes" maxlength="300"></label><label>Serial / IMEI (interno)<input name="serialOrImei" maxlength="120"><small>No se publica en la tienda.</small></label><label>Lote / referencia interna<input name="lotCode" maxlength="100"></label><label>Stock<input name="stock" type="number" min="0" step="1" required></label><label>Stock mínimo<input name="minStock" type="number" min="0" step="1" value="0"></label><label>Foto obligatoria · PNG recomendado<input name="image" type="url" aria-required="true" placeholder="https://…/producto.png"><small>Elige URL o sube JPG/PNG/WebP. PNG es ideal para recortes y fondos transparentes.</small></label><label>O subir foto<input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp" aria-required="true"><small>JPG, PNG o WebP. Sin tope fijo; Storage aplica el límite real.</small></label><label>Video opcional · solo catálogo web<input name="video" type="url" placeholder="https://youtube.com/watch?v=…"><small>Enlace de YouTube/Vimeo o MP4/WebM. La impresión/PDF usa solo la foto.</small></label><input name="description" type="hidden"><label>Precio proveedor<input name="cost" type="number" min="0" required></label><label>Precio mayorista regular<input name="wholesale" type="number" min="0" required></label><label>Precio detal regular<input name="retail" type="number" min="0" required></label><label>Precio sugerido reventa<input name="resale" type="number" min="0" required></label><label>Precio Caja × 10 · total<input name="casePrice10" type="number" min="0" step="1" value="0"></label><label>Precio Caja × 15 · total<input name="casePrice15" type="number" min="0" step="1" value="0"></label><label>Precio Caja × 100 · total<input name="casePrice100" type="number" min="0" step="1" value="0"></label><label>Estado<select name="status"><option>Activo</option><option>Agotado</option><option>Oculto</option></select></label>
     <p class="form-note span-two" id="product-note" role="status" aria-live="polite"></p>
   </div><div class="dialog-actions"><button type="button" class="button button-outline" data-close-dialog>Cancelar</button><button class="button button-lime">Guardar producto</button></div></form></dialog>
+  <dialog class="app-dialog barcode-label-dialog" id="barcode-label-dialog" aria-labelledby="barcode-label-title">
+    <div class="dialog-heading"><div><div class="eyebrow">INVENTARIO · IMPRESIÓN WEB</div><h2 id="barcode-label-title">Etiquetas de código de barras</h2></div><button type="button" class="icon-button" data-close-dialog aria-label="Cerrar">×</button></div>
+    <p class="form-note">Solo imprime códigos EAN-13 existentes con dígito de control válido; no inventa códigos. Configura el rollo de etiquetas a 50 × 30 mm en el controlador de impresión.</p>
+    <div class="barcode-label-toolbar"><label>Categoría<select id="barcode-label-category"></select></label><label>Buscar producto<input id="barcode-label-search" type="search" placeholder="Nombre, SKU o EAN"></label><button class="button button-outline" id="barcode-label-select-visible" type="button">Seleccionar visibles</button><button class="button button-outline" id="barcode-label-clear" type="button">Limpiar selección</button></div>
+    <div class="barcode-label-product-list" id="barcode-label-products"></div>
+    <div class="dialog-actions"><span class="form-note" id="barcode-label-status" role="status" aria-live="polite">Selecciona productos con un EAN-13 válido.</span><button type="button" class="button button-outline" data-close-dialog>Cancelar</button><button type="button" class="button button-lime" id="barcode-label-print" disabled>Preparar impresión</button></div>
+  </dialog>
+  <div id="barcode-print-sheet" class="barcode-print-sheet" hidden aria-hidden="true"></div>
   <dialog class="app-dialog scanner-dialog" id="barcode-scanner-dialog" aria-labelledby="barcode-scanner-title">
     <div class="scanner-content"><div class="dialog-heading"><div><div class="eyebrow">CÓDIGO DE BARRAS O QR</div><h2 id="barcode-scanner-title">Escanear código</h2></div><button class="icon-button" id="barcode-scanner-close" type="button" aria-label="Cerrar escáner">×</button></div>
       <video id="barcode-video" playsinline muted aria-label="Vista de cámara para escanear"></video>

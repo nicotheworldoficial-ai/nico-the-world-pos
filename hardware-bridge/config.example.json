@@ -1,0 +1,14 @@
+{
+  "port": 8765,
+  "allowedOrigins": [
+    "https://nicotheworldoficial-ai.github.io",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:8770"
+  ],
+  "printer": {
+    "host": "192.168.1.50",
+    "port": 9100,
+    "paperWidth": 80,
+    "drawerPin": 0
+  }
+}

@@ -1,6 +1,11 @@
 CREDENCIALES_NTW_LOCAL.txt
 CREDENCIALES_SUPABASE_LOCAL.txt
 CREDENCIALES_SUPABASE_ADMIN_LOCAL.txt
+desktop.ini
+token-github-actions-ntw.txt
+.env
+.env.*
+*.env
 backups/
 .clasp*
 LISTA DE PRECIOS NTW - Hojas de cálculo de Google.html

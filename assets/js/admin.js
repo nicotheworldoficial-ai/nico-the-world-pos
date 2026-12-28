@@ -1,10 +1,11 @@
 import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail } from './api.js';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js';
+import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true };
+const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], posCategory: 'all', receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map() };
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
@@ -222,7 +223,7 @@ function activeTab(name) {
   if (name === 'finances') renderFinanceOverview();
   if (name === 'team') renderTeam();
 }
-function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], upcomingItems: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
+function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], supplierMappings: [], supplierQuoteSnapshotsReady: false, payments: [], movements: [], cashMovements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], upcomingItems: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
 function renderCashSession() {
   const locations = (currentData().locations || []).filter(location => location.active);
   if (!locations.some(location => location.id === state.selectedLocationId)) {
@@ -253,6 +254,17 @@ function renderCashSession() {
   $('#cash-status').textContent = open
     ? `Caja abierta · ${selectedLocation?.label || ''} · ${fmtDate(open.openedAt)}`
     : `Caja cerrada · ${selectedLocation?.label || 'Selecciona una sede'}`;
+  const posCashState = $('#pos-cash-state');
+  if (posCashState) {
+    posCashState.textContent = open
+      ? `Abierta · ${selectedLocation?.label || ''}`
+      : `Cerrada · ${selectedLocation?.label || 'Selecciona una sede'}`;
+    posCashState.classList.toggle('is-open', Boolean(open));
+    posCashState.classList.toggle('is-closed', !open);
+    $('#pos-cash-dot')?.classList.toggle('is-open', Boolean(open));
+    $('#pos-cash-dot')?.classList.toggle('is-closed', !open);
+    $('#pos-open-cash').textContent = open ? 'Administrar caja →' : 'Abrir caja →';
+  }
   $('#pos-cash-guard')?.classList.toggle('hidden', Boolean(open));
   const submitSaleButton = $('#pos-form')?.querySelector('button[type="submit"]');
   if (submitSaleButton) submitSaleButton.disabled = !open || !state.selectedLocationId;
@@ -260,18 +272,101 @@ function renderCashSession() {
   $('#cash-close').disabled = !open;
   $('#cash-opening').disabled = Boolean(open);
   $('#cash-closing').disabled = !open;
+  const movementForm = $('#cash-movement-form');
+  if (movementForm) {
+    movementForm.querySelector('button[type="submit"]').disabled = !open;
+    movementForm.querySelectorAll('input, select').forEach(control => { control.disabled = !open; });
+  }
   if (!open) {
     $('#cash-expected').textContent = money(0);
     $('#cash-difference').textContent = money(0);
+    $('#cash-reconciliation-breakdown').textContent = 'Abre una caja para ver su conciliación de efectivo.';
+    $('#cash-movement-status').textContent = 'Los movimientos manuales requieren una caja abierta.';
+    $('#cash-movement-clear-pending').hidden = true;
     return;
   }
-  const cashSales = currentData().sales
-    .filter(sale => sale.cashSessionId === open.id && sale.method === 'Efectivo' && sale.paymentStatus === 'Pagado')
-    .reduce((sum, sale) => sum + Number(sale.total || 0), 0);
-  const expected = Number(open.openingCash) + cashSales;
+  const reconciliation = open.reconciliation;
+  if (!reconciliation || !Number.isFinite(Number(reconciliation.expectedCash))) {
+    throw new Error('No se pudo obtener el arqueo de la caja abierta desde Supabase.');
+  }
+  const expected = Number(reconciliation.expectedCash);
   $('#cash-expected').textContent = money(expected);
   $('#cash-closing').value = String(expected);
   $('#cash-difference').textContent = money((Number($('#cash-closing').value) || 0) - expected);
+  $('#cash-reconciliation-breakdown').textContent =
+    `Base ${money(open.openingCash)} · Ventas en efectivo ${money(reconciliation.cashSales)} · Entradas manuales ${money(reconciliation.manualCashIn)} · Salidas manuales ${money(reconciliation.manualCashOut)} · El esperado descuenta los gastos en efectivo registrados.`;
+  const pendingStorageKey = `ntw-cash-movement-pending:${open.id}`;
+  const pendingRaw = sessionStorage.getItem(pendingStorageKey);
+  if (pendingRaw) {
+    let pending;
+    try { pending = JSON.parse(pendingRaw); } catch {
+      movementForm.querySelector('button[type="submit"]').disabled = true;
+      $('#cash-movement-status').textContent = 'El intento pendiente no se puede leer. Revisa el historial antes de limpiar la clave local.';
+      $('#cash-movement-clear-pending').hidden = false;
+      return;
+    }
+    if (!pending || typeof pending !== 'object' || !pending.idempotencyKey) {
+      movementForm.querySelector('button[type="submit"]').disabled = true;
+      $('#cash-movement-status').textContent = 'El intento pendiente está incompleto. Revisa el historial antes de limpiar la clave local.';
+      $('#cash-movement-clear-pending').hidden = false;
+      return;
+    }
+    movementForm.elements.type.value = pending.type;
+    movementForm.elements.amount.value = String(pending.amount);
+    movementForm.elements.reason.value = pending.reason;
+    $('#cash-movement-status').textContent =
+      'Hay un movimiento cuya confirmación está pendiente. Reintenta con los mismos datos para consultar su resultado.';
+    $('#cash-movement-clear-pending').hidden = false;
+  } else {
+    $('#cash-movement-status').textContent = 'No registres aquí compras ni gastos que ya se guardan desde Finanzas.';
+    $('#cash-movement-clear-pending').hidden = true;
+  }
+}
+function expectedCashForSession(sessionId) {
+  const session = (currentData().cashSessions || []).find(row => row.id === sessionId);
+  const expected = Number(session?.reconciliation?.expectedCash);
+  if (!session || !Number.isFinite(expected)) {
+    throw new Error('No se pudo determinar el efectivo esperado de la sesión.');
+  }
+  return expected;
+}
+function updateBarcodeLabelStatus() {
+  const selected = [...state.barcodeLabelSelected];
+  const copies = selected.reduce((total, sku) => total + (Number(state.barcodeLabelCopies.get(sku)) || 1), 0);
+  $('#barcode-label-status').textContent = selected.length
+    ? `${selected.length} productos · ${copies} etiquetas preparadas.`
+    : 'Selecciona productos con un EAN-13 válido.';
+  $('#barcode-label-print').disabled = selected.length === 0;
+}
+function renderBarcodeLabelProducts() {
+  const products = currentData().products || [];
+  const categories = [...new Set(products.map(product => String(product.category || '').trim() || 'Sin categoría'))]
+    .sort((first, second) => first.localeCompare(second, 'es'));
+  const categorySelect = $('#barcode-label-category');
+  if (state.barcodeLabelCategory !== 'all' && !categories.includes(state.barcodeLabelCategory)) {
+    state.barcodeLabelCategory = 'all';
+  }
+  categorySelect.innerHTML = `<option value="all">Todas las categorías</option>${categories.map(category => `<option value="${esc(category)}">${esc(category)}</option>`).join('')}`;
+  categorySelect.value = state.barcodeLabelCategory;
+  const query = state.barcodeLabelQuery.trim().toLocaleLowerCase('es');
+  const visible = products.filter(product => {
+    const category = String(product.category || '').trim() || 'Sin categoría';
+    const matchesCategory = state.barcodeLabelCategory === 'all' || category === state.barcodeLabelCategory;
+    const searchable = `${product.name} ${product.sku} ${product.barcode || ''}`.toLocaleLowerCase('es');
+    return matchesCategory && (!query || searchable.includes(query));
+  });
+  $('#barcode-label-products').innerHTML = visible.length ? visible.map(product => {
+    const barcode = String(product.barcode || '').trim();
+    const valid = isValidEan13(barcode);
+    const selected = valid && state.barcodeLabelSelected.has(product.sku);
+    const copies = Number(state.barcodeLabelCopies.get(product.sku)) || 1;
+    return `<article class="barcode-label-option ${valid ? '' : 'barcode-label-option-invalid'}">
+      <input type="checkbox" data-label-select="${esc(product.sku)}" aria-label="Seleccionar ${esc(product.name)}" ${selected ? 'checked' : ''} ${valid ? '' : 'disabled'}>
+      <span class="barcode-label-product-copy"><b>${esc(product.name)}</b><small>${esc(product.sku)} · ${valid ? esc(barcode) : 'Requiere EAN-13 válido'}</small></span>
+      <label>Copias<input type="number" min="1" max="200" step="1" value="${copies}" data-label-copies="${esc(product.sku)}" aria-label="Cantidad de etiquetas para ${esc(product.name)}" ${valid ? '' : 'disabled'}></label>
+    </article>`;
+  }).join('') : '<p class="form-note">No hay productos para este filtro.</p>';
+  updateBarcodeLabelStatus();
 }
 function exportStore(format) {
   const data = currentData();
@@ -586,6 +681,10 @@ function renderHistory() {
   $('#movement-rows').innerHTML = shown.map(item => `<tr><td>${fmtDate(item.date)}</td><td>${esc(item.type)}</td><td>${esc(item.sku)}</td><td>${esc(item.product)}</td><td>${Number(item.quantity) < 0 ? '' : '+'}${Number(item.quantity)}</td><td>${esc(item.detail)}</td></tr>`).join('') || '<tr><td colspan="6">Sin movimientos para este filtro.</td></tr>';
   renderSalesHistory();
   $('#cash-session-rows').innerHTML = (currentData().cashSessions || []).map(session => `<tr><td><span class="status-pill ${session.status === 'open' ? '' : 'hidden-status'}">${session.status === 'open' ? 'Abierta' : 'Cerrada'}</span></td><td>${money(session.openingCash)}</td><td>${session.closingCash == null ? '—' : money(session.closingCash)}</td><td>${session.expectedCash == null ? '—' : money(session.expectedCash)}</td><td>${session.difference == null ? '—' : money(session.difference)}</td><td>${fmtDate(session.openedAt)}</td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay sesiones de caja.</td></tr>';
+  const cashLocations = new Map((currentData().locations || []).map(location => [location.id, location.label]));
+  $('#cash-movement-rows').innerHTML = (currentData().cashMovements || []).map(movement =>
+    `<tr><td>${fmtDate(movement.createdAt)}</td><td>${movement.type === 'entrada' ? 'Entrada' : 'Salida'}</td><td>${money(movement.amount)}</td><td>${esc(movement.reason)}</td><td>${esc(cashLocations.get(movement.locationId) || '—')}</td><td>${esc(String(movement.cashSessionId || '').slice(0, 8))}</td></tr>`
+  ).join('') || '<tr><td colspan="6">Todavía no hay entradas o retiros manuales.</td></tr>';
 }
 function renderSalesHistory() {
   const query = ($('#sales-search')?.value || '').trim().toLocaleLowerCase('es');
@@ -612,24 +711,73 @@ function renderCreditSelect() {
 }
 function renderPosProducts() {
   const locationInventory = currentData().locationInventory?.[state.fulfillmentLocationId] || {};
-  const products = currentData().products.filter(product => product.status === 'Activo' && Number(locationInventory[product.sku]) > 0);
+  const products = currentData().products.filter(product => product.status === 'Activo');
+  const categories = [...new Set(products.map(product => String(product.category || '').trim() || 'Sin categoría'))]
+    .sort((first, second) => first.localeCompare(second, 'es'));
+  if (state.posCategory !== 'all' && !categories.includes(state.posCategory)) state.posCategory = 'all';
+  $('#pos-category-filters').innerHTML = [
+    `<button type="button" class="pos-category-chip ${state.posCategory === 'all' ? 'selected' : ''}" data-pos-category="all" aria-pressed="${state.posCategory === 'all'}">Todos</button>`,
+    ...categories.map(category => `<button type="button" class="pos-category-chip ${state.posCategory === category ? 'selected' : ''}" data-pos-category="${esc(category)}" aria-pressed="${state.posCategory === category}">${esc(category)}</button>`)
+  ].join('');
+  const query = $('#pos-sku-entry').value.trim().toLocaleLowerCase('es');
+  const visibleProducts = products.filter(product => {
+    const category = String(product.category || '').trim() || 'Sin categoría';
+    const matchesCategory = state.posCategory === 'all' || category === state.posCategory;
+    const searchable = `${product.name} ${product.sku} ${product.barcode || ''} ${product.brand || ''} ${category} ${product.variants || ''}`.toLocaleLowerCase('es');
+    return matchesCategory && (!query || searchable.includes(query));
+  });
+  $('#pos-result-count').textContent = query
+    ? `${visibleProducts.length} ${visibleProducts.length === 1 ? 'resultado' : 'resultados'}`
+    : `${visibleProducts.length} productos · Lector USB: Enter`;
   const old = $('#pos-product').value;
-  $('#pos-product').innerHTML = '<option value="">Selecciona un producto</option>' + products.map(product => `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)} · stock ${locationInventory[product.sku]}</option>`).join('');
-  if (products.some(product => product.sku === old)) $('#pos-product').value = old;
+  const availableProducts = products.filter(product => Number(locationInventory[product.sku]) > 0);
+  $('#pos-product').innerHTML = '<option value="">Selecciona un producto</option>' + availableProducts.map(product => `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)} · stock ${locationInventory[product.sku]}</option>`).join('');
+  if (availableProducts.some(product => product.sku === old)) $('#pos-product').value = old;
+  $('#pos-product-grid').innerHTML = visibleProducts.length ? visibleProducts.map(product => {
+    const stock = Number(locationInventory[product.sku]) || 0;
+    const price = Number($('#pos-type').value === 'Mayorista' ? product.wholesale : product.retail) || 0;
+    const image = product.image
+      ? `<img src="${esc(product.image)}" alt="" loading="lazy">`
+      : `<span aria-hidden="true">${esc(String(product.name || product.sku).slice(0, 2).toLocaleUpperCase('es'))}</span>`;
+    const details = [product.brand, product.puffs ? `${product.puffs} puffs` : '', product.abvOrVolume].filter(Boolean).join(' · ');
+    return `<article class="pos-product-card ${stock < 1 ? 'out-of-stock' : ''}">
+      <div class="pos-product-photo">${image}<span class="pos-product-stock ${stock < 1 ? 'out' : stock <= 3 ? 'low' : ''}">${stock < 1 ? 'Agotado' : `${stock} en sede`}</span></div>
+      <div class="pos-product-copy"><h3>${esc(product.name)}</h3><p>${esc(details || product.category || 'Producto')}</p>
+        <div class="pos-product-buy"><strong>${money(price)}</strong><button type="button" data-pos-add-product="${esc(product.sku)}" aria-label="Agregar ${esc(product.name)}" ${stock < 1 ? 'disabled' : ''}>+</button></div>
+      </div>
+    </article>`;
+  }).join('') : `<div class="pos-empty-results"><strong>${query ? 'Sin coincidencias' : 'No hay productos para vender'}</strong><span>${query ? 'Prueba con otro nombre, SKU o categoría.' : 'Revisa la sede de despacho o el estado del inventario.'}</span></div>`;
   renderPosLines();
 }
 function variantsFor(product) {
   return String(product.variants || '').split(',').map(value => value.trim()).filter(Boolean);
 }
+function addPosProduct(sku) {
+  const product = currentData().products.find(item => item.sku === sku && item.status === 'Activo');
+  if (!product) return toast('Selecciona un producto activo.');
+  const available = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product.sku]) || 0;
+  if (available < 1) return toast('Este producto no tiene existencias en la sede de despacho seleccionada.');
+  const variant = variantsFor(product)[0] || 'Estándar';
+  const existing = state.posItems.find(item => item.sku === product.sku && item.variant === variant);
+  if (existing) {
+    if (existing.quantity >= available) return toast('No hay suficiente stock en la sede de despacho.');
+    existing.quantity++;
+  } else state.posItems.push({ sku: product.sku, variant, quantity: 1 });
+  $('#pos-sku-entry').value = '';
+  $('#pos-product').value = product.sku;
+  renderPosProducts();
+}
 function renderPosLines() {
   const products = currentData().products;
+  $('#pos-cart-count').textContent = String(state.posItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0));
   $('#pos-lines').innerHTML = state.posItems.length ? state.posItems.map((item, index) => {
     const product = products.find(row => row.sku === item.sku);
     if (!product) return '';
     const variants = variantsFor(product);
     const quantityAvailable = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product.sku]) || 0;
-    return `<div class="pos-line" data-pos-index="${index}"><span><b>${esc(product.name)}</b><br><small>${esc(product.sku)} · ${quantityAvailable} en sede</small></span><select data-pos-variant>${variants.map(variant => `<option ${variant === item.variant ? 'selected' : ''}>${esc(variant)}</option>`).join('') || '<option>Estándar</option>'}</select><input data-pos-quantity type="number" min="1" max="${quantityAvailable}" value="${item.quantity}"><button type="button" class="small-action" data-pos-remove="${index}">×</button></div>`;
-  }).join('') : '<p class="form-note">Agrega productos para iniciar la venta.</p>';
+    const unitPrice = Number($('#pos-type').value === 'Mayorista' ? product.wholesale : product.retail) || 0;
+    return `<article class="pos-line" data-pos-index="${index}"><div class="pos-line-main"><span><b>${esc(product.name)}</b><small>${esc(product.sku)} · ${quantityAvailable} en sede</small></span><button type="button" class="pos-remove-item" data-pos-remove="${index}" aria-label="Quitar ${esc(product.name)}">×</button></div><div class="pos-line-controls"><select data-pos-variant aria-label="Variante de ${esc(product.name)}">${variants.map(variant => `<option ${variant === item.variant ? 'selected' : ''}>${esc(variant)}</option>`).join('') || '<option>Estándar</option>'}</select><div class="pos-quantity-control"><button type="button" data-pos-quantity-step="-1" aria-label="Reducir cantidad">−</button><input data-pos-quantity type="number" min="1" max="${quantityAvailable}" value="${item.quantity}" aria-label="Cantidad de ${esc(product.name)}"><button type="button" data-pos-quantity-step="1" aria-label="Aumentar cantidad">+</button></div><strong class="pos-line-subtotal">${money(unitPrice * Number(item.quantity || 0))}</strong></div></article>`;
+  }).join('') : '<div class="pos-empty-cart"><span aria-hidden="true">＋</span><strong>Tu carrito está vacío</strong><small>Escanea un código o elige un producto del catálogo.</small></div>';
   calculatePosTotal();
 }
 function calculatePosTotal() {
@@ -930,6 +1078,66 @@ function renderSuppliers() {
   const hasPro = currentData().config?.plan === 'pro' || currentData().config?.masterAccount === true;
   $('#supplier-capacity').textContent = `${suppliers.length} / ${hasPro ? '1.000' : '20'} proveedores`;
   $('#supplier-rows').innerHTML = suppliers.length ? suppliers.map(supplier => `<tr><td>${esc(supplier.name)}</td><td>${esc(supplier.contactName || '—')}</td><td>${esc(supplier.phone || '—')}</td><td>${esc(supplier.email || '—')}</td><td><span class="status-pill ${supplier.active ? 'active' : 'inactive'}">${supplier.active ? 'Activo' : 'Inactivo'}</span></td><td><button class="small-action" data-edit-supplier="${esc(supplier.id)}">Editar</button> <button class="small-action" data-delete-supplier="${esc(supplier.id)}">Eliminar</button></td></tr>`).join('') : '<tr><td colspan="6">Aún no hay proveedores registrados para esta tienda.</td></tr>';
+  renderSupplierMappings();
+  renderSupplierQuotes();
+}
+function renderSupplierMappings() {
+  const data = currentData();
+  const products = data.products || [];
+  const storeId = data.config?.storeId || '';
+  const relationships = (data.purchaseRelationships || []).filter(link =>
+    link.buyerStoreId === storeId && link.status === 'active'
+  );
+  const mappings = data.supplierMappings || [];
+  $('#supplier-mapping-product').innerHTML = `<option value="">Selecciona un producto</option>${products.map(product =>
+    `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)}</option>`
+  ).join('')}`;
+  $('#supplier-mapping-store').innerHTML = `<option value="">Selecciona una tienda vinculada</option>${relationships.map(link =>
+    `<option value="${esc(link.supplierStoreId)}">${esc(link.supplierName)} · ${esc(link.supplierSlug)}</option>`
+  ).join('')}`;
+  $('#supplier-mapping-rows').innerHTML = mappings.length ? mappings.map(mapping => {
+    const product = products.find(item => item.id === mapping.buyerProductId);
+    const relation = relationships.find(item => item.supplierStoreId === mapping.supplierStoreId);
+    const external = (data.suppliers || []).find(item => item.id === mapping.externalSupplierId);
+    return `<tr><td>${esc(product?.name || 'Producto eliminado')}<small>${esc(product?.sku || '')}</small></td><td>${esc(relation?.supplierName || external?.name || 'Origen no disponible')}</td><td>${esc(mapping.supplierSku)}</td><td>${money(mapping.surcharge)}</td><td><span class="status-pill ${mapping.active ? 'active' : 'inactive'}">${mapping.active ? 'Activo' : 'Inactivo'}</span></td><td><button class="small-action" data-edit-supplier-mapping="${esc(mapping.id)}">Editar</button></td></tr>`;
+  }).join('') : '<tr><td colspan="6">Todavía no hay SKU vinculados a tiendas proveedoras.</td></tr>';
+  const quoteMappings = mappings.filter(mapping =>
+    mapping.active && mapping.source === 'parent_supplier_stock'
+    && relationships.some(link => link.supplierStoreId === mapping.supplierStoreId)
+  );
+  $('#supplier-quote-mapping').innerHTML = `<option value="">Selecciona un mapeo</option>${quoteMappings.map(mapping => {
+    const product = products.find(item => item.id === mapping.buyerProductId);
+    const supplier = relationships.find(item => item.supplierStoreId === mapping.supplierStoreId);
+    return `<option value="${esc(mapping.id)}">${esc(product?.name || 'Producto')} · ${esc(supplier?.supplierName || 'Proveedor')} · ${esc(mapping.supplierSku)}</option>`;
+  }).join('')}`;
+}
+function renderSupplierQuotes() {
+  const data = currentData();
+  const quotes = (data.quotes || []).filter(quote => quote.supplierSnapshot);
+  const schemaReady = data.supplierQuoteSnapshotsReady !== false;
+  $('#supplier-quote-schema-note').classList.toggle('hidden', schemaReady);
+  $('#supplier-quote-form').querySelector('button[type=submit],button:not([type])').disabled = !schemaReady;
+  $('#supplier-quote-rows').innerHTML = quotes.length ? quotes.map(quote => {
+    const item = quote.items[0] || {};
+    const snapshot = quote.supplierSnapshot;
+    return `<tr><td>${esc(quote.number)}<small>${esc(quote.status)}</small></td><td>${esc(quote.customerName || 'Cliente')}<small>${esc(item.name || '')} · ${esc(item.variant || 'Estándar')}</small></td><td>${Number(item.quantity) || 0}</td><td>${money(item.unit_price)}</td><td>${money(quote.total)}</td><td>${money(snapshot.supplierUnitCost)}</td><td>${money(snapshot.surchargePerUnit)}</td><td>${money(snapshot.grossProfit)}</td><td><button class="small-action" data-share-supplier-quote="${esc(quote.id)}">Compartir</button></td></tr>`;
+  }).join('') : '<tr><td colspan="9">Las cotizaciones vinculadas aparecerán aquí con su traza privada de proveedor y margen.</td></tr>';
+}
+function resetSupplierMappingForm() {
+  const form = $('#supplier-mapping-form');
+  form.reset();
+  form.elements.active.checked = true;
+  form.elements.surcharge.value = '0';
+}
+function supplierQuoteShareText(quote) {
+  const item = quote.items[0] || {};
+  return [
+    `Cotización ${quote.number} · ${currentData().config.slug || ''}`,
+    `${Number(item.quantity) || 0} × ${item.name || item.sku || 'Producto'}${item.variant && item.variant !== 'Estándar' ? ` · ${item.variant}` : ''}`,
+    `Precio por unidad: ${money(item.unit_price)}`,
+    `Total: ${money(quote.total)}`,
+    quote.reference || 'Existencias sujetas a confirmación del proveedor; no reservadas.'
+  ].filter(Boolean).join('\n');
 }
 function resetSupplierForm() {
   const form = $('#supplier-form');
@@ -1626,6 +1834,9 @@ function useScannedSku(value) {
   target.value = code;
   target.dispatchEvent(new Event('input', { bubbles: true }));
   target.dispatchEvent(new Event('change', { bubbles: true }));
+  if (scannerTargetId === 'pos-sku-entry') {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  }
   stopBarcodeScanner();
   $('#barcode-scanner-dialog').close();
   toast(`Código leído: ${code}`);
@@ -1801,6 +2012,7 @@ async function withBusy(button, action) {
       $('#promotion-media-status').textContent = error.message;
       $('#promotion-media-status').classList.add('warning');
     }
+    if (button.closest('#cash-movement-form')) $('#cash-movement-status').textContent = error.message;
   }
   finally { button.disabled = false; }
 }
@@ -2357,9 +2569,62 @@ function init() {
       toast('Caja abierta.');
     });
   });
+  $('#cash-movement-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type="submit"]'), async () => {
+      if (!state.cashSessionId) throw new Error('Abre una caja antes de registrar una entrada o salida.');
+      const request = {
+        cashSessionId: state.cashSessionId,
+        locationId: state.selectedLocationId,
+        type: form.elements.type.value,
+        amount: Number(form.elements.amount.value),
+        reason: String(form.elements.reason.value || '').trim()
+      };
+      if (!['entrada', 'salida'].includes(request.type)
+        || !Number.isFinite(request.amount) || request.amount <= 0
+        || !request.reason || request.reason.length > 300) {
+        throw new Error('Ingresa un tipo, monto mayor que cero y motivo de hasta 300 caracteres.');
+      }
+
+      const storageKey = `ntw-cash-movement-pending:${request.cashSessionId}`;
+      const stored = sessionStorage.getItem(storageKey);
+      let pending;
+      if (stored) {
+        try { pending = JSON.parse(stored); } catch {
+          throw new Error('No se pudo leer el intento pendiente. Revisa el historial antes de limpiar ese intento.');
+        }
+        if (pending.cashSessionId !== request.cashSessionId
+          || pending.locationId !== request.locationId
+          || pending.type !== request.type
+          || Number(pending.amount) !== request.amount
+          || pending.reason !== request.reason) {
+          throw new Error('Hay un intento pendiente con otros datos. Revisa el historial antes de cambiarlo.');
+        }
+      } else {
+        pending = { ...request, idempotencyKey: crypto.randomUUID() };
+        sessionStorage.setItem(storageKey, JSON.stringify(pending));
+      }
+
+      await mutate({ action: 'registerCashMovement', ...pending });
+      sessionStorage.removeItem(storageKey);
+      form.reset();
+      $('#cash-movement-clear-pending').hidden = true;
+      await refreshData();
+      $('#cash-movement-status').textContent = 'Movimiento registrado y asociado a esta caja.';
+      toast('Movimiento de caja registrado.');
+    });
+  });
+  $('#cash-movement-clear-pending')?.addEventListener('click', () => {
+    if (!state.cashSessionId) return;
+    if (!confirm('Solo continúa si revisaste el historial y confirmaste que el movimiento pendiente no quedó registrado. Esto limpia la clave local; no elimina movimientos existentes.')) return;
+    sessionStorage.removeItem(`ntw-cash-movement-pending:${state.cashSessionId}`);
+    $('#cash-movement-form').reset();
+    renderCashSession();
+  });
   $('#cash-close').addEventListener('click', async () => {
     await withBusy($('#cash-close'), async () => {
-      const expected = Number($('#cash-expected').textContent.replace(/\D/g, '')) || 0;
+      const expected = expectedCashForSession(state.cashSessionId);
       await mutate({
         action: 'closeCash',
         cashSessionId: state.cashSessionId,
@@ -2371,7 +2636,7 @@ function init() {
     });
   });
   $('#cash-closing').addEventListener('input', () => {
-    const expected = Number($('#cash-expected').textContent.replace(/\D/g, '')) || 0;
+    const expected = state.cashSessionId ? expectedCashForSession(state.cashSessionId) : 0;
     $('#cash-difference').textContent = money((Number($('#cash-closing').value) || 0) - expected);
   });
   $('#location-transfer-form')?.addEventListener('submit', async event => {
@@ -2501,6 +2766,93 @@ function init() {
   $('#export-store-csv').addEventListener('click', () => exportStore('csv'));
   $('#export-store-xlsx').addEventListener('click', () => exportStore('xlsx'));
   $('#inventory-search').addEventListener('input', renderInventory);
+  $('#print-barcode-labels').addEventListener('click', () => {
+    state.barcodeLabelCategory = 'all';
+    state.barcodeLabelQuery = '';
+    state.barcodeLabelSelected.clear();
+    state.barcodeLabelCopies.clear();
+    $('#barcode-label-search').value = '';
+    renderBarcodeLabelProducts();
+    $('#barcode-label-dialog').showModal();
+  });
+  $('#barcode-label-category').addEventListener('change', event => {
+    state.barcodeLabelCategory = event.currentTarget.value;
+    renderBarcodeLabelProducts();
+  });
+  $('#barcode-label-search').addEventListener('input', event => {
+    state.barcodeLabelQuery = event.currentTarget.value;
+    renderBarcodeLabelProducts();
+  });
+  $('#barcode-label-products').addEventListener('change', event => {
+    const checkbox = event.target.closest('[data-label-select]');
+    if (checkbox) {
+      if (checkbox.checked) state.barcodeLabelSelected.add(checkbox.dataset.labelSelect);
+      else state.barcodeLabelSelected.delete(checkbox.dataset.labelSelect);
+      updateBarcodeLabelStatus();
+      return;
+    }
+    const quantity = event.target.closest('[data-label-copies]');
+    if (!quantity) return;
+    const copies = Number(quantity.value);
+    if (!Number.isInteger(copies) || copies < 1 || copies > 200) {
+      quantity.value = String(state.barcodeLabelCopies.get(quantity.dataset.labelCopies) || 1);
+      return toast('Cada producto admite entre 1 y 200 copias.');
+    }
+    state.barcodeLabelCopies.set(quantity.dataset.labelCopies, copies);
+    updateBarcodeLabelStatus();
+  });
+  $('#barcode-label-select-visible').addEventListener('click', () => {
+    $('#barcode-label-products').querySelectorAll('[data-label-select]:not(:disabled)').forEach(checkbox => {
+      state.barcodeLabelSelected.add(checkbox.dataset.labelSelect);
+    });
+    renderBarcodeLabelProducts();
+  });
+  $('#barcode-label-clear').addEventListener('click', () => {
+    state.barcodeLabelSelected.clear();
+    state.barcodeLabelCopies.clear();
+    renderBarcodeLabelProducts();
+  });
+  $('#barcode-label-print').addEventListener('click', () => {
+    let cleanupPrint = null;
+    try {
+      const products = currentData().products || [];
+      const labels = [];
+      for (const sku of state.barcodeLabelSelected) {
+        const product = products.find(row => row.sku === sku);
+        const barcode = String(product?.barcode || '').trim();
+        const copies = Number(state.barcodeLabelCopies.get(sku)) || 1;
+        if (!product || !isValidEan13(barcode)) throw new Error(`El producto ${sku} ya no tiene un EAN-13 válido.`);
+        if (!Number.isInteger(copies) || copies < 1 || copies > 200) throw new Error(`La cantidad de etiquetas para ${sku} no es válida.`);
+        if (labels.length + copies > 200) throw new Error('Imprime máximo 200 etiquetas por lote.');
+        for (let index = 0; index < copies; index++) labels.push({ product, barcode });
+      }
+      if (!labels.length) throw new Error('Selecciona al menos un producto con EAN-13 válido.');
+      const sheet = $('#barcode-print-sheet');
+      sheet.innerHTML = labels.map(({ product, barcode }) =>
+        `<article class="barcode-print-label"><b>${esc(product.name)}</b>${renderEan13Svg(barcode)}<span>${esc(barcode)}</span><small>${money(product.retail)}</small></article>`
+      ).join('');
+      $('#barcode-label-dialog').close();
+      sheet.hidden = false;
+      sheet.setAttribute('aria-hidden', 'false');
+      document.body.dataset.printMode = 'barcode-labels';
+      let cleanupTimer = 0;
+      const cleanup = () => {
+        delete document.body.dataset.printMode;
+        sheet.hidden = true;
+        sheet.setAttribute('aria-hidden', 'true');
+        sheet.innerHTML = '';
+        window.removeEventListener('afterprint', cleanup);
+        window.clearTimeout(cleanupTimer);
+      };
+      cleanupPrint = cleanup;
+      window.addEventListener('afterprint', cleanup, { once: true });
+      cleanupTimer = window.setTimeout(cleanup, 60000);
+      window.print();
+    } catch (error) {
+      cleanupPrint?.();
+      toast(error.message);
+    }
+  });
   $('#new-product').addEventListener('click', () => openProduct(null));
   document.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
   document.addEventListener('click', event => {
@@ -2604,34 +2956,53 @@ function init() {
     toast('Importación completada.');
   }));
   $('#pos-add').addEventListener('click', () => {
-    const enteredSku = $('#pos-sku-entry').value.trim();
-    if (enteredSku) {
-      const matched = currentData().products.find(item => item.sku.toLocaleUpperCase('es') === enteredSku.toLocaleUpperCase('es')
-        || String(item.barcode || '').toLocaleUpperCase('es') === enteredSku.toLocaleUpperCase('es'));
-      $('#pos-product').value = matched?.sku || '';
-    }
-    const product = currentData().products.find(item => item.sku === $('#pos-product').value);
-    if (!product) return toast('Selecciona un producto.');
-    const available = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product.sku]) || 0;
-    if (available < 1) return toast('Este producto no tiene existencias en la sede de despacho seleccionada.');
-    const variant = variantsFor(product)[0] || 'Estándar';
-    const existing = state.posItems.find(item => item.sku === product.sku && item.variant === variant);
-    if (existing) {
-      if (existing.quantity >= available) return toast('No hay suficiente stock en la sede de despacho.');
-      existing.quantity++;
-    } else state.posItems.push({ sku: product.sku, variant, quantity: 1 });
-    $('#pos-sku-entry').value = '';
-    renderPosLines();
+    const enteredSku = $('#pos-sku-entry').value.trim().toLocaleUpperCase('es');
+    const matched = enteredSku
+      ? currentData().products.find(item => item.sku.toLocaleUpperCase('es') === enteredSku || String(item.barcode || '').toLocaleUpperCase('es') === enteredSku)
+      : null;
+    const sku = matched?.sku || $('#pos-product').value;
+    if (!sku) return toast('Busca un producto o escanea su código.');
+    addPosProduct(sku);
+  });
+  $('#pos-product-grid').addEventListener('click', event => {
+    const button = event.target.closest('[data-pos-add-product]');
+    if (button && !button.disabled) addPosProduct(button.dataset.posAddProduct);
+  });
+  $('#pos-category-filters').addEventListener('click', event => {
+    const button = event.target.closest('[data-pos-category]');
+    if (!button) return;
+    state.posCategory = button.dataset.posCategory;
+    renderPosProducts();
   });
   $('#pos-sku-entry').addEventListener('input', event => {
-    const sku = event.currentTarget.value.trim().toLocaleUpperCase('es');
-    const product = currentData().products.find(item => (item.sku.toLocaleUpperCase('es') === sku || String(item.barcode || '').toLocaleUpperCase('es') === sku) && Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[item.sku]) > 0 && item.status === 'Activo');
-    if (product) $('#pos-product').value = product.sku;
+    const code = event.currentTarget.value.trim().toLocaleUpperCase('es');
+    const product = currentData().products.find(item => (item.sku.toLocaleUpperCase('es') === code || String(item.barcode || '').toLocaleUpperCase('es') === code) && item.status === 'Activo');
+    if (product && Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product.sku]) > 0) {
+      $('#pos-product').value = product.sku;
+    }
+    renderPosProducts();
   });
   $('#pos-sku-entry').addEventListener('keydown', event => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      $('#pos-add').click();
+      const query = event.currentTarget.value.trim().toLocaleLowerCase('es');
+      if (!query) return toast('Escribe o escanea un código para buscar.');
+      const code = query.toLocaleUpperCase('es');
+      const exactMatch = currentData().products.find(product =>
+        product.status === 'Activo'
+        && (product.sku.toLocaleUpperCase('es') === code || String(product.barcode || '').toLocaleUpperCase('es') === code)
+      );
+      if (exactMatch) return addPosProduct(exactMatch.sku);
+      const candidates = currentData().products.filter(product => {
+        const category = String(product.category || '').trim() || 'Sin categoría';
+        const searchable = `${product.name} ${product.sku} ${product.barcode || ''} ${product.brand || ''} ${category} ${product.variants || ''}`.toLocaleLowerCase('es');
+        return product.status === 'Activo' && (state.posCategory === 'all' || category === state.posCategory) && searchable.includes(query);
+      });
+      if (candidates.length === 1) {
+        addPosProduct(candidates[0].sku);
+      } else {
+        toast(candidates.length ? 'Hay varios resultados. Elige el producto correcto.' : 'No encontramos ese producto en el catálogo.');
+      }
     }
   });
   $('#pos-lines').addEventListener('input', event => {
@@ -2643,6 +3014,9 @@ function init() {
       const available = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product?.sku]) || 0;
       item.quantity = Math.max(1, Math.min(Number(event.target.value) || 1, available));
       event.target.value = String(item.quantity);
+      const unitPrice = Number($('#pos-type').value === 'Mayorista' ? product?.wholesale : product?.retail) || 0;
+      line.querySelector('.pos-line-subtotal').textContent = money(unitPrice * item.quantity);
+      $('#pos-cart-count').textContent = String(state.posItems.reduce((sum, row) => sum + Number(row.quantity || 0), 0));
     }
     if (event.target.matches('[data-pos-variant]')) item.variant = event.target.value;
     calculatePosTotal();
@@ -2656,8 +3030,24 @@ function init() {
   $('#pos-lines').addEventListener('click', event => {
     const remove = event.target.closest('[data-pos-remove]');
     if (remove) { state.posItems.splice(Number(remove.dataset.posRemove), 1); renderPosLines(); }
+    const step = event.target.closest('[data-pos-quantity-step]');
+    if (step) {
+      const line = step.closest('[data-pos-index]');
+      const item = state.posItems[Number(line.dataset.posIndex)];
+      const product = currentData().products.find(row => row.sku === item.sku);
+      const available = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product?.sku]) || 0;
+      item.quantity = Math.max(1, Math.min(available, item.quantity + Number(step.dataset.posQuantityStep)));
+      renderPosLines();
+    }
   });
-  $('#pos-type').addEventListener('change', calculatePosTotal);
+  $('#pos-type').addEventListener('change', renderPosProducts);
+  document.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey
+      || event.target.matches('input,textarea,select,[contenteditable="true"]')
+      || !$('#tab-pos').classList.contains('active')) return;
+    event.preventDefault();
+    $('#pos-sku-entry').focus();
+  });
   $('#pos-method').addEventListener('change', () => {
     const credit = $('#pos-method').value === 'Crédito';
     $('#credit-client-wrap').classList.toggle('hidden', !credit);
@@ -2721,9 +3111,14 @@ function init() {
             await tryPrintViaLocalBridge(receipt);
             toast('Recibo enviado al puente local.');
           } catch (error) {
-            console.warn('Impresión por puente no disponible; se abrirá la impresión web.', error);
-            toast(`${error.message} Se abrirá la impresión web.`);
-            window.print();
+            if (error.safeFallback === true) {
+              console.warn('Puente local no disponible; se abrirá la impresión web.', error);
+              toast(`${error.message} Se abrirá la impresión web.`);
+              window.print();
+            } else {
+              console.error('No se confirmó el resultado de impresión; se evita imprimir un duplicado automáticamente.', error);
+              toast(`${error.message} Verifica la impresora antes de reintentar para evitar duplicados.`);
+            }
           }
         }
         if (click.target.closest('#receipt-open-drawer')) {
@@ -3353,6 +3748,73 @@ function init() {
         toast('Proveedor eliminado.');
       });
     }
+  });
+  $('#supplier-mapping-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const fields = Object.fromEntries(new FormData(form).entries());
+      await mutate({
+        action: 'saveSupplierProductMapping',
+        mapping: {
+          buyerSku: fields.buyerSku,
+          source: 'parent_supplier_stock',
+          supplierStoreId: fields.supplierStoreId,
+          supplierSku: fields.supplierSku.trim(),
+          surcharge: Number(fields.surcharge),
+          active: form.elements.active.checked
+        }
+      });
+      resetSupplierMappingForm();
+      await refreshData();
+      toast('Mapeo de proveedor guardado.');
+    });
+  });
+  $('#reset-supplier-mapping').addEventListener('click', resetSupplierMappingForm);
+  $('#supplier-mapping-rows').addEventListener('click', event => {
+    const button = event.target.closest('[data-edit-supplier-mapping]');
+    if (!button) return;
+    const mapping = (currentData().supplierMappings || []).find(item => item.id === button.dataset.editSupplierMapping);
+    if (!mapping) return;
+    const product = (currentData().products || []).find(item => item.id === mapping.buyerProductId);
+    const form = $('#supplier-mapping-form');
+    form.elements.buyerSku.value = product?.sku || '';
+    form.elements.supplierStoreId.value = mapping.supplierStoreId || '';
+    form.elements.supplierSku.value = mapping.supplierSku;
+    form.elements.surcharge.value = String(mapping.surcharge);
+    form.elements.active.checked = mapping.active;
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  $('#supplier-quote-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const fields = Object.fromEntries(new FormData(form).entries());
+      const quote = await mutate({
+        action: 'createSupplierSourcingQuote',
+        quote: {
+          mappingId: fields.mappingId,
+          quantity: Number(fields.quantity),
+          saleType: fields.saleType,
+          variant: fields.variant.trim() || 'Estándar',
+          customerName: fields.customerName.trim(),
+          customerPhone: fields.customerPhone.trim()
+        }
+      });
+      if (!quote?.quoteNumber) throw new Error('Supabase no confirmó la cotización del proveedor.');
+      await refreshData();
+      toast(`Cotización ${quote.quoteNumber} creada · ${money(quote.total)} · existencia sin reservar.`);
+    });
+  });
+  $('#supplier-quote-rows').addEventListener('click', event => {
+    const button = event.target.closest('[data-share-supplier-quote]');
+    if (!button) return;
+    const quote = (currentData().quotes || []).find(item => item.id === button.dataset.shareSupplierQuote);
+    if (!quote) return;
+    const phone = quote.customerPhone.replace(/\D/g, '');
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(supplierQuoteShareText(quote))}`;
+    const opened = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!opened) toast('El navegador bloqueó WhatsApp; permite ventanas emergentes para compartir la cotización.');
   });
   $('#platform-plan-form').addEventListener('change', event => {
     const form = event.currentTarget;

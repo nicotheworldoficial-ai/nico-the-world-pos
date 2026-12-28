@@ -733,7 +733,8 @@ async function supabaseAdminData(token) {
   const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
   const canManageFinance = ['owner', 'admin'].includes(context.membership.role);
   const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
-  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications, expenses, purchases, team, locations, transfers, transferItems, upcomingItems, locationMovements] = await Promise.all([
+  let supplierQuoteSnapshotsReady = true;
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, cashMovements, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications, expenses, purchases, team, locations, transfers, transferItems, upcomingItems, locationMovements, supplierMappings, supplierQuoteSnapshots] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
@@ -741,6 +742,7 @@ async function supabaseAdminData(token) {
     supabaseRequest(`payments?select=*,customer:customer_id(name,phone)&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`inventory_movements?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`cash_sessions?select=*&store_id=eq.${storeId}&order=opened_at.desc`, { token }),
+    supabaseRequest(`cash_register_movements?select=id,location_id,cash_session_id,movement_type,amount,reason,created_at&store_id=eq.${storeId}&order=created_at.desc&limit=100`, { token }),
     supabaseRequest(`store_leads?select=id,customer_name,customer_phone,notes,source,created_at&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`store_quotes?select=id,lead_id,customer_name,customer_phone,quote_number,sale_type,quote_items,total,notes,status,created_at&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`store_promotions?select=*&store_id=eq.${storeId}&order=sort_order.asc,created_at.desc`, { token }),
@@ -803,8 +805,63 @@ async function supabaseAdminData(token) {
     supabaseRequest('rpc/get_store_upcoming_items', {
       method: 'POST', token, body: { p_store_slug: context.store.slug }
     }),
-    supabaseRequest(`store_location_inventory_movements?select=id,location_id,sku,movement_type,quantity_change,balance_after,detail,created_at&store_id=eq.${storeId}&order=created_at.desc&limit=1000`, { token })
+    supabaseRequest(`store_location_inventory_movements?select=id,location_id,sku,movement_type,quantity_change,balance_after,detail,created_at&store_id=eq.${storeId}&order=created_at.desc&limit=1000`, { token }),
+    canManageSuppliers
+      ? supabaseRequest(`store_supplier_product_mappings?select=id,buyer_product_id,supplier_store_id,external_supplier_id,supplier_product_sku,fulfillment_source,surcharge,active,updated_at&store_id=eq.${storeId}&order=updated_at.desc`, { token })
+      : Promise.resolve([]),
+    canManageSuppliers
+      ? supabaseRequest(`store_supplier_quote_snapshots?select=quote_id,mapping_id,buyer_product_id,supplier_store_id,supplier_sku,supplier_store_name_snapshot,supplier_product_name_snapshot,supplier_stock_snapshot,supplier_unit_cost_snapshot,surcharge_per_unit,surcharge_total,gross_profit_snapshot,expires_at,created_at&store_id=eq.${storeId}&order=created_at.desc&limit=100`, { token }).catch(error => {
+        const message = String(error?.message || error).toLowerCase();
+        if (/42p01|pgrst205|store_supplier_quote_snapshots.*(does not exist|schema cache)|could not find the table/.test(message)) {
+          supplierQuoteSnapshotsReady = false;
+          console.warn('Aplica 20261228200000_supplier_mapped_quotes.sql para habilitar cotizaciones de proveedor.');
+          return [];
+        }
+        throw error;
+      })
+      : Promise.resolve([])
   ]);
+
+  const mappedSupplierQuoteSnapshots = (supplierQuoteSnapshots || []).map(row => ({
+    quoteId: row.quote_id,
+    mappingId: row.mapping_id,
+    buyerProductId: row.buyer_product_id,
+    supplierStoreId: row.supplier_store_id,
+    supplierSku: row.supplier_sku,
+    supplierStoreName: row.supplier_store_name_snapshot || '',
+    supplierProductName: row.supplier_product_name_snapshot || '',
+    supplierStock: Number(row.supplier_stock_snapshot) || 0,
+    supplierUnitCost: Number(row.supplier_unit_cost_snapshot) || 0,
+    surchargePerUnit: Number(row.surcharge_per_unit) || 0,
+    surchargeTotal: Number(row.surcharge_total) || 0,
+    grossProfit: Number(row.gross_profit_snapshot) || 0,
+    expiresAt: row.expires_at || '',
+    createdAt: row.created_at
+  }));
+  const supplierQuoteSnapshotsById = new Map(mappedSupplierQuoteSnapshots.map(row => [row.quoteId, row]));
+
+  const cashReconciliations = await Promise.all((cashSessions || [])
+    .filter(row => row.status === 'open')
+    .map(async row => {
+      const result = await supabaseRequest('rpc/get_store_cash_session_reconciliation', {
+        method: 'POST',
+        token,
+        body: { p_store_id: storeId, p_cash_session_id: row.id }
+      });
+      const summary = Array.isArray(result) ? result[0] : result;
+      if (!summary) throw new Error('Supabase no devolvió el arqueo de la caja abierta.');
+      const reconciliation = {
+        cashSales: Number(summary.cash_sales),
+        manualCashIn: Number(summary.manual_cash_in),
+        manualCashOut: Number(summary.manual_cash_out),
+        expectedCash: Number(summary.expected_cash)
+      };
+      if (Object.values(reconciliation).some(value => !Number.isFinite(value))) {
+        throw new Error('Supabase devolvió valores no válidos para el arqueo de caja.');
+      }
+      return [row.id, reconciliation];
+    }));
+  const cashReconciliationBySession = Object.fromEntries(cashReconciliations);
 
   const mappedProducts = (products || []).map(row => {
     const media = parseProductMedia(row.description);
@@ -1007,7 +1064,20 @@ async function supabaseAdminData(token) {
       total: Number(row.total) || 0,
       reference: row.notes || '',
       status: row.status || 'pendiente',
+      supplierSnapshot: supplierQuoteSnapshotsById.get(row.id) || null,
       createdAt: row.created_at
+    })),
+    supplierQuoteSnapshotsReady,
+    supplierMappings: (supplierMappings || []).map(row => ({
+      id: row.id,
+      buyerProductId: row.buyer_product_id,
+      supplierStoreId: row.supplier_store_id || '',
+      externalSupplierId: row.external_supplier_id || '',
+      supplierSku: row.supplier_product_sku || '',
+      source: row.fulfillment_source,
+      surcharge: Number(row.surcharge) || 0,
+      active: row.active === true,
+      updatedAt: row.updated_at || ''
     })),
     promotions: (promotions || []).map(row => ({
       id: row.id,
@@ -1190,8 +1260,18 @@ async function supabaseAdminData(token) {
       closingCash: row.closing_cash == null ? null : Number(row.closing_cash),
       expectedCash: row.expected_cash == null ? null : Number(row.expected_cash),
       difference: row.difference == null ? null : Number(row.difference),
+      reconciliation: cashReconciliationBySession[row.id] || null,
       openedAt: row.opened_at,
       closedAt: row.closed_at
+    })),
+    cashMovements: (cashMovements || []).map(row => ({
+      id: row.id,
+      locationId: row.location_id,
+      cashSessionId: row.cash_session_id,
+      type: row.movement_type,
+      amount: Number(row.amount) || 0,
+      reason: row.reason || '',
+      createdAt: row.created_at
     })),
     locations: (locations || []).map(row => ({
       id: row.id, label: row.label || '', address: row.address || '',
@@ -2205,6 +2285,29 @@ async function supabasePostAction(payload) {
       });
       return { id: result };
     }
+    case 'createSupplierSourcingQuote': {
+      const quote = payload.quote || {};
+      const result = await supabaseRequest('rpc/create_store_supplier_quote', {
+        method: 'POST', token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_mapping_id: quote.mappingId,
+          p_quantity: Number(quote.quantity),
+          p_sale_type: quote.saleType,
+          p_variant: quote.variant || 'Estándar',
+          p_customer_name: quote.customerName || '',
+          p_customer_phone: quote.customerPhone || ''
+        }
+      });
+      const row = Array.isArray(result) ? result[0] : result;
+      return row ? {
+        quoteId: row.quote_id,
+        quoteNumber: row.quote_number,
+        total: Number(row.total) || 0,
+        items: Array.isArray(row.quote_items) ? row.quote_items : [],
+        notes: row.notes || ''
+      } : null;
+    }
     case 'saveConfig': {
       const config = payload.config || {};
       let storeSelect = `stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,whatsapp,currency,public_payment_link`;
@@ -2348,6 +2451,24 @@ async function supabasePostAction(payload) {
         }
       });
       return { cashSession: Array.isArray(result) ? result[0] : result };
+    }
+    case 'registerCashMovement': {
+      const result = await supabaseRequest('rpc/register_store_cash_movement', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_id: storeId,
+          p_cash_session_id: payload.cashSessionId,
+          p_location_id: payload.locationId,
+          p_movement_type: payload.type,
+          p_amount: Number(payload.amount),
+          p_reason: String(payload.reason || '').trim(),
+          p_idempotency_key: payload.idempotencyKey
+        }
+      });
+      const movement = Array.isArray(result) ? result[0] : result;
+      if (!movement?.id) throw new Error('Supabase no confirmó el movimiento de caja.');
+      return { movementId: movement.id };
     }
     case 'closeCash': {
       await supabaseRequest('rpc/close_store_cash_session', {

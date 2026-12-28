@@ -1,0 +1,12 @@
+{
+  "name": "ntw-local-hardware-bridge",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs --config config.json",
+    "test": "node --test test/*.test.mjs"
+  }
+}
