@@ -287,8 +287,8 @@ function updateSeasonalPresentation() {
   if (seasonal.id) ribbon.dataset.season = seasonal.id;
   else delete ribbon.dataset.season;
   const accountRibbon = $('#account-seasonal-ribbon');
-  accountRibbon.textContent = seasonal.ribbon || '';
-  accountRibbon.hidden = !seasonal.ribbon;
+  accountRibbon.textContent = seasonal.title || '';
+  accountRibbon.hidden = !seasonal.title;
   accountRibbon.classList.toggle('is-year-end', seasonal.isYearEndClose);
   applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', theme);
   const badge = $('#store-seasonal-badge');

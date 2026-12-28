@@ -80,7 +80,7 @@ function calendarSeason(value) {
     const isYearEndClose = day >= 25;
     return {
       id: isYearEndClose ? 'year-end' : 'christmas',
-      title: isYearEndClose ? 'Fin de año' : 'Navidad',
+      title: isYearEndClose ? `Feliz Fin de Año ${year}` : 'Navidad',
       label: isYearEndClose ? 'FELIZ FIN DE AÑO' : 'TEMPORADA NAVIDAD',
       ribbon: isYearEndClose ? 'FELIZ FIN DE AÑO · COLOMBIA' : 'TEMPORADA NAVIDAD · COLOMBIA',
       motif: isYearEndClose ? 'year-end' : 'christmas',
@@ -91,7 +91,7 @@ function calendarSeason(value) {
   if (month === 1) {
     return {
       id: 'new-year',
-      title: 'Año Nuevo',
+      title: `Año Nuevo ${year}`,
       label: 'FELIZ AÑO NUEVO',
       ribbon: 'FELIZ AÑO NUEVO · COLOMBIA',
       motif: 'new-year',

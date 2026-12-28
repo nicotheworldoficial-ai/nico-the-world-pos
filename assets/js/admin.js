@@ -917,8 +917,8 @@ function syncSettingsPreview() {
   if (seasonal.id) $('#seasonal-ribbon').dataset.season = seasonal.id;
   else delete $('#seasonal-ribbon').dataset.season;
   const adminRibbon = $('#admin-seasonal-ribbon');
-  adminRibbon.textContent = seasonal.ribbon || '';
-  adminRibbon.hidden = !seasonal.ribbon;
+  adminRibbon.textContent = seasonal.title || '';
+  adminRibbon.hidden = !seasonal.title;
   adminRibbon.classList.toggle('is-year-end', seasonal.isYearEndClose);
   applyBrandContrast(primary, accent, theme);
   $('#store-preview-name').textContent = form.elements.storeName.value || 'Mi tienda';
@@ -1384,8 +1384,8 @@ function init() {
   if (defaultSeason.id) $('#seasonal-ribbon').dataset.season = defaultSeason.id;
   else delete $('#seasonal-ribbon').dataset.season;
   const defaultAdminRibbon = $('#admin-seasonal-ribbon');
-  defaultAdminRibbon.textContent = defaultSeason.ribbon || '';
-  defaultAdminRibbon.hidden = !defaultSeason.ribbon;
+  defaultAdminRibbon.textContent = defaultSeason.title || '';
+  defaultAdminRibbon.hidden = !defaultSeason.title;
   $('#demo-login-note').classList.add('hidden');
   const recoveryParams = new URLSearchParams(location.hash.slice(1));
   const queryParams = new URLSearchParams(location.search);
