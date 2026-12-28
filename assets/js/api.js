@@ -585,6 +585,10 @@ async function supabasePublicData(tenantSlug) {
     method: 'POST',
     body: { p_store_slug: slug }
   });
+  const upcomingRows = await supabaseRequest('rpc/get_public_upcoming_items', {
+    method: 'POST',
+    body: { p_store_slug: slug }
+  });
   const commercial = Array.isArray(commercialRows) ? commercialRows[0] : commercialRows;
   if (!commercial) throw new Error('No se pudo cargar la configuración comercial pública.');
   const casePrices = commercial.case_prices && typeof commercial.case_prices === 'object'
@@ -630,6 +634,12 @@ async function supabasePublicData(tenantSlug) {
   return {
     ok: true,
     products,
+    upcomingItems: (upcomingRows || []).map(row => ({
+      name: row.name, brand: row.brand || '', category: row.category || '',
+      mediaType: row.media_type, mediaUrl: row.media_url || '',
+      posterUrl: row.poster_url || '',
+      expectedDate: row.expected_date || '', locationLabel: row.location_label || ''
+    })),
     config: {
       ...publicConfig(first),
       allowRetailSales: commercial.allow_retail_sales === true,
@@ -717,7 +727,7 @@ async function supabaseAdminData(token) {
   const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
   const canManageFinance = ['owner', 'admin'].includes(context.membership.role);
   const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
-  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications, expenses, purchases, team] = await Promise.all([
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications, expenses, purchases, team, locations, transfers, transferItems, upcomingItems, locationMovements] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
@@ -778,7 +788,16 @@ async function supabaseAdminData(token) {
     }).catch(error => {
       if (isMissingFunctionError(error, 'get_store_team_members')) return [];
       throw error;
-    })
+    }),
+    supabaseRequest('rpc/get_store_locations', {
+      method: 'POST', token, body: { p_store_slug: context.store.slug }
+    }),
+    supabaseRequest(`store_location_transfers?select=*&store_id=eq.${storeId}&order=requested_at.desc&limit=100`, { token }),
+    supabaseRequest(`store_location_transfer_items?select=*&store_id=eq.${storeId}`, { token }),
+    supabaseRequest('rpc/get_store_upcoming_items', {
+      method: 'POST', token, body: { p_store_slug: context.store.slug }
+    }),
+    supabaseRequest(`store_location_inventory_movements?select=id,location_id,sku,movement_type,quantity_change,balance_after,detail,created_at&store_id=eq.${storeId}&order=created_at.desc&limit=1000`, { token })
   ]);
 
   const mappedProducts = (products || []).map(row => {
@@ -812,11 +831,23 @@ async function supabaseAdminData(token) {
       status: row.status || 'Activo'
     };
   });
+  const mappedLocationInventory = Object.fromEntries(await Promise.all((locations || [])
+    .filter(location => location.active)
+    .map(async location => {
+      const rows = await supabaseRequest('rpc/get_store_location_inventory', {
+        method: 'POST', token,
+        body: { p_store_slug: context.store.slug, p_location_id: location.id }
+      });
+      return [location.id, Object.fromEntries((rows || []).map(row => [row.sku, Number(row.quantity) || 0]))];
+    })));
 
   const mappedSales = (sales || []).map(row => ({
     id: row.sale_number,
     saleId: row.sale_number,
     cashSessionId: row.cash_session_id,
+    locationId: row.location_id || '',
+    fulfillmentLocationId: row.fulfillment_location_id || row.location_id || '',
+    fulfillmentStatus: row.fulfillment_status || 'completado',
     date: row.created_at,
     customer: row.customer_name || 'Venta mostrador',
     phone: row.customer_phone || '',
@@ -865,7 +896,11 @@ async function supabaseAdminData(token) {
     date: row.created_at,
     amount: Number(row.amount) || 0,
     method: row.method,
-    remaining: Number(row.remaining_balance) || 0
+    remaining: Number(row.remaining_balance) || 0,
+    status: row.status || 'conciliado',
+    reference: row.payment_reference || '',
+    providerProfile: row.provider_profile || '',
+    voucherUrl: row.voucher_url || ''
   }));
 
   const mappedMovements = (movements || []).map(row => ({
@@ -875,7 +910,14 @@ async function supabaseAdminData(token) {
     product: row.product_name || '',
     quantity: Number(row.quantity_change) || 0,
     detail: row.detail || ''
-  }));
+  })).concat((locationMovements || []).map(row => ({
+    date: row.created_at,
+    type: row.movement_type,
+    sku: row.sku || '',
+    product: '',
+    quantity: Number(row.quantity_change) || 0,
+    detail: `${(locations || []).find(location => location.id === row.location_id)?.label || 'Sede'} · saldo ${Number(row.balance_after) || 0}${row.detail ? ` · ${row.detail}` : ''}`
+  })));
 
   const store = context.store;
   const themeSetting = parseStoreTheme(store.theme);
@@ -997,6 +1039,22 @@ async function supabaseAdminData(token) {
       active: row.active === true,
       createdAt: row.created_at || ''
     })),
+    locationInventory: mappedLocationInventory,
+    transfers: (transfers || []).map(row => ({
+      id: row.id, sourceLocationId: row.source_location_id, destinationLocationId: row.destination_location_id,
+      status: row.status, totalValue: Number(row.total_value) || 0, note: row.note || '',
+      requestedAt: row.requested_at,
+      items: (transferItems || []).filter(item => item.transfer_id === row.id).map(item => ({
+        sku: item.sku, name: item.product_name, quantity: Number(item.quantity) || 0
+      }))
+    })),
+    upcomingItems: (upcomingItems || []).map(row => ({
+      id: row.id, name: row.name, brand: row.brand || '', category: row.category || '',
+      mediaType: row.media_type, mediaUrl: row.media_url || '', expectedDate: row.expected_date || '',
+      posterUrl: row.poster_url || '',
+      destinationLocationId: row.destination_location_id || '', active: row.active === true,
+      showInStorefront: row.show_in_storefront === true
+    })),
     couriers: (couriers || []).map(row => ({
       id: row.id,
       userId: row.user_id || '',
@@ -1078,6 +1136,7 @@ async function supabaseAdminData(token) {
       receivedUnits: Number(row.received_units) || 0,
       totalCost: Number(row.purchase_total) || 0,
       unitCost: Number(row.unit_cost_calculated) || 0,
+      locationId: row.location_id || '',
       inventoryImpact: row.inventory_impact === true,
       expenseId: row.expense_id || '',
       createdAt: row.created_at
@@ -1120,12 +1179,17 @@ async function supabaseAdminData(token) {
     cashSessions: (cashSessions || []).map(row => ({
       id: row.id,
       status: row.status,
+      locationId: row.location_id || '',
       openingCash: Number(row.opening_cash) || 0,
       closingCash: row.closing_cash == null ? null : Number(row.closing_cash),
       expectedCash: row.expected_cash == null ? null : Number(row.expected_cash),
       difference: row.difference == null ? null : Number(row.difference),
       openedAt: row.opened_at,
       closedAt: row.closed_at
+    })),
+    locations: (locations || []).map(row => ({
+      id: row.id, label: row.label || '', address: row.address || '',
+      isDefault: row.is_default === true, active: row.active === true
     })),
     config,
     role: context.membership.role,
@@ -1777,7 +1841,8 @@ async function supabasePostAction(payload) {
           p_cash_outflow: purchase.cashOutflow === true,
           p_cash_session_id: purchase.cashSessionId || null,
           p_supplier: String(purchase.supplier || '').trim(),
-          p_payment_method: String(purchase.paymentMethod || 'Transferencia')
+          p_payment_method: String(purchase.paymentMethod || 'Transferencia'),
+          p_location_id: purchase.locationId || null
         }
       });
       const row = Array.isArray(rows) ? rows[0] : rows;
@@ -2047,27 +2112,92 @@ async function supabasePostAction(payload) {
       const client = customers?.[0];
       if (!client) throw new Error('Cliente no encontrado.');
       const amount = Number(payload.amount) || 0;
-      const remaining = Number(client.balance) - amount;
-      if (amount <= 0 || remaining < 0) throw new Error('Monto de abono no válido.');
-      await supabaseRequest(`customers?store_id=eq.${storeId}&id=eq.${client.id}`, {
-        method: 'PATCH',
-        token: payload.token,
-        headersExtra: { Prefer: 'return=minimal' },
-        body: { balance: remaining }
-      });
-      const payments = await supabaseRequest('payments?select=*', {
+      if (amount <= 0 || amount > Number(client.balance)) throw new Error('Monto de abono no válido.');
+      const payment = await supabaseRequest('rpc/record_store_credit_payment', {
         method: 'POST',
         token: payload.token,
-        headersExtra: { Prefer: 'return=representation' },
-        body: [{
-          store_id: storeId,
-          customer_id: client.id,
-          amount,
-          method: payload.method,
-          remaining_balance: remaining
-        }]
+        body: {
+          p_store_slug: context.store.slug, p_customer_id: client.id, p_amount: amount,
+          p_method: payload.method, p_reference: payload.reference || '', p_voucher_url: payload.voucherUrl || ''
+        }
       });
-      return { id: payments?.[0]?.id, client: client.name, phone: client.phone || '', amount, remaining };
+      return {
+        id: payment?.id, client: client.name, phone: client.phone || '', amount,
+        remaining: Number(payment?.remaining_balance) || Number(client.balance), status: payment?.status
+      };
+    }
+    case 'setPaymentStatus':
+      await supabaseRequest('rpc/set_store_payment_status', {
+        method: 'POST', token: payload.token,
+        body: { p_payment_id: payload.paymentId, p_status: payload.status }
+      });
+      return { updated: true };
+    case 'updateSaleFulfillment':
+      await supabaseRequest('rpc/update_store_sale_fulfillment', {
+        method: 'POST', token: payload.token,
+        body: { p_sale_id: payload.saleId, p_status: payload.status }
+      });
+      return { updated: true };
+    case 'requestLocationTransfer': {
+      const result = await supabaseRequest('rpc/request_store_location_transfer', {
+        method: 'POST', token: payload.token,
+        body: {
+          p_store_slug: context.store.slug, p_source_location_id: payload.sourceLocationId,
+          p_destination_location_id: payload.destinationLocationId, p_items: payload.items,
+          p_note: payload.note || ''
+        }
+      });
+      return { id: result };
+    }
+    case 'approveLocationTransfer':
+    case 'receiveLocationTransfer':
+      await supabaseRequest(`rpc/${payload.action === 'approveLocationTransfer' ? 'approve' : 'receive'}_store_location_transfer`, {
+        method: 'POST', token: payload.token, body: { p_transfer_id: payload.transferId }
+      });
+      return { updated: true };
+    case 'adjustLocationInventory':
+      await supabaseRequest('rpc/adjust_store_location_inventory', {
+        method: 'POST', token: payload.token,
+        body: {
+          p_store_slug: context.store.slug, p_location_id: payload.locationId,
+          p_sku: payload.sku, p_quantity: Number(payload.quantity),
+          p_detail: payload.detail || 'Ajuste desde POS'
+        }
+      });
+      return { adjusted: true };
+    case 'saveUpcomingItem': {
+      const item = payload.item || {};
+      const result = await supabaseRequest('rpc/save_store_upcoming_item', {
+        method: 'POST', token: payload.token,
+        body: {
+          p_store_slug: context.store.slug, p_id: item.id || null, p_name: item.name,
+          p_brand: item.brand || '', p_category: item.category || '', p_media_type: item.mediaType || 'image',
+          p_media_url: item.mediaUrl || '', p_poster_url: item.posterUrl || '', p_expected_date: item.expectedDate || null,
+          p_destination_location_id: item.destinationLocationId || null,
+          p_active: item.active === true, p_show_in_storefront: item.showInStorefront === true
+        }
+      });
+      return { id: result };
+    }
+    case 'deleteUpcomingItem':
+      await supabaseRequest('rpc/delete_store_upcoming_item', {
+        method: 'POST', token: payload.token,
+        body: { p_store_slug: context.store.slug, p_id: payload.id }
+      });
+      return { deleted: true };
+    case 'saveSupplierProductMapping': {
+      const mapping = payload.mapping || {};
+      const result = await supabaseRequest('rpc/save_store_supplier_product_mapping', {
+        method: 'POST', token: payload.token,
+        body: {
+          p_store_slug: context.store.slug, p_buyer_sku: mapping.buyerSku,
+          p_source: mapping.source, p_supplier_store_id: mapping.supplierStoreId || null,
+          p_external_supplier_id: mapping.externalSupplierId || null,
+          p_supplier_sku: mapping.supplierSku, p_surcharge: Number(mapping.surcharge) || 0,
+          p_active: mapping.active !== false
+        }
+      });
+      return { id: result };
     }
     case 'saveConfig': {
       const config = payload.config || {};
@@ -2207,24 +2337,21 @@ async function supabasePostAction(payload) {
         token: payload.token,
         body: {
           p_store_id: storeId,
-          p_opening_cash: Number(payload.openingCash) || 0
+          p_opening_cash: Number(payload.openingCash) || 0,
+          p_location_id: payload.locationId
         }
       });
       return { cashSession: Array.isArray(result) ? result[0] : result };
     }
     case 'closeCash': {
-      const userId = await supabaseUser(payload.token).then(user => user.id);
-      await supabaseRequest(`cash_sessions?store_id=eq.${storeId}&id=eq.${payload.cashSessionId}`, {
-        method: 'PATCH',
+      await supabaseRequest('rpc/close_store_cash_session', {
+        method: 'POST',
         token: payload.token,
-        headersExtra: { Prefer: 'return=minimal' },
         body: {
-          closed_by: userId,
-          closing_cash: Number(payload.closingCash) || 0,
-          expected_cash: Number(payload.expectedCash) || 0,
-          difference: Number(payload.closingCash) - Number(payload.expectedCash),
-          status: 'closed',
-          closed_at: new Date().toISOString()
+          p_store_id: storeId,
+          p_cash_session_id: payload.cashSessionId,
+          p_closing_cash: Number(payload.closingCash) || 0,
+          p_expected_cash: Number(payload.expectedCash) || 0
         }
       });
       return { closed: true };
@@ -2239,7 +2366,14 @@ async function supabasePostAction(payload) {
           p_sale_type: payload.saleType,
           p_payment_method: payload.paymentMethod,
           p_items: payload.items,
-          p_cash_session_id: payload.cashSessionId || null
+          p_cash_session_id: payload.cashSessionId || null,
+          p_location_id: payload.locationId,
+          p_fulfillment_location_id: payload.fulfillmentLocationId,
+          p_payment_metadata: {
+            reference: String(payload.paymentReference || '').trim(),
+            provider_profile: String(payload.providerProfile || '').trim(),
+            voucher_url: String(payload.voucherUrl || '').trim()
+          }
         }
       });
       return {

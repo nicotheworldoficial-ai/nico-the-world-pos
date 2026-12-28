@@ -23,6 +23,7 @@ Google Sheets y Apps Script ya no son el motor activo; cualquier copia heredada 
 - `supabase/migrations/20261228104446_store_pickup_profile_customer_tracking.sql`: sedes, perfil comercial, checkout con ubicación, pagos y tracking por pedido.
 - `supabase/migrations/20261228132000_store_commercial_modes_promotions_purchases.sql`: modalidades comerciales, precios por caja, snapshots, compras y validación de cotizaciones.
 - `supabase/migrations/20261228140000_product_metadata_print_pwa.sql`: atributos multi-rubro por producto, garantía congelada en líneas de venta y catálogo público sin campos internos.
+- `supabase/migrations/20261228150000_location_inventory_pos_payments.sql`: inventario/kardex por sede, caja y venta vinculadas a sede, traslados, pagos manuales y próximos ingresos.
 - `supabase/`: tablas `stores`, `store_members`, `products`, `customers`, `cash_sessions`, `sales`, `sale_items`, `payments` e `inventory_movements`.
 - `service-worker.js` y `assets/js/pwa.js`: instalación PWA y caché limitada a recursos estáticos; Auth y API de Supabase nunca se cachean.
 - `docs/hardware-bridge.md`: requisitos de seguridad y operación para una futura integración con puente local ESC/POS.
@@ -78,3 +79,5 @@ La migración `20261228132000_store_commercial_modes_promotions_purchases.sql` a
 La migración `20261228140000_product_metadata_print_pwa.sql` agrega barcode único por tienda, garantía, puffs/capacidad, volumen, lote y serial/IMEI. El serial permanece privado; el catálogo solo expone atributos comerciales permitidos. Ejecutarla en Supabase Studio → SQL Editor antes de usar los campos nuevos del formulario. También amplía el contrato de `get_public_catalog`; no requiere desplegar Edge Functions.
 
 La PWA conserva únicamente archivos estáticos del mismo origen y no almacena respuestas de Auth, REST ni Functions. Los recibos pueden usar perfil de 58 mm u 80 mm desde `Mi Recibo`; si la impresora o el navegador ignoran el tamaño de página CSS, seleccionar el rollo correcto en el controlador. El puente ESC/POS local no se instala automáticamente: requiere un instalador local y un contrato de impresión seguro, descritos en `docs/hardware-bridge.md`.
+
+La migración `20261228150000_location_inventory_pos_payments.sql` agrega existencias y kardex por sede con backfill idempotente, caja/ventas atadas a sedes, traslados y despacho entre sedes, conciliación de pagos manuales y próximos ingresos. También asigna cada compra por lote a una sede, en vez de asumir la sede principal. Ejecutarla en Supabase Studio → SQL Editor después de `20261228140000_product_metadata_print_pwa.sql` y antes de publicar este frontend. No se modificaron ni se requieren redesplegar Edge Functions.

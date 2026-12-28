@@ -14,4 +14,6 @@ No se incluye ni se despliega un servicio local: una página estática no puede 
 - No recibir contraseñas, tokens Supabase, datos de tarjeta ni comprobantes de pago.
 - Permitir el flujo normal de impresión del navegador cuando el puente no esté disponible.
 
-Se requiere una impresora térmica ESC/POS conectada al equipo y un instalador firmado para el sistema operativo objetivo. La impresión desde navegador es compatible sin hardware adicional más allá de la impresora.
+El panel cuenta con un cliente de referencia que solo intenta los orígenes fijos `127.0.0.1:8765` y `localhost:8765`, usa `credentials: omit`, limita la espera y solo envía líneas, cantidades y total de venta. Imprimir por el puente es una acción independiente; abrir el cajón exige un botón propio y nunca se ejecuta automáticamente al cobrar. El puente debe implementar `POST /v1/print` y `POST /v1/cash-drawer/open` con CORS/origen validado. Si la impresión del puente falla o no está encendido, se usa el diálogo web configurado a 58/80 mm.
+
+Se requiere una impresora térmica ESC/POS y cajón monedero compatible conectados al equipo, además de un instalador local firmado para el sistema operativo objetivo. El repositorio incluye el cliente web, no el daemon/instalador que accede a los puertos USB/serial; no se puede imprimir ni abrir físicamente el cajón hasta instalar ese componente de confianza.

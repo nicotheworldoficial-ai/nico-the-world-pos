@@ -1,9 +1,10 @@
 import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail } from './api.js';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js';
+import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null, cashSessionId: '', privateVisible: true };
+const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true };
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
@@ -221,15 +222,41 @@ function activeTab(name) {
   if (name === 'finances') renderFinanceOverview();
   if (name === 'team') renderTeam();
 }
-function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], pickupPoints: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
+function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], upcomingItems: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
 function renderCashSession() {
-  const open = (currentData().cashSessions || []).find(session => session.status === 'open');
+  const locations = (currentData().locations || []).filter(location => location.active);
+  if (!locations.some(location => location.id === state.selectedLocationId)) {
+    state.selectedLocationId = locations.find(location => location.isDefault)?.id || locations[0]?.id || '';
+  }
+  if (!locations.some(location => location.id === state.fulfillmentLocationId)) {
+    state.fulfillmentLocationId = state.selectedLocationId;
+  }
+  const options = locations.map(location => `<option value="${esc(location.id)}">${esc(location.label)}</option>`).join('');
+  ['#cash-location', '#pos-location'].forEach(selector => {
+    const select = $(selector);
+    if (!select) return;
+    select.innerHTML = options || '<option value="">No hay sedes activas</option>';
+    select.value = state.selectedLocationId;
+    select.disabled = !locations.length;
+  });
+  const fulfillmentSelect = $('#pos-fulfillment-location');
+  if (fulfillmentSelect) {
+    fulfillmentSelect.innerHTML = options || '<option value="">No hay sedes activas</option>';
+    fulfillmentSelect.value = state.fulfillmentLocationId;
+    fulfillmentSelect.disabled = !locations.length;
+  }
+  const open = (currentData().cashSessions || []).find(session =>
+    session.status === 'open' && session.locationId === state.selectedLocationId
+  );
   state.cashSessionId = open?.id || '';
-  $('#cash-status').textContent = open ? `Caja abierta · ${fmtDate(open.openedAt)}` : 'Caja cerrada';
+  const selectedLocation = locations.find(location => location.id === state.selectedLocationId);
+  $('#cash-status').textContent = open
+    ? `Caja abierta · ${selectedLocation?.label || ''} · ${fmtDate(open.openedAt)}`
+    : `Caja cerrada · ${selectedLocation?.label || 'Selecciona una sede'}`;
   $('#pos-cash-guard')?.classList.toggle('hidden', Boolean(open));
   const submitSaleButton = $('#pos-form')?.querySelector('button[type="submit"]');
-  if (submitSaleButton) submitSaleButton.disabled = !open;
-  $('#cash-open').disabled = Boolean(open);
+  if (submitSaleButton) submitSaleButton.disabled = !open || !state.selectedLocationId;
+  $('#cash-open').disabled = Boolean(open) || !state.selectedLocationId;
   $('#cash-close').disabled = !open;
   $('#cash-opening').disabled = Boolean(open);
   $('#cash-closing').disabled = !open;
@@ -487,11 +514,13 @@ function renderTeam() {
 function renderInventory() {
   const query = $('#inventory-search').value.trim().toLocaleLowerCase('es');
   const products = currentData().products.filter(product => `${product.sku} ${product.barcode || ''} ${product.name} ${product.brand} ${product.category}`.toLocaleLowerCase('es').includes(query));
+  const locations = (currentData().locations || []).filter(location => location.active);
   $('#inventory-rows').innerHTML = products.map(product => {
     const profit = Number(product.wholesale) - Number(product.cost);
     const margin = Number(product.wholesale) > 0 ? Math.round(profit / Number(product.wholesale) * 100) : 0;
-    return `<tr><td><div class="product-cell">${product.image ? `<img class="thumb" src="${esc(product.image)}" alt="">` : '<span class="thumb">NTW</span>'}<span><b>${esc(product.name)}</b><small>${esc(product.sku)} · ${esc(product.brand)}</small></span></div></td><td><span class="stock-pill ${stockClass(product)}">${Number(product.stock)} / mín. ${Number(product.minStock)}</span></td><td>${money(product.cost)}</td><td>${money(product.wholesale)}</td><td>${money(profit)}</td><td>${margin}%</td><td><span class="status-pill ${product.status === 'Agotado' ? 'sold' : product.status === 'Oculto' ? 'hidden-status' : ''}">${esc(product.status)}</span></td><td><div class="row-actions"><button class="small-action" data-edit-product="${esc(product.sku)}">Editar</button><button class="small-action" data-status-product="${esc(product.sku)}" data-next-status="${product.status === 'Activo' ? 'Agotado' : 'Activo'}">${product.status === 'Activo' ? 'Agotar' : 'Activar'}</button><button class="small-action" data-hide-product="${esc(product.sku)}" data-next-status="${product.status === 'Oculto' ? 'Activo' : 'Oculto'}">${product.status === 'Oculto' ? 'Mostrar' : 'Ocultar'}</button><button class="small-action" data-delete-product="${esc(product.sku)}">Borrar</button></div></td></tr>`;
-  }).join('') || '<tr><td colspan="8">No hay productos que coincidan.</td></tr>';
+    const byLocation = locations.map(location => `${esc(location.label)}: ${Number(currentData().locationInventory?.[location.id]?.[product.sku]) || 0}`).join('<br>');
+    return `<tr><td><div class="product-cell">${product.image ? `<img class="thumb" src="${esc(product.image)}" alt="">` : '<span class="thumb">NTW</span>'}<span><b>${esc(product.name)}</b><small>${esc(product.sku)} · ${esc(product.brand)}</small></span></div></td><td><span class="stock-pill ${stockClass(product)}">${Number(product.stock)} / mín. ${Number(product.minStock)}</span></td><td>${byLocation || '—'}</td><td>${money(product.cost)}</td><td>${money(product.wholesale)}</td><td>${money(profit)}</td><td>${margin}%</td><td><span class="status-pill ${product.status === 'Agotado' ? 'sold' : product.status === 'Oculto' ? 'hidden-status' : ''}">${esc(product.status)}</span></td><td><div class="row-actions"><button class="small-action" data-edit-product="${esc(product.sku)}">Editar</button><button class="small-action" data-status-product="${esc(product.sku)}" data-next-status="${product.status === 'Activo' ? 'Agotado' : 'Activo'}">${product.status === 'Activo' ? 'Agotar' : 'Activar'}</button><button class="small-action" data-hide-product="${esc(product.sku)}" data-next-status="${product.status === 'Oculto' ? 'Activo' : 'Oculto'}">${product.status === 'Oculto' ? 'Mostrar' : 'Ocultar'}</button><button class="small-action" data-delete-product="${esc(product.sku)}">Borrar</button></div></td></tr>`;
+  }).join('') || '<tr><td colspan="9">No hay productos que coincidan.</td></tr>';
 }
 function renderCredit() {
   const data = currentData();
@@ -506,7 +535,44 @@ function renderCredit() {
     const phone = quote.customerPhone || lead?.phone || '';
     return `<tr><td><b>${esc(quote.number)}</b>${quote.reference ? `<br><small>${esc(quote.reference)}</small>` : ''}</td><td>${esc(name)}${phone ? `<br><small>${esc(phone)}</small>` : ''}</td><td>${esc(quote.saleType)}</td><td>${esc(items)}</td><td>${money(quote.total)}</td><td><select data-quote-status="${esc(quote.id)}" aria-label="Estado de cotización"><option value="pendiente" ${quote.status === 'pendiente' ? 'selected' : ''}>Pendiente</option><option value="enviada_whatsapp" ${quote.status === 'enviada_whatsapp' ? 'selected' : ''}>Enviada por WhatsApp</option><option value="convertida" ${quote.status === 'convertida' ? 'selected' : ''}>Convertida</option></select></td><td>${fmtDate(quote.createdAt)}</td></tr>`;
   }).join('') || '<tr><td colspan="7">Aún no hay cotizaciones.</td></tr>';
-  $('#payment-rows').innerHTML = data.payments.slice(0, 12).map(payment => `<tr><td>${fmtDate(payment.date)}</td><td>${esc(payment.client)}</td><td>${money(payment.amount)}</td><td>${esc(payment.method)}</td><td>${money(payment.remaining)}</td></tr>`).join('') || '<tr><td colspan="5">Sin abonos registrados.</td></tr>';
+  $('#payment-rows').innerHTML = data.payments.slice(0, 12).map(payment => `<tr><td>${fmtDate(payment.date)}</td><td>${esc(payment.client)}</td><td>${money(payment.amount)}</td><td>${esc(payment.method)}${payment.reference ? `<small>Ref. ${esc(payment.reference)}</small>` : ''}${payment.voucherUrl ? `<a class="small-action" href="${esc(payment.voucherUrl)}" target="_blank" rel="noopener noreferrer">Voucher ↗</a>` : ''}</td><td>${money(payment.remaining)}</td><td><select data-payment-status="${esc(payment.id)}" ${['owner','admin'].includes(data.role) && payment.status === 'pendiente_verificacion' ? '' : 'disabled'}><option value="pendiente_verificacion" ${payment.status === 'pendiente_verificacion' ? 'selected' : ''}>Pendiente verificación</option><option value="conciliado" ${payment.status === 'conciliado' ? 'selected' : ''}>Conciliado</option><option value="anulado" ${payment.status === 'anulado' ? 'selected' : ''}>Anulado</option></select></td></tr>`).join('') || '<tr><td colspan="6">Sin abonos registrados.</td></tr>';
+}
+function renderLocationTransfers() {
+  const form = $('#location-transfer-form');
+  if (!form) return;
+  const locations = (currentData().locations || []).filter(location => location.active);
+  const locationOptions = '<option value="">Selecciona una sede</option>' + locations.map(location => `<option value="${esc(location.id)}">${esc(location.label)}</option>`).join('');
+  ['sourceLocation','destinationLocation'].forEach(name => {
+    const select = form.elements[name];
+    const previous = select.value;
+    select.innerHTML = locationOptions;
+    if (locations.some(location => location.id === previous)) select.value = previous;
+  });
+  const productSelect = form.elements.sku;
+  const previousSku = productSelect.value;
+  productSelect.innerHTML = '<option value="">Selecciona un producto</option>' + currentData().products.map(product => `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)}</option>`).join('');
+  if (currentData().products.some(product => product.sku === previousSku)) productSelect.value = previousSku;
+  const labels = new Map(locations.map(location => [location.id, location.label]));
+  const canApprove = ['owner','admin'].includes(currentData().role);
+  $('#location-transfer-rows').innerHTML = (currentData().transfers || []).map(transfer => {
+    const actions = transfer.status === 'requested' && canApprove
+      ? `<button class="small-action" data-approve-transfer="${esc(transfer.id)}">Aprobar / despachar</button>`
+      : transfer.status === 'in_transit'
+        ? `<button class="small-action" data-receive-transfer="${esc(transfer.id)}">Confirmar recepción</button>` : '';
+    return `<tr><td>${fmtDate(transfer.requestedAt)}<br><span class="status-pill">${esc(transfer.status)}</span></td><td>${esc(labels.get(transfer.sourceLocationId) || 'Sede')} → ${esc(labels.get(transfer.destinationLocationId) || 'Sede')}</td><td>${transfer.items.map(item => `${esc(item.name)} × ${item.quantity}`).join('<br>')}</td><td>${money(transfer.totalValue)}</td><td>${actions}</td></tr>`;
+  }).join('') || '<tr><td colspan="5">Sin traslados registrados.</td></tr>';
+}
+function renderUpcomingItems() {
+  const form = $('#upcoming-item-form');
+  if (!form) return;
+  const locations = (currentData().locations || []).filter(location => location.active);
+  const selected = form.elements.destinationLocation.value;
+  form.elements.destinationLocation.innerHTML = '<option value="">Sin sede asignada</option>' + locations.map(location => `<option value="${esc(location.id)}">${esc(location.label)}</option>`).join('');
+  if (locations.some(location => location.id === selected)) form.elements.destinationLocation.value = selected;
+  const labels = new Map(locations.map(location => [location.id, location.label]));
+  $('#upcoming-item-rows').innerHTML = (currentData().upcomingItems || []).map(item =>
+    `<tr><td><b>${esc(item.name)}</b><small>${esc(item.brand)} · ${esc(item.category)}</small>${item.posterUrl ? `<img class="thumb" src="${esc(item.posterUrl)}" alt="">` : ''}${item.mediaUrl ? `<a class="small-action" href="${esc(item.mediaUrl)}" target="_blank" rel="noopener noreferrer">Abrir ${item.mediaType} ↗</a>` : ''}</td><td>${item.expectedDate ? fmtDate(item.expectedDate) : 'Por confirmar'}</td><td>${esc(labels.get(item.destinationLocationId) || '—')}</td><td>${item.active && item.showInStorefront ? 'Visible' : 'Oculto'}</td><td><button class="small-action" data-edit-upcoming="${esc(item.id)}">Editar</button><button class="small-action" data-delete-upcoming="${esc(item.id)}">Eliminar</button></td></tr>`
+  ).join('') || '<tr><td colspan="5">Sin próximos ingresos publicados.</td></tr>';
 }
 function renderHistory() {
   const movements = currentData().movements;
@@ -526,16 +592,29 @@ function renderSalesHistory() {
   const sales = currentData().sales.filter(sale =>
     !query || `${sale.id} ${sale.customer} ${sale.method} ${sale.paymentStatus}`.toLocaleLowerCase('es').includes(query)
   );
-  $('#sales-rows').innerHTML = sales.map(sale => `<tr><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.method)} · ${esc(sale.paymentStatus)}</td><td>${money(sale.total)}</td><td>${money(sale.profit)}</td><td><button class="small-action" data-receipt="${esc(sale.id)}">Recibo</button></td></tr>`).join('') || '<tr><td colspan="7">Sin ventas para esta búsqueda.</td></tr>';
+  const locations = new Map((currentData().locations || []).map(location => [location.id, location.label]));
+  $('#sales-rows').innerHTML = sales.map(sale => {
+    const crossLocation = sale.locationId && sale.fulfillmentLocationId && sale.locationId !== sale.fulfillmentLocationId;
+    const fulfillmentOptions = sale.fulfillmentStatus === 'pendiente_despacho'
+      ? [['pendiente_despacho','Pendiente despacho'],['listo_retiro','Listo para retiro']]
+      : sale.fulfillmentStatus === 'listo_retiro'
+        ? [['listo_retiro','Listo para retiro'],['entregado','Entregado']]
+        : [[sale.fulfillmentStatus,'Entregado']];
+    const fulfillment = crossLocation
+      ? `<small>${esc(locations.get(sale.locationId) || 'Sede')} → ${esc(locations.get(sale.fulfillmentLocationId) || 'Sede')}</small><select data-sale-fulfillment="${esc(sale.id)}" ${sale.fulfillmentStatus === 'entregado' ? 'disabled' : ''}>${fulfillmentOptions.map(([value,label]) => `<option value="${value}" ${sale.fulfillmentStatus === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`
+      : esc(locations.get(sale.locationId) || '—');
+    return `<tr><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.method)} · ${esc(sale.paymentStatus)}</td><td>${money(sale.total)}</td><td>${money(sale.profit)}</td><td>${fulfillment}</td><td><button class="small-action" data-receipt="${esc(sale.id)}">Recibo</button></td></tr>`;
+  }).join('') || '<tr><td colspan="8">Sin ventas para esta búsqueda.</td></tr>';
 }
 function renderCreditSelect() {
   const clients = currentData().clients;
   $('#credit-client').innerHTML = '<option value="">Selecciona un cliente</option>' + clients.map(client => `<option value="${esc(client.id)}">${esc(client.name)} · saldo ${money(client.balance)}</option>`).join('');
 }
 function renderPosProducts() {
-  const products = currentData().products.filter(product => product.status === 'Activo' && Number(product.stock) > 0);
+  const locationInventory = currentData().locationInventory?.[state.fulfillmentLocationId] || {};
+  const products = currentData().products.filter(product => product.status === 'Activo' && Number(locationInventory[product.sku]) > 0);
   const old = $('#pos-product').value;
-  $('#pos-product').innerHTML = '<option value="">Selecciona un producto</option>' + products.map(product => `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)} · stock ${product.stock}</option>`).join('');
+  $('#pos-product').innerHTML = '<option value="">Selecciona un producto</option>' + products.map(product => `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)} · stock ${locationInventory[product.sku]}</option>`).join('');
   if (products.some(product => product.sku === old)) $('#pos-product').value = old;
   renderPosLines();
 }
@@ -548,7 +627,8 @@ function renderPosLines() {
     const product = products.find(row => row.sku === item.sku);
     if (!product) return '';
     const variants = variantsFor(product);
-    return `<div class="pos-line" data-pos-index="${index}"><span><b>${esc(product.name)}</b><br><small>${esc(product.sku)}</small></span><select data-pos-variant>${variants.map(variant => `<option ${variant === item.variant ? 'selected' : ''}>${esc(variant)}</option>`).join('') || '<option>Estándar</option>'}</select><input data-pos-quantity type="number" min="1" max="${product.stock}" value="${item.quantity}"><button type="button" class="small-action" data-pos-remove="${index}">×</button></div>`;
+    const quantityAvailable = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product.sku]) || 0;
+    return `<div class="pos-line" data-pos-index="${index}"><span><b>${esc(product.name)}</b><br><small>${esc(product.sku)} · ${quantityAvailable} en sede</small></span><select data-pos-variant>${variants.map(variant => `<option ${variant === item.variant ? 'selected' : ''}>${esc(variant)}</option>`).join('') || '<option>Estándar</option>'}</select><input data-pos-quantity type="number" min="1" max="${quantityAvailable}" value="${item.quantity}"><button type="button" class="small-action" data-pos-remove="${index}">×</button></div>`;
   }).join('') : '<p class="form-note">Agrega productos para iniciar la venta.</p>';
   calculatePosTotal();
 }
@@ -997,13 +1077,21 @@ function renderPurchaseHistory() {
   const form = $('#purchase-form');
   if (!form) return;
   const selectedSku = form.elements.sku.value;
+  const selectedLocation = form.elements.locationId.value;
   const products = currentData().products || [];
+  const locations = (currentData().locations || []).filter(location => location.active);
   form.elements.sku.innerHTML = '<option value="">Selecciona un producto</option>' + products.map(product =>
     `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)}</option>`
   ).join('');
   if (products.some(product => product.sku === selectedSku)) form.elements.sku.value = selectedSku;
+  form.elements.locationId.innerHTML = '<option value="">Selecciona una sede</option>' + locations.map(location =>
+    `<option value="${esc(location.id)}">${esc(location.label)}</option>`
+  ).join('');
+  if (locations.some(location => location.id === selectedLocation)) form.elements.locationId.value = selectedLocation;
+  else if (locations.length) form.elements.locationId.value = locations.find(location => location.isDefault)?.id || locations[0].id;
+  const locationLabels = new Map(locations.map(location => [location.id, location.label]));
   $('#purchase-rows').innerHTML = (currentData().purchases || []).map(purchase =>
-    `<tr><td>${fmtDate(purchase.createdAt)}</td><td>${esc(purchase.productName)} · ${esc(purchase.sku)}${purchase.supplier ? `<small>${esc(purchase.supplier)}</small>` : ''}</td><td>${esc(purchase.packLabel)} × ${purchase.packCount}</td><td>${purchase.receivedUnits}</td><td>${money(purchase.totalCost)}</td><td>${money(purchase.unitCost)}</td><td>${purchase.inventoryImpact ? 'Inventario actualizado' : 'Sin impacto'}${purchase.expenseId ? ' · gasto' : ''}</td></tr>`
+    `<tr><td>${fmtDate(purchase.createdAt)}</td><td>${esc(purchase.productName)} · ${esc(purchase.sku)}<small>${esc(locationLabels.get(purchase.locationId) || 'Sede')}</small>${purchase.supplier ? `<small>${esc(purchase.supplier)}</small>` : ''}</td><td>${esc(purchase.packLabel)} × ${purchase.packCount}</td><td>${purchase.receivedUnits}</td><td>${money(purchase.totalCost)}</td><td>${money(purchase.unitCost)}</td><td>${purchase.inventoryImpact ? 'Inventario actualizado' : 'Sin impacto'}${purchase.expenseId ? ' · gasto' : ''}</td></tr>`
   ).join('') || '<tr><td colspan="7">Aún no hay compras registradas.</td></tr>';
   updatePurchasePreview();
 }
@@ -1678,6 +1766,8 @@ async function refreshData() {
   renderDeliveryView();
   renderPurchaseHistory();
   renderProductShareOptions();
+  renderLocationTransfers();
+  renderUpcomingItems();
 }
 function openProduct(product) {
   const form = $('#product-form');
@@ -1833,7 +1923,7 @@ function receiptMarkup(sale) {
     <h3>Venta registrada ✓</h3><p><b>${esc(sale.saleId || sale.id)}</b> · ${esc(sale.customer || 'Venta mostrador')}</p>
     ${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} · ${esc(item.packLabel || 'Unidad')}${item.promoTag ? ` · ${esc(item.promoTag)}` : ''} × ${item.quantity} = ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}${item.warrantyMonthsSnapshot ? ` · Garantía ${Number(item.warrantyMonthsSnapshot)} meses` : ' · Sin garantía'}${item.warrantyNotesSnapshot ? ` (${esc(item.warrantyNotesSnapshot)})` : ''}</p>`).join('')}
     <p><b>Total ${money(sale.total)}</b></p><p class="receipt-internal">Ganancia interna: ${money(sale.profit)}</p>
-    <div class="receipt-actions"><button class="button button-outline" id="receipt-print">Imprimir recibo</button><button class="button button-outline" id="receipt-whatsapp">Enviar recibo por WhatsApp ↗</button></div>`;
+    <div class="receipt-actions"><button class="button button-outline" id="receipt-print">Imprimir recibo</button><button class="button button-outline" id="receipt-bridge-print">Imprimir en térmica ↗</button><button class="button button-outline" id="receipt-open-drawer">Abrir cajón ↗</button><button class="button button-outline" id="receipt-whatsapp">Enviar recibo por WhatsApp ↗</button></div>`;
 }
 function sendReceipt(sale) {
   const phone = String(sale.phone || '').replace(/\D/g, '');
@@ -2125,6 +2215,13 @@ function init() {
       $('#purchase-status').textContent = 'Abre una caja antes de registrar una salida de efectivo.';
       return toast('Abre una caja antes de registrar la salida.');
     }
+    if (cashOutflow) {
+      const session = (currentData().cashSessions || []).find(row => row.id === state.cashSessionId);
+      if (session?.locationId && session.locationId !== fields.locationId) {
+        $('#purchase-status').textContent = 'La caja abierta debe pertenecer a la misma sede del ingreso.';
+        return toast('Selecciona la sede de la caja abierta para esta compra.');
+      }
+    }
     if (cashOutflow && !form.elements.recordExpense.checked) {
       $('#purchase-status').textContent = 'La salida de caja requiere registrar también el gasto de compra.';
       return toast('Activa “Registrar compra en Finanzas” para descontar caja.');
@@ -2140,6 +2237,7 @@ function init() {
         recordExpense: form.elements.recordExpense.checked,
         cashOutflow,
         cashSessionId: cashOutflow ? state.cashSessionId : null,
+        locationId: fields.locationId,
         paymentMethod: fields.paymentMethod
       } });
       form.reset();
@@ -2156,12 +2254,19 @@ function init() {
     if (!adjust) return;
     const product = currentData().products.find(item => item.sku === adjust.dataset.adjustStock);
     if (!product) return;
-    const value = prompt(`Stock actual de ${product.name}:`, String(product.stock));
+    const locations = (currentData().locations || []).filter(location => location.active);
+    if (!locations.length) return toast('Esta tienda no tiene sedes activas.');
+    const choices = locations.map((location, index) => `${index + 1}. ${location.label} (${Number(currentData().locationInventory?.[location.id]?.[product.sku]) || 0})`).join('\n');
+    const locationChoice = Number(prompt(`Selecciona sede para ${product.name}:\n${choices}`, '1'));
+    const location = locations[locationChoice - 1];
+    if (!location) return toast('Sede no válida.');
+    const quantity = Number(currentData().locationInventory?.[location.id]?.[product.sku]) || 0;
+    const value = prompt(`Existencias en ${location.label} para ${product.name}:`, String(quantity));
     if (value === null || value.trim() === '') return;
     const stock = Number(value);
     if (!Number.isInteger(stock) || stock < 0) return toast('Ingresa una cantidad válida.');
     await withBusy(adjust, async () => {
-      await mutate({ action: 'saveProduct', product: { ...product, stock } });
+      await mutate({ action: 'adjustLocationInventory', locationId: location.id, sku: product.sku, quantity: stock });
       await refreshData();
       toast('Stock actualizado.');
     });
@@ -2246,7 +2351,8 @@ function init() {
   });
   $('#cash-open').addEventListener('click', async () => {
     await withBusy($('#cash-open'), async () => {
-      await mutate({ action: 'openCash', openingCash: Number($('#cash-opening').value) || 0 });
+      if (!state.selectedLocationId) throw new Error('Selecciona una sede activa para abrir caja.');
+      await mutate({ action: 'openCash', openingCash: Number($('#cash-opening').value) || 0, locationId: state.selectedLocationId });
       await refreshData();
       toast('Caja abierta.');
     });
@@ -2267,6 +2373,130 @@ function init() {
   $('#cash-closing').addEventListener('input', () => {
     const expected = Number($('#cash-expected').textContent.replace(/\D/g, '')) || 0;
     $('#cash-difference').textContent = money((Number($('#cash-closing').value) || 0) - expected);
+  });
+  $('#location-transfer-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit]'), async () => {
+      const sourceLocationId = form.elements.sourceLocation.value;
+      const destinationLocationId = form.elements.destinationLocation.value;
+      if (!sourceLocationId || !destinationLocationId || sourceLocationId === destinationLocationId) {
+        throw new Error('Selecciona dos sedes activas diferentes.');
+      }
+      await mutate({
+        action: 'requestLocationTransfer', sourceLocationId, destinationLocationId,
+        items: [{ sku: form.elements.sku.value, quantity: Number(form.elements.quantity.value) }],
+        note: form.elements.note.value.trim()
+      });
+      form.reset();
+      await refreshData();
+      toast('Solicitud creada. La salida se registra cuando un administrador la apruebe.');
+    });
+  });
+  $('#location-transfer-rows')?.addEventListener('click', async event => {
+    const approve = event.target.closest('[data-approve-transfer]');
+    const receive = event.target.closest('[data-receive-transfer]');
+    const button = approve || receive;
+    if (!button) return;
+    await withBusy(button, async () => {
+      await mutate({
+        action: approve ? 'approveLocationTransfer' : 'receiveLocationTransfer',
+        transferId: button.dataset.approveTransfer || button.dataset.receiveTransfer
+      });
+      await refreshData();
+      toast(approve ? 'Salida registrada; traslado en tránsito.' : 'Traslado recibido y agregado al kardex de destino.');
+    });
+  });
+  $('#upcoming-item-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit]'), async () => {
+      await mutate({
+        action: 'saveUpcomingItem',
+        item: {
+          id: form.elements.id.value || null, name: form.elements.name.value.trim(),
+          brand: form.elements.brand.value.trim(), category: form.elements.category.value.trim(),
+          mediaType: form.elements.mediaType.value, mediaUrl: form.elements.mediaUrl.value.trim(),
+          posterUrl: form.elements.posterUrl.value.trim(),
+          expectedDate: form.elements.expectedDate.value || null,
+          destinationLocationId: form.elements.destinationLocation.value || null,
+          active: form.elements.active.checked, showInStorefront: form.elements.showInStorefront.checked
+        }
+      });
+      form.reset();
+      form.elements.active.checked = true;
+      $('#upcoming-item-status').textContent = 'Guardado. Este ingreso no modifica inventario ni se puede vender.';
+      await refreshData();
+      toast('Próximo ingreso guardado.');
+    });
+  });
+  $('#upcoming-item-rows')?.addEventListener('click', async event => {
+    const edit = event.target.closest('[data-edit-upcoming]');
+    const remove = event.target.closest('[data-delete-upcoming]');
+    const item = currentData().upcomingItems.find(row => row.id === (edit?.dataset.editUpcoming || remove?.dataset.deleteUpcoming));
+    if (!item) return;
+    if (edit) {
+      const form = $('#upcoming-item-form');
+      Object.entries({
+        id: item.id, name: item.name, brand: item.brand, category: item.category,
+        mediaType: item.mediaType, mediaUrl: item.mediaUrl, posterUrl: item.posterUrl, expectedDate: item.expectedDate,
+        destinationLocation: item.destinationLocationId
+      }).forEach(([name, value]) => { form.elements[name].value = value || ''; });
+      form.elements.active.checked = item.active;
+      form.elements.showInStorefront.checked = item.showInStorefront;
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (remove && confirm(`¿Eliminar el próximo ingreso ${item.name}?`)) {
+      await withBusy(remove, async () => {
+        await mutate({ action: 'deleteUpcomingItem', id: item.id });
+        await refreshData();
+        toast('Próximo ingreso eliminado.');
+      });
+    }
+  });
+  $('#payment-rows')?.addEventListener('change', async event => {
+    const select = event.target.closest('[data-payment-status]');
+    if (!select) return;
+    try {
+      await mutate({ action: 'setPaymentStatus', paymentId: select.dataset.paymentStatus, status: select.value });
+      await refreshData();
+      toast(select.value === 'conciliado' ? 'Pago conciliado.' : 'Pago anulado.');
+    } catch (error) {
+      toast(error.message);
+      await refreshData();
+    }
+  });
+  $('#sales-rows')?.addEventListener('change', async event => {
+    const select = event.target.closest('[data-sale-fulfillment]');
+    if (!select) return;
+    try {
+      await mutate({ action: 'updateSaleFulfillment', saleId: select.dataset.saleFulfillment, status: select.value });
+      await refreshData();
+      toast('Estado de despacho actualizado.');
+    } catch (error) {
+      toast(error.message);
+      await refreshData();
+    }
+  });
+  const onLocationChange = event => {
+    state.selectedLocationId = event.target.value;
+    sessionStorage.setItem('ntw-pos-location', state.selectedLocationId);
+    if ($('#cash-location')) $('#cash-location').value = state.selectedLocationId;
+    if ($('#pos-location')) $('#pos-location').value = state.selectedLocationId;
+    if (!currentData().locationInventory?.[state.fulfillmentLocationId]) {
+      state.fulfillmentLocationId = state.selectedLocationId;
+      $('#pos-fulfillment-location').value = state.fulfillmentLocationId;
+    }
+    renderCashSession();
+    renderPosProducts();
+  };
+  $('#cash-location')?.addEventListener('change', onLocationChange);
+  $('#pos-location')?.addEventListener('change', onLocationChange);
+  $('#pos-fulfillment-location')?.addEventListener('change', event => {
+    state.fulfillmentLocationId = event.target.value;
+    sessionStorage.setItem('ntw-pos-fulfillment-location', state.fulfillmentLocationId);
+    renderPosProducts();
   });
   $('#export-store-csv').addEventListener('click', () => exportStore('csv'));
   $('#export-store-xlsx').addEventListener('click', () => exportStore('xlsx'));
@@ -2375,13 +2605,19 @@ function init() {
   }));
   $('#pos-add').addEventListener('click', () => {
     const enteredSku = $('#pos-sku-entry').value.trim();
-    if (enteredSku) $('#pos-product').value = enteredSku;
+    if (enteredSku) {
+      const matched = currentData().products.find(item => item.sku.toLocaleUpperCase('es') === enteredSku.toLocaleUpperCase('es')
+        || String(item.barcode || '').toLocaleUpperCase('es') === enteredSku.toLocaleUpperCase('es'));
+      $('#pos-product').value = matched?.sku || '';
+    }
     const product = currentData().products.find(item => item.sku === $('#pos-product').value);
     if (!product) return toast('Selecciona un producto.');
+    const available = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product.sku]) || 0;
+    if (available < 1) return toast('Este producto no tiene existencias en la sede de despacho seleccionada.');
     const variant = variantsFor(product)[0] || 'Estándar';
     const existing = state.posItems.find(item => item.sku === product.sku && item.variant === variant);
     if (existing) {
-      if (existing.quantity >= product.stock) return toast('No hay suficiente stock.');
+      if (existing.quantity >= available) return toast('No hay suficiente stock en la sede de despacho.');
       existing.quantity++;
     } else state.posItems.push({ sku: product.sku, variant, quantity: 1 });
     $('#pos-sku-entry').value = '';
@@ -2389,7 +2625,7 @@ function init() {
   });
   $('#pos-sku-entry').addEventListener('input', event => {
     const sku = event.currentTarget.value.trim().toLocaleUpperCase('es');
-    const product = currentData().products.find(item => (item.sku.toLocaleUpperCase('es') === sku || String(item.barcode || '').toLocaleUpperCase('es') === sku) && Number(item.stock) > 0 && item.status === 'Activo');
+    const product = currentData().products.find(item => (item.sku.toLocaleUpperCase('es') === sku || String(item.barcode || '').toLocaleUpperCase('es') === sku) && Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[item.sku]) > 0 && item.status === 'Activo');
     if (product) $('#pos-product').value = product.sku;
   });
   $('#pos-sku-entry').addEventListener('keydown', event => {
@@ -2404,7 +2640,8 @@ function init() {
     const item = state.posItems[Number(line.dataset.posIndex)];
     if (event.target.matches('[data-pos-quantity]')) {
       const product = currentData().products.find(row => row.sku === item.sku);
-      item.quantity = Math.max(1, Math.min(Number(event.target.value) || 1, Number(product.stock)));
+      const available = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product?.sku]) || 0;
+      item.quantity = Math.max(1, Math.min(Number(event.target.value) || 1, available));
       event.target.value = String(item.quantity);
     }
     if (event.target.matches('[data-pos-variant]')) item.variant = event.target.value;
@@ -2424,6 +2661,13 @@ function init() {
   $('#pos-method').addEventListener('change', () => {
     const credit = $('#pos-method').value === 'Crédito';
     $('#credit-client-wrap').classList.toggle('hidden', !credit);
+    const manualReview = ['Tarjeta POS', 'QR', 'Transferencia', 'Nequi', 'Bancolombia'].includes($('#pos-method').value);
+    $('#payment-reference-wrap').classList.toggle('hidden', !manualReview);
+    $('#payment-voucher-wrap').classList.toggle('hidden', !manualReview);
+    $('#payment-provider-wrap').classList.toggle('hidden', $('#pos-method').value !== 'Tarjeta POS');
+    $('#payment-review-note').textContent = manualReview
+      ? 'El cobro se registra como pendiente de verificación; confirma el pago contra tu datáfono o comprobante antes de conciliar.'
+      : '';
     if (credit) renderCreditSelect();
   });
   $('#pos-form').addEventListener('submit', async event => {
@@ -2437,7 +2681,12 @@ function init() {
         customer: $('#pos-customer').value.trim() || 'Venta mostrador', phone: $('#pos-phone').value.trim(),
         clientId: paymentMethod === 'Crédito' ? $('#credit-client').value : '',
         items: state.posItems,
-        cashSessionId: state.cashSessionId
+        cashSessionId: state.cashSessionId,
+        locationId: state.selectedLocationId,
+        fulfillmentLocationId: state.fulfillmentLocationId,
+        paymentReference: $('#payment-reference').value,
+        providerProfile: $('#payment-provider-profile').value,
+        voucherUrl: $('#payment-voucher').value
       };
       if (!state.cashSessionId) throw new Error('Abre la caja antes de registrar una venta.');
       const sale = await mutate(request);
@@ -2460,11 +2709,31 @@ function init() {
       };
       $('#receipt').innerHTML = receiptMarkup(receipt);
       $('#receipt').classList.remove('hidden');
-      $('#receipt').onclick = click => {
+      $('#receipt').onclick = async click => {
         if (click.target.closest('#receipt-whatsapp')) sendReceipt(receipt);
         if (click.target.closest('#receipt-print')) {
           document.body.dataset.receiptPaperWidth = currentData().config.receiptSettings?.paperWidth || 'A4';
           window.print();
+        }
+        if (click.target.closest('#receipt-bridge-print')) {
+          document.body.dataset.receiptPaperWidth = currentData().config.receiptSettings?.paperWidth || 'A4';
+          try {
+            await tryPrintViaLocalBridge(receipt);
+            toast('Recibo enviado al puente local.');
+          } catch (error) {
+            console.warn('Impresión por puente no disponible; se abrirá la impresión web.', error);
+            toast(`${error.message} Se abrirá la impresión web.`);
+            window.print();
+          }
+        }
+        if (click.target.closest('#receipt-open-drawer')) {
+          if (!confirm('¿Enviar al puente local la orden para abrir el cajón monedero?')) return;
+          try {
+            await requestLocalCashDrawer();
+            toast('Orden de apertura enviada al puente local.');
+          } catch (error) {
+            toast(error.message);
+          }
         }
       };
       state.posItems = [];
@@ -2494,14 +2763,18 @@ function init() {
     if (payment) {
       const amount = Number(prompt(`Saldo pendiente: ${money(client.balance)}\nMonto del abono:`));
       if (!amount) return;
-      const method = prompt('Método: Efectivo, Nequi o Bancolombia', 'Efectivo');
+      const method = prompt('Método: Efectivo, Nequi, Bancolombia, Tarjeta POS, QR o Transferencia', 'Efectivo');
       if (!method) return;
-      const normalizedMethod = ['Efectivo', 'Nequi', 'Bancolombia'].find(value => value.toLocaleLowerCase('es') === method.trim().toLocaleLowerCase('es'));
-      if (!normalizedMethod) return toast('Método no válido. Usa Efectivo, Nequi o Bancolombia.');
+      const normalizedMethod = ['Efectivo', 'Nequi', 'Bancolombia', 'Tarjeta POS', 'QR', 'Transferencia'].find(value => value.toLocaleLowerCase('es') === method.trim().toLocaleLowerCase('es'));
+      if (!normalizedMethod) return toast('Método de abono no válido.');
+      const reference = normalizedMethod === 'Efectivo' ? '' : prompt('Referencia / autorización (opcional):', '') || '';
+      const voucherUrl = normalizedMethod === 'Efectivo' ? '' : prompt('Voucher HTTPS (opcional):', '') || '';
       await withBusy(payment, async () => {
-        const result = await mutate({ action: 'payment', clientId: client.id, amount, method: normalizedMethod });
+        const result = await mutate({ action: 'payment', clientId: client.id, amount, method: normalizedMethod, reference, voucherUrl });
         await refreshData();
-        toast(`Abono registrado. Saldo: ${money(result.remaining)}.`);
+        toast(result.status === 'pendiente_verificacion'
+          ? 'Abono registrado pendiente de verificación; el saldo se actualizará al conciliarlo.'
+          : `Abono registrado. Saldo: ${money(result.remaining)}.`);
       });
     }
     if (remind) {

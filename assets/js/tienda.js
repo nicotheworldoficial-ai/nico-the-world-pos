@@ -13,6 +13,7 @@ let lastQuoteText = '';
 let quoteReference = '';
 let products = [];
 let promotions = [];
+let upcomingItems = [];
 let deliveryZones = [];
 let pickupPoints = [];
 let customerLocation = null;
@@ -279,8 +280,20 @@ function renderMerchandisingSection(sectionId, listId, skus, eyebrow, title, upc
 function renderMerchandisingSections() {
   const sections = normalizePublicHomeContent(config.publicHomeContent).sections;
   renderMerchandisingSection('upcoming-section', 'upcoming-products', sections.upcomingSkus, 'PRÓXIMOS INGRESOS', 'Próximos ingresos', true);
+  if (upcomingItems.length) {
+    const list = $('#upcoming-products');
+    list.innerHTML = upcomingItems.map(item => {
+      const media = item.mediaType === 'video'
+        ? `${item.posterUrl ? `<img src="${esc(item.posterUrl)}" alt="${esc(item.name)}" loading="lazy">` : ''}${item.mediaUrl ? `<a class="small-action" href="${esc(item.mediaUrl)}" target="_blank" rel="noopener noreferrer">Ver video ↗</a>` : ''}`
+        : item.mediaUrl
+          ? `<img src="${esc(item.mediaUrl)}" alt="${esc(item.name)}" loading="lazy">`
+        : `<span class="merchandising-image-fallback">${esc(config.initials || 'NTW')}</span>`;
+      const arrival = item.expectedDate ? `Fecha estimada: ${esc(item.expectedDate)}` : 'Fecha estimada por confirmar';
+      return `<article class="merchandising-card">${media}<div><span class="eyebrow">PRÓXIMOS INGRESOS · NO DISPONIBLE PARA VENTA</span><h3>${esc(item.name)}</h3><p>${esc(item.brand || item.category || 'Producto')}${item.locationLabel ? ` · Destino: ${esc(item.locationLabel)}` : ''}</p><small>${arrival}</small></div></article>`;
+    }).join('');
+  }
   renderMerchandisingSection('featured-section', 'featured-products', sections.featuredSkus, 'SELECCIÓN DE LA TIENDA', 'Destacados / Más vendidos');
-  $('#upcoming-section').classList.toggle('hidden', !sections.showUpcoming || !products.some(product => sections.upcomingSkus.includes(product.sku)));
+  $('#upcoming-section').classList.toggle('hidden', !sections.showUpcoming || (!upcomingItems.length && !products.some(product => sections.upcomingSkus.includes(product.sku))));
   $('#featured-section').classList.toggle('hidden', !sections.showFeatured || !products.some(product => sections.featuredSkus.includes(product.sku)));
 }
 function promotionMediaMarkup(promotion) {
@@ -1363,6 +1376,7 @@ function init() {
   });
   getPublicData().then(data => {
     products = data.products;
+    upcomingItems = data.upcomingItems || [];
     config = data.config;
     loadStoreLocalData();
     formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 });
@@ -1389,6 +1403,7 @@ function init() {
     try {
       const data = await getPublicData();
       products = data.products;
+      upcomingItems = data.upcomingItems || [];
       config = data.config;
       loadStoreLocalData();
       formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 });

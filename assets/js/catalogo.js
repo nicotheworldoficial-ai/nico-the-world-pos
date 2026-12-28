@@ -5,6 +5,7 @@ import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience }
 const $ = selector => document.querySelector(selector);
 let products = [];
 let promotions = [];
+let upcomingItems = [];
 let config = {};
 let mode = 'wholesale';
 let layout = 'tarjetas-ntw';
@@ -239,8 +240,16 @@ function renderCatalogMerchandising(sectionId, listId, skus, upcoming = false) {
 function renderCatalogSections() {
   const sections = normalizePublicHomeContent(config.publicHomeContent).sections;
   renderCatalogMerchandising('catalog-upcoming-section', 'catalog-upcoming-products', sections.upcomingSkus, true);
+  if (upcomingItems.length) {
+    $('#catalog-upcoming-products').innerHTML = upcomingItems.map(item => {
+      const image = item.mediaType === 'video'
+        ? `${item.posterUrl ? `<img src="${esc(item.posterUrl)}" alt="${esc(item.name)}" loading="lazy">` : `<span class="merchandising-image-fallback">${esc(config.initials || 'NTW')}</span>`}${item.mediaUrl ? `<a class="small-action" href="${esc(item.mediaUrl)}" target="_blank" rel="noopener noreferrer">Ver video ↗</a>` : ''}`
+        : item.mediaUrl ? `<img src="${esc(item.mediaUrl)}" alt="${esc(item.name)}" loading="lazy">` : `<span class="merchandising-image-fallback">${esc(config.initials || 'NTW')}</span>`;
+      return `<article class="merchandising-card">${image}<div><span class="eyebrow">PRÓXIMOS INGRESOS · NO DISPONIBLE PARA VENTA</span><h3>${esc(item.name)}</h3><p>${esc(item.brand || item.category || 'Producto')}${item.locationLabel ? ` · Destino: ${esc(item.locationLabel)}` : ''}</p><small>${item.expectedDate ? `Fecha estimada: ${esc(item.expectedDate)}` : 'Fecha estimada por confirmar'}</small></div></article>`;
+    }).join('');
+  }
   renderCatalogMerchandising('catalog-featured-section', 'catalog-featured-products', sections.featuredSkus);
-  $('#catalog-upcoming-section').classList.toggle('hidden', !sections.showUpcoming || !products.some(product => sections.upcomingSkus.includes(product.sku)));
+  $('#catalog-upcoming-section').classList.toggle('hidden', !sections.showUpcoming || (!upcomingItems.length && !products.some(product => sections.upcomingSkus.includes(product.sku))));
   $('#catalog-featured-section').classList.toggle('hidden', !sections.showFeatured || !products.some(product => sections.featuredSkus.includes(product.sku)));
 }
 function renderCanvaCatalog() {
@@ -453,6 +462,7 @@ function init() {
       $('#catalog-content').classList.remove('hidden');
       const data = await getPublicData();
       products = data.products;
+      upcomingItems = data.upcomingItems || [];
       config = data.config;
       if (!['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(params.get('layout')) && ['tarjetas-ntw', 'tabla-mayorista', 'impresion'].includes(config.catalogLayout)) layout = config.catalogLayout;
       money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: config.currency || 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
