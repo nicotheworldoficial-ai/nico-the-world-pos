@@ -998,6 +998,28 @@ html[data-theme="oscuro"] .quote-total b { color: var(--brand-accent); }
 .courier-main,
 .tracking-main { width: min(900px, calc(100% - 24px)); min-height: 72vh; margin: 20px auto 50px; }
 .courier-login { width: min(440px, 100%); margin: 24px auto; }
+.courier-store-context {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+}
+.courier-store-context img {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: #fff;
+  padding: 3px;
+}
+.courier-store-context div { min-width: 0; display: grid; gap: 3px; }
+.courier-store-context strong { overflow-wrap: anywhere; font: 600 15px var(--display); }
+.courier-store-context small { color: var(--muted); font: 9px var(--mono); letter-spacing: .06em; }
 .courier-login h1,
 .tracking-card h1 { margin: 7px 0; font: 700 clamp(30px, 7vw, 44px)/1.1 var(--display); }
 .courier-login>p { color: var(--muted); font-size: 11px; }

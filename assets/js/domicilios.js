@@ -44,6 +44,28 @@ function applyCourierSeason(config = {}, promotions = []) {
   else delete document.body.dataset.motif;
   applySeasonalPresentation(config.seasonalPresentation);
 }
+function applyCourierBrand(config = {}) {
+  const fallbackName = storeSlug.split(/[-_]/).filter(Boolean).map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ') || 'Tienda';
+  const storeName = String(config.storeName || fallbackName).trim();
+  $('#courier-store-slug').textContent = storeName;
+  $('#courier-auth-store-name').textContent = storeName;
+  for (const image of [$('#courier-header-logo'), $('#courier-auth-logo')]) {
+    const source = String(config.logo || '').trim();
+    image.classList.add('hidden');
+    image.removeAttribute('src');
+    if (!source) continue;
+    try {
+      const logoUrl = new URL(source);
+      if (logoUrl.protocol !== 'https:') continue;
+      image.alt = `Logotipo de ${storeName}`;
+      image.onerror = () => image.classList.add('hidden');
+      image.src = logoUrl.href;
+      image.classList.remove('hidden');
+    } catch {
+      image.removeAttribute('src');
+    }
+  }
+}
 function trackingUrl(code) {
   const url = new URL('../seguimiento/', location.href);
   url.searchParams.set('codigo', code);
@@ -122,10 +144,13 @@ async function showApp(assignedDeliveries) {
   renderDeliveries();
 }
 function init() {
-  $('#courier-store-slug').textContent = `TIENDA · ${storeSlug}`;
+  applyCourierBrand();
   applyCourierSeason();
   Promise.all([getPublicData(storeSlug), getPublicPromotions(storeSlug)])
-    .then(([data, promotions]) => applyCourierSeason(data.config, promotions))
+    .then(([data, promotions]) => {
+      applyCourierBrand(data.config);
+      applyCourierSeason(data.config, promotions);
+    })
     .catch(error => console.warn('No se pudo cargar la presentación estacional del repartidor.', error));
   const authPanels = [...document.querySelectorAll('[data-courier-auth-panel]')];
   const authTabs = [...document.querySelectorAll('[data-courier-auth-tab]')];

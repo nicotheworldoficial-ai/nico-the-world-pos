@@ -51,11 +51,15 @@
 <body class="courier-page">
   <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW · OPERACIÓN DE ENTREGAS">NTW · OPERACIÓN DE ENTREGAS</span></div>
   <header class="site-header">
-    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b>DOMICILIOS</b><small id="courier-store-slug">TIENDA</small></span></a>
+    <a class="brand" href="../"><img class="brand-logo hidden" id="courier-header-logo" alt=""><span><b>DOMICILIOS</b><small id="courier-store-slug">TIENDA</small></span></a>
     <button class="small-action hidden" id="courier-logout" type="button">Cerrar sesión</button>
   </header>
   <main class="courier-main">
     <section class="courier-login panel-card" id="courier-login-panel">
+      <div class="courier-store-context">
+        <img class="hidden" id="courier-auth-logo" alt="">
+        <div><strong id="courier-auth-store-name">Tienda</strong><small>Acceso de domiciliario</small></div>
+      </div>
       <div class="eyebrow">ACCESO DE DOMICILIARIO</div>
       <h1>Mis entregas<span class="lime-period">.</span></h1>
       <p>Inicia sesión con la cuenta vinculada a tu perfil de domiciliario.</p>
@@ -85,7 +89,7 @@
         <button class="button button-lime full-button">Guardar contraseña nueva</button>
       </form>
       <p class="login-note" id="courier-login-note" role="status"></p>
-      <small class="form-note">Si aún no tienes cuenta, el administrador de la tienda debe crearla y vincular su UUID en el panel de Domiciliarios.</small>
+      <small class="form-note">Si recibiste un enlace de invitación, crea tu cuenta con ese correo. Si ya tienes cuenta, inicia sesión con el correo vinculado; no necesitas UUID ni códigos.</small>
     </section>
     <section class="hidden" id="courier-app">
       <div class="section-heading"><div><div class="eyebrow">ENTREGAS ASIGNADAS</div><h1>Ruta de hoy<span class="lime-period">.</span></h1></div><button class="button button-outline" id="courier-refresh" type="button">Actualizar ↻</button></div>
