@@ -579,8 +579,10 @@ $$;
 revoke all on function public.get_public_catalog(text) from public;
 grant execute on function public.get_public_catalog(text) to anon, authenticated;
 
--- Grants de tabla: las policies RLS siguen siendo la autoridad.
-grant usage on schema public to anon, authenticated;
+-- Los clientes siguen limitados por RLS; la Edge Function recibe lectura por columna.
+grant usage on schema public to anon, authenticated, service_role;
+grant select (id, slug, name, logo_url) on public.stores to service_role;
+grant select (store_id, user_id, role) on public.store_members to service_role;
 grant select on
   public.stores,
   public.store_members,
