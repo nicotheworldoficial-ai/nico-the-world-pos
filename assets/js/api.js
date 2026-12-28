@@ -1587,7 +1587,7 @@ async function supabasePostAction(payload) {
         });
       if (!rows?.length) throw new Error('Supabase no confirmó el registro del domiciliario.');
       const saved = rows[0];
-      if (courier.email) {
+      if (courier.email && courier.generateInvitation !== false) {
         const invitation = await supabaseRequest('rpc/create_courier_invitation', {
           method: 'POST',
           token: payload.token,
@@ -1598,6 +1598,35 @@ async function supabasePostAction(payload) {
         return { courier: saved, invitationToken: invitationRow.invite_token, invitationExpiresAt: invitationRow.expires_at };
       }
       return { courier: saved };
+    }
+    case 'deleteCourier': {
+      const courierId = String(payload.courierId || '').trim();
+      if (!courierId) throw new Error('Domiciliario no válido.');
+      let deliveryCount = 0;
+      let adjustmentCount = 0;
+      const deliveries = await supabaseRequest(`deliveries?store_id=eq.${storeId}&courier_id=eq.${encodeURIComponent(courierId)}&select=id&limit=1`, { token: payload.token });
+      deliveryCount = Array.isArray(deliveries) ? deliveries.length : 0;
+      try {
+        const adjustments = await supabaseRequest(`courier_settlement_adjustments?store_id=eq.${storeId}&courier_id=eq.${encodeURIComponent(courierId)}&select=id&limit=1`, { token: payload.token });
+        adjustmentCount = Array.isArray(adjustments) ? adjustments.length : 0;
+      } catch {
+        adjustmentCount = 0;
+      }
+      if (deliveryCount || adjustmentCount) {
+        await supabaseRequest(`couriers?store_id=eq.${storeId}&id=eq.${encodeURIComponent(courierId)}&select=*`, {
+          method: 'PATCH',
+          token: payload.token,
+          headersExtra: { Prefer: 'return=representation' },
+          body: { active: false }
+        });
+        return { archived: true };
+      }
+      await supabaseRequest(`couriers?store_id=eq.${storeId}&id=eq.${encodeURIComponent(courierId)}&select=*`, {
+        method: 'DELETE',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=minimal' }
+      });
+      return { deleted: true };
     }
     case 'updateDelivery': {
       const delivery = payload.delivery || {};

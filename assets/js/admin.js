@@ -753,7 +753,7 @@ function renderDeliveryZones() {
 }
 function renderCouriers() {
   $('#courier-rows').innerHTML = (currentData().couriers || []).map(courier =>
-    `<tr><td><b>${esc(courier.name)}</b></td><td>${esc(courier.phone || '—')}</td><td>${esc(courier.vehicle || '—')}</td><td><small>${esc(courier.userId || 'Sin vincular')}</small></td><td><span class="status-pill ${courier.active ? '' : 'hidden-status'}">${courier.active ? 'Activo' : 'Pausado'}</span></td><td><div class="row-actions"><button class="small-action" data-edit-courier="${esc(courier.id)}">Editar</button><button class="small-action" data-toggle-courier="${esc(courier.id)}">${courier.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
+    `<tr><td><b>${esc(courier.name)}</b></td><td>${esc(courier.phone || '—')}</td><td>${esc(courier.vehicle || '—')}</td><td><small>${esc(courier.userId || 'Sin vincular')}</small></td><td><span class="status-pill ${courier.active ? '' : 'hidden-status'}">${courier.active ? 'Activo' : 'Pausado'}</span></td><td><div class="row-actions"><button class="small-action" data-edit-courier="${esc(courier.id)}">Editar</button><button class="small-action" data-toggle-courier="${esc(courier.id)}">${courier.active ? 'Pausar' : 'Activar'}</button><button class="small-action" data-delete-courier="${esc(courier.id)}">Eliminar</button></div></td></tr>`
   ).join('') || '<tr><td colspan="6">No hay domiciliarios registrados.</td></tr>';
 }
 function deliveryTrackingUrl(code) {
@@ -1957,23 +1957,41 @@ function init() {
         vehicle: fields.vehicle.trim(),
         email: fields.email.trim(),
         userId: fields.userId.trim(),
-        active: form.elements.active.checked
+        active: form.elements.active.checked,
+        generateInvitation: false
       } });
-      let invitationLink = '';
-      if (result.invitationToken) {
-        const invitationUrl = new URL('../domicilios/', location.href);
-        invitationUrl.searchParams.set('tienda', currentData().config.slug || 'nico-the-world');
-        invitationUrl.searchParams.set('invite', result.invitationToken);
-        invitationLink = invitationUrl.href;
-        form.elements.invitationLink.value = invitationLink;
-      }
       form.reset();
       form.elements.id.value = '';
       form.elements.active.checked = true;
       form.querySelector('.courier-advanced')?.removeAttribute('open');
-      if (invitationLink) form.elements.invitationLink.value = invitationLink;
+      $('#courier-save-button').textContent = 'Guardar domiciliario';
       await refreshData();
       toast('Domiciliario guardado.');
+    });
+  });
+  $('#courier-generate-button').addEventListener('click', async () => {
+    const form = $('#courier-form');
+    if (!form.reportValidity()) return;
+    await withBusy($('#courier-generate-button'), async () => {
+      const fields = Object.fromEntries(new FormData(form).entries());
+      if (!fields.email.trim()) throw new Error('Ingresa el correo de vinculación antes de generar el link.');
+      const result = await mutate({ action: 'saveCourier', courier: {
+        id: fields.id || '',
+        name: fields.name.trim(),
+        phone: fields.phone.trim(),
+        vehicle: fields.vehicle.trim(),
+        email: fields.email.trim(),
+        userId: fields.userId.trim(),
+        active: form.elements.active.checked,
+        generateInvitation: true
+      } });
+      if (!result.invitationToken) throw new Error('No se pudo generar el link de invitación.');
+      const invitationUrl = new URL('../domicilios/', location.href);
+      invitationUrl.searchParams.set('tienda', currentData().config.slug || 'nico-the-world');
+      invitationUrl.searchParams.set('invite', result.invitationToken);
+      form.elements.invitationLink.value = invitationUrl.href;
+      await refreshData();
+      toast('Vínculo generado. Copia y envía el link al repartidor.');
     });
   });
   $('#copy-courier-invite').addEventListener('click', async () => {
@@ -1989,7 +2007,8 @@ function init() {
   $('#courier-rows').addEventListener('click', async event => {
     const edit = event.target.closest('[data-edit-courier]');
     const toggle = event.target.closest('[data-toggle-courier]');
-    const courier = currentData().couriers.find(item => item.id === (edit?.dataset.editCourier || toggle?.dataset.toggleCourier));
+    const remove = event.target.closest('[data-delete-courier]');
+    const courier = currentData().couriers.find(item => item.id === (edit?.dataset.editCourier || toggle?.dataset.toggleCourier || remove?.dataset.deleteCourier));
     if (!courier) return;
     if (edit) {
       const form = $('#courier-form');
@@ -2000,6 +2019,7 @@ function init() {
       form.elements.userId.value = courier.userId;
       form.elements.active.checked = courier.active;
       form.querySelector('.courier-advanced')?.removeAttribute('open');
+      $('#courier-save-button').textContent = 'Guardar cambios';
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     if (toggle) await withBusy(toggle, async () => {
@@ -2007,6 +2027,21 @@ function init() {
       await refreshData();
       toast(`Domiciliario ${courier.active ? 'pausado' : 'activado'}.`);
     });
+    if (remove) {
+      if (!confirm(`¿Eliminar el domiciliario «${courier.name}»? Si tiene entregas o liquidaciones, quedará pausado para conservar el historial.`)) return;
+      await withBusy(remove, async () => {
+        const result = await mutate({ action: 'deleteCourier', courierId: courier.id });
+        await refreshData();
+        toast(result.archived ? 'Domiciliario conservado como pausado por tener historial.' : 'Domiciliario eliminado sin historial asociado.');
+        if (currentData().couriers.every(item => item.id !== courier.id)) {
+          const form = $('#courier-form');
+          form.reset();
+          form.elements.id.value = '';
+          form.elements.active.checked = true;
+          $('#courier-save-button').textContent = 'Guardar domiciliario';
+        }
+      });
+    }
   });
   $('#delivery-rows').addEventListener('click', async event => {
     const button = event.target.closest('[data-save-delivery]');

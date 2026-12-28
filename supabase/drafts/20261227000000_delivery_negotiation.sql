@@ -281,7 +281,7 @@ returns table (invite_token text, expires_at timestamptz)
 language plpgsql
 volatile
 security definer
-set search_path = pg_catalog, public, auth, pg_temp
+set search_path = pg_catalog, public, auth, extensions, pg_temp
 as $$
 declare
   v_token text;
@@ -301,7 +301,7 @@ begin
   if char_length(trim(coalesce(p_email,''))) not between 3 and 254 then
     raise exception 'Correo de invitación no válido';
   end if;
-  v_token := encode(gen_random_bytes(32),'hex');
+  v_token := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
   v_hash := encode(digest(v_token,'sha256'),'hex');
   insert into public.courier_invitations (
     store_id, courier_id, email, token_hash, expires_at, created_by
