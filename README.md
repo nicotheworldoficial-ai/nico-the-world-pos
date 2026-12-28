@@ -22,7 +22,10 @@ Google Sheets y Apps Script ya no son el motor activo; cualquier copia heredada 
 - `supabase/migrations/20261226050000_store_deliveries.sql`: zonas, domiciliarios, pedidos y seguimiento.
 - `supabase/migrations/20261228104446_store_pickup_profile_customer_tracking.sql`: sedes, perfil comercial, checkout con ubicación, pagos y tracking por pedido.
 - `supabase/migrations/20261228132000_store_commercial_modes_promotions_purchases.sql`: modalidades comerciales, precios por caja, snapshots, compras y validación de cotizaciones.
+- `supabase/migrations/20261228140000_product_metadata_print_pwa.sql`: atributos multi-rubro por producto, garantía congelada en líneas de venta y catálogo público sin campos internos.
 - `supabase/`: tablas `stores`, `store_members`, `products`, `customers`, `cash_sessions`, `sales`, `sale_items`, `payments` e `inventory_movements`.
+- `service-worker.js` y `assets/js/pwa.js`: instalación PWA y caché limitada a recursos estáticos; Auth y API de Supabase nunca se cachean.
+- `docs/hardware-bridge.md`: requisitos de seguridad y operación para una futura integración con puente local ESC/POS.
 - `domicilios/`: acceso móvil para cuentas de domiciliarios vinculadas por el administrador.
 - `seguimiento/`: consulta pública por código, sin dirección ni teléfono del cliente.
 - `public.get_public_catalog(text)`: RPC pública controlada sin costo proveedor.
@@ -71,3 +74,7 @@ La migración `20261228104446_store_pickup_profile_customer_tracking.sql` agrega
 Para habilitar un domiciliario, genera y comparte su invitación desde `/admin/` → Domicilios. El panel del repartidor y el seguimiento siguen limitados a la tienda y pedido vinculados; el cliente solo ve ubicación reciente del repartidor asignado mientras su pedido está en camino.
 
 La migración `20261228132000_store_commercial_modes_promotions_purchases.sql` agrega toggles independientes de venta al detal y por cajas, precios regulares separados de escalas promocionales, registro de compras por empaque y snapshots contables. Ejecutarla en Supabase Studio → SQL Editor después de las migraciones anteriores y antes de publicar el frontend correspondiente. Las cotizaciones conservan sus datos contables para el panel privado; las respuestas de cotización, entrega y catálogo público no incluyen costo ni ganancia interna.
+
+La migración `20261228140000_product_metadata_print_pwa.sql` agrega barcode único por tienda, garantía, puffs/capacidad, volumen, lote y serial/IMEI. El serial permanece privado; el catálogo solo expone atributos comerciales permitidos. Ejecutarla en Supabase Studio → SQL Editor antes de usar los campos nuevos del formulario. También amplía el contrato de `get_public_catalog`; no requiere desplegar Edge Functions.
+
+La PWA conserva únicamente archivos estáticos del mismo origen y no almacena respuestas de Auth, REST ni Functions. Los recibos pueden usar perfil de 58 mm u 80 mm desde `Mi Recibo`; si la impresora o el navegador ignoran el tamaño de página CSS, seleccionar el rollo correcto en el controlador. El puente ESC/POS local no se instala automáticamente: requiere un instalador local y un contrato de impresión seguro, descritos en `docs/hardware-bridge.md`.

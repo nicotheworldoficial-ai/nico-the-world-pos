@@ -250,10 +250,17 @@ function exportStore(format) {
   const data = currentData();
   const rows = data.products.map(product => ({
     SKU: product.sku,
+    Codigo_Barras: product.barcode,
     Nombre: product.name,
     Marca: product.brand,
     Categoria: product.category,
     Variantes: product.variants,
+    Puffs: product.puffs || '',
+    ABV_Volumen: product.abvOrVolume,
+    Garantia_Meses: product.warrantyMonths,
+    Notas_Garantia: product.warrantyNotes,
+    Serial_IMEI_Interno: product.serialOrImei,
+    Lote_Interno: product.lotCode,
     Stock: product.stock,
     Stock_Minimo: product.minStock,
     Precio_Proveedor: product.cost,
@@ -479,7 +486,7 @@ function renderTeam() {
 }
 function renderInventory() {
   const query = $('#inventory-search').value.trim().toLocaleLowerCase('es');
-  const products = currentData().products.filter(product => `${product.sku} ${product.name} ${product.brand} ${product.category}`.toLocaleLowerCase('es').includes(query));
+  const products = currentData().products.filter(product => `${product.sku} ${product.barcode || ''} ${product.name} ${product.brand} ${product.category}`.toLocaleLowerCase('es').includes(query));
   $('#inventory-rows').innerHTML = products.map(product => {
     const profit = Number(product.wholesale) - Number(product.cost);
     const margin = Number(product.wholesale) > 0 ? Math.round(profit / Number(product.wholesale) * 100) : 0;
@@ -511,8 +518,15 @@ function renderHistory() {
   const query = $('#movement-search').value.trim().toLocaleLowerCase('es');
   const shown = movements.filter(item => (!filter.value || item.type === filter.value) && `${item.sku} ${item.product} ${item.detail} ${item.type}`.toLocaleLowerCase('es').includes(query));
   $('#movement-rows').innerHTML = shown.map(item => `<tr><td>${fmtDate(item.date)}</td><td>${esc(item.type)}</td><td>${esc(item.sku)}</td><td>${esc(item.product)}</td><td>${Number(item.quantity) < 0 ? '' : '+'}${Number(item.quantity)}</td><td>${esc(item.detail)}</td></tr>`).join('') || '<tr><td colspan="6">Sin movimientos para este filtro.</td></tr>';
-  $('#sales-rows').innerHTML = currentData().sales.map(sale => `<tr><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.method)} · ${esc(sale.paymentStatus)}</td><td>${money(sale.total)}</td><td>${money(sale.profit)}</td><td><button class="small-action" data-receipt="${esc(sale.id)}">Recibo</button></td></tr>`).join('') || '<tr><td colspan="7">Sin ventas.</td></tr>';
+  renderSalesHistory();
   $('#cash-session-rows').innerHTML = (currentData().cashSessions || []).map(session => `<tr><td><span class="status-pill ${session.status === 'open' ? '' : 'hidden-status'}">${session.status === 'open' ? 'Abierta' : 'Cerrada'}</span></td><td>${money(session.openingCash)}</td><td>${session.closingCash == null ? '—' : money(session.closingCash)}</td><td>${session.expectedCash == null ? '—' : money(session.expectedCash)}</td><td>${session.difference == null ? '—' : money(session.difference)}</td><td>${fmtDate(session.openedAt)}</td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay sesiones de caja.</td></tr>';
+}
+function renderSalesHistory() {
+  const query = ($('#sales-search')?.value || '').trim().toLocaleLowerCase('es');
+  const sales = currentData().sales.filter(sale =>
+    !query || `${sale.id} ${sale.customer} ${sale.method} ${sale.paymentStatus}`.toLocaleLowerCase('es').includes(query)
+  );
+  $('#sales-rows').innerHTML = sales.map(sale => `<tr><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.method)} · ${esc(sale.paymentStatus)}</td><td>${money(sale.total)}</td><td>${money(sale.profit)}</td><td><button class="small-action" data-receipt="${esc(sale.id)}">Recibo</button></td></tr>`).join('') || '<tr><td colspan="7">Sin ventas para esta búsqueda.</td></tr>';
 }
 function renderCreditSelect() {
   const clients = currentData().clients;
@@ -1650,6 +1664,7 @@ async function refreshData() {
     if (form.elements.footer && !form.elements.footer.value) form.elements.footer.value = receipt.footer || '';
     if (form.elements.whatsapp && !form.elements.whatsapp.value) form.elements.whatsapp.value = receipt.whatsapp || '';
     if (form.elements.includeTax) form.elements.includeTax.checked = receipt.includeTax === true;
+    if (form.elements.paperWidth) form.elements.paperWidth.value = receipt.paperWidth || 'A4';
   }
   renderInventory();
   renderCredit();
@@ -1669,8 +1684,8 @@ function openProduct(product) {
   form.reset();
   $('#product-note').textContent = '';
   $('#product-dialog-title').textContent = product ? 'Editar producto' : 'Nuevo producto';
-  ['sku', 'name', 'brand', 'category', 'variants', 'stock', 'minStock', 'image', 'video', 'description', 'cost', 'wholesale', 'retail', 'resale', 'casePrice10', 'casePrice15', 'casePrice100', 'status'].forEach(key => {
-    form.elements[key].value = product?.[key] ?? (key === 'status' ? 'Activo' : key === 'stock' || key === 'minStock' || key.startsWith('casePrice') ? '0' : '');
+  ['sku', 'barcode', 'name', 'brand', 'category', 'variants', 'puffs', 'abvOrVolume', 'warrantyMonths', 'warrantyNotes', 'serialOrImei', 'lotCode', 'stock', 'minStock', 'image', 'video', 'description', 'cost', 'wholesale', 'retail', 'resale', 'casePrice10', 'casePrice15', 'casePrice100', 'status'].forEach(key => {
+    form.elements[key].value = product?.[key] ?? (key === 'status' ? 'Activo' : ['stock', 'minStock', 'warrantyMonths'].includes(key) || key.startsWith('casePrice') ? '0' : '');
   });
   form.elements.sku.readOnly = Boolean(product);
   $('#product-dialog').showModal();
@@ -1772,12 +1787,15 @@ function normalizeHeader(value) {
 }
 function mapImportRows(rows) {
   if (!rows.length) throw new Error('El archivo no contiene filas.');
-  const keys = ['sku', 'name', 'brand', 'category', 'variants', 'stock', 'minStock', 'image', 'cost', 'wholesale', 'retail', 'resale', 'status'];
+  const keys = ['sku', 'name', 'brand', 'category', 'variants', 'stock', 'minStock', 'image', 'cost', 'wholesale', 'retail', 'resale', 'status', 'barcode', 'puffs', 'abvOrVolume', 'warrantyMonths', 'warrantyNotes', 'serialOrImei', 'lotCode'];
   const aliases = [
     ['idsku', 'sku', 'id'], ['nombre', 'name'], ['marca', 'brand'], ['categoria', 'category'],
     ['saboresvariantes', 'sabores', 'variantes', 'variants'], ['stock'], ['stockminimo', 'minimo', 'minstock'],
     ['imagenurl', 'imagen', 'image'], ['precioproveedor', 'costo', 'cost'], ['preciomayorista', 'mayorista', 'wholesale'],
-    ['preciodetal', 'detal', 'retail'], ['preciosugeridoreventa', 'sugerido', 'resale'], ['estado', 'status']
+    ['preciodetal', 'detal', 'retail'], ['preciosugeridoreventa', 'sugerido', 'resale'], ['estado', 'status'],
+    ['codigobarras', 'barcode', 'ean'], ['puffs', 'caladas'], ['abvvolumen', 'volumen', 'tamano', 'abvorvolume'],
+    ['garantiameses', 'warrantymonths'], ['notasgarantia', 'warrantynotes'],
+    ['serialimei', 'serialimeiinterno', 'imei'], ['loteinterno', 'lote', 'lotcode']
   ];
   const normalized = rows[0].map(normalizeHeader);
   const headerRow = aliases.slice(0, 2).every(options => options.some(alias => normalized.includes(alias)));
@@ -1790,7 +1808,11 @@ function mapImportRows(rows) {
       category: String(value('category')).trim(), variants: String(value('variants')).trim(),
       stock: Number(value('stock')) || 0, minStock: Number(value('minStock')) || 0, image: String(value('image')).trim(),
       cost: Number(value('cost')) || 0, wholesale: Number(value('wholesale')) || 0,
-      retail: Number(value('retail')) || 0, resale: Number(value('resale')) || 0, status: String(value('status') || 'Activo').trim()
+      retail: Number(value('retail')) || 0, resale: Number(value('resale')) || 0,
+      barcode: String(value('barcode')).trim(), puffs: Number(value('puffs')) || null,
+      abvOrVolume: String(value('abvOrVolume')).trim(), warrantyMonths: Number(value('warrantyMonths')) || 0,
+      warrantyNotes: String(value('warrantyNotes')).trim(), serialOrImei: String(value('serialOrImei')).trim(),
+      lotCode: String(value('lotCode')).trim(), status: String(value('status') || 'Activo').trim()
     };
   }).filter(product => product.sku && product.name);
 }
@@ -1809,14 +1831,14 @@ function receiptMarkup(sale) {
     : `<span class="brand-mark">${esc(config.initials || 'NTW')}</span>`;
   return `<div class="receipt-brand">${logo}<div><b>${esc(config.storeName || 'Nico the World')}</b><small>${esc(config.whatsapp || '')}</small></div></div>
     <h3>Venta registrada ✓</h3><p><b>${esc(sale.saleId || sale.id)}</b> · ${esc(sale.customer || 'Venta mostrador')}</p>
-    ${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} · ${esc(item.packLabel || 'Unidad')}${item.promoTag ? ` · ${esc(item.promoTag)}` : ''} × ${item.quantity} = ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}</p>`).join('')}
+    ${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} · ${esc(item.packLabel || 'Unidad')}${item.promoTag ? ` · ${esc(item.promoTag)}` : ''} × ${item.quantity} = ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}${item.warrantyMonthsSnapshot ? ` · Garantía ${Number(item.warrantyMonthsSnapshot)} meses` : ' · Sin garantía'}${item.warrantyNotesSnapshot ? ` (${esc(item.warrantyNotesSnapshot)})` : ''}</p>`).join('')}
     <p><b>Total ${money(sale.total)}</b></p><p class="receipt-internal">Ganancia interna: ${money(sale.profit)}</p>
     <div class="receipt-actions"><button class="button button-outline" id="receipt-print">Imprimir recibo</button><button class="button button-outline" id="receipt-whatsapp">Enviar recibo por WhatsApp ↗</button></div>`;
 }
 function sendReceipt(sale) {
   const phone = String(sale.phone || '').replace(/\D/g, '');
   if (!phone) return toast('Esta venta no tiene teléfono. Edita el cliente para enviar el recibo.');
-  const lines = (sale.products || []).map(item => `• ${item.sku} ${item.name} (${item.variant}) · ${item.packLabel || 'Unidad'}${item.promoTag ? ` · ${item.promoTag}` : ''} x${item.quantity} — ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}`);
+  const lines = (sale.products || []).map(item => `• ${item.sku} ${item.name} (${item.variant}) · ${item.packLabel || 'Unidad'}${item.promoTag ? ` · ${item.promoTag}` : ''} x${item.quantity} — ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}${item.warrantyMonthsSnapshot ? ` · Garantía ${item.warrantyMonthsSnapshot} meses` : ' · Sin garantía'}${item.warrantyNotesSnapshot ? ` (${item.warrantyNotesSnapshot})` : ''}`);
   const text = `Comprobante ${sale.saleId || sale.id} · ${sale.customer}\n${lines.join('\n')}\nTOTAL: ${money(sale.total)}\nGracias por tu compra.`;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 }
@@ -2211,7 +2233,8 @@ function init() {
         header: String(fields.header || '').trim(),
         footer: String(fields.footer || '').trim(),
         whatsapp: String(fields.whatsapp || '').replace(/\D/g, ''),
-        includeTax: event.currentTarget.elements.includeTax.checked
+        includeTax: event.currentTarget.elements.includeTax.checked,
+        paperWidth: ['58', '80'].includes(fields.paperWidth) ? fields.paperWidth : 'A4'
       } });
       await refreshData();
       $('#receipt-settings-status').textContent = 'Configuración de recibo guardada.';
@@ -2279,6 +2302,9 @@ function init() {
         image: imageUrl, video: videoUrl ? normalizePromotionMediaUrl(videoUrl, 'video') : '',
         description: fields.description || '', cost: Number(fields.cost), wholesale: Number(fields.wholesale),
         retail: Number(fields.retail), resale: Number(fields.resale),
+        barcode: fields.barcode.trim(), puffs: Number(fields.puffs) || null,
+        abvOrVolume: fields.abvOrVolume.trim(), warrantyMonths: Number(fields.warrantyMonths) || 0,
+        warrantyNotes: fields.warrantyNotes.trim(), serialOrImei: fields.serialOrImei.trim(), lotCode: fields.lotCode.trim(),
         casePrice10: Number(fields.casePrice10) || 0,
         casePrice15: Number(fields.casePrice15) || 0,
         casePrice100: Number(fields.casePrice100) || 0,
@@ -2363,7 +2389,7 @@ function init() {
   });
   $('#pos-sku-entry').addEventListener('input', event => {
     const sku = event.currentTarget.value.trim().toLocaleUpperCase('es');
-    const product = currentData().products.find(item => item.sku.toLocaleUpperCase('es') === sku && Number(item.stock) > 0 && item.status === 'Activo');
+    const product = currentData().products.find(item => (item.sku.toLocaleUpperCase('es') === sku || String(item.barcode || '').toLocaleUpperCase('es') === sku) && Number(item.stock) > 0 && item.status === 'Activo');
     if (product) $('#pos-product').value = product.sku;
   });
   $('#pos-sku-entry').addEventListener('keydown', event => {
@@ -2415,15 +2441,31 @@ function init() {
       };
       if (!state.cashSessionId) throw new Error('Abre la caja antes de registrar una venta.');
       const sale = await mutate(request);
+      const receiptItems = request.items.map(item => {
+        const product = currentData().products.find(row => row.sku === item.sku);
+        const unitPrice = Number(request.saleType === 'Mayorista' ? product?.wholesale : product?.retail) || 0;
+        return {
+          ...item,
+          name: product?.name || item.sku,
+          packLabel: 'Unidad',
+          unitPrice,
+          subtotal: unitPrice * Number(item.quantity || 0),
+          warrantyMonthsSnapshot: Number(product?.warrantyMonths) || 0,
+          warrantyNotesSnapshot: product?.warrantyNotes || ''
+        };
+      });
       const receipt = {
         ...sale, id: sale.saleId || sale.id, customer: sale.customer || request.customer,
-        phone: sale.phone || request.phone, products: sale.products || [], total: sale.total, profit: sale.profit
+        phone: sale.phone || request.phone, products: receiptItems, total: sale.total, profit: sale.profit
       };
       $('#receipt').innerHTML = receiptMarkup(receipt);
       $('#receipt').classList.remove('hidden');
       $('#receipt').onclick = click => {
         if (click.target.closest('#receipt-whatsapp')) sendReceipt(receipt);
-        if (click.target.closest('#receipt-print')) window.print();
+        if (click.target.closest('#receipt-print')) {
+          document.body.dataset.receiptPaperWidth = currentData().config.receiptSettings?.paperWidth || 'A4';
+          window.print();
+        }
       };
       state.posItems = [];
       $('#pos-customer').value = '';
@@ -3401,6 +3443,7 @@ function init() {
     const sale = currentData().sales.find(item => item.id === button.dataset.receipt);
     if (sale) sendReceipt(sale);
   });
+  $('#sales-search')?.addEventListener('input', renderSalesHistory);
   const initialLoad = recoveryToken
     ? Promise.resolve()
     : loadPublicConfig(queryParams.get('registro') === 'negocio');

@@ -899,6 +899,14 @@ html[data-theme="oscuro"] .wholesale-band { border-color: var(--line); backgroun
   body.storefront-page .quote-print-area small,
   body.storefront-page .quote-print-area b { color: #111827 !important; }
 }
+@media print {
+  @page receipt-58 { size: 58mm auto; margin: 3mm; }
+  @page receipt-80 { size: 80mm auto; margin: 4mm; }
+  body.admin-page[data-receipt-paper-width="58"] #receipt { page: receipt-58; width: 52mm; max-width: 52mm; }
+  body.admin-page[data-receipt-paper-width="80"] #receipt { page: receipt-80; width: 72mm; max-width: 72mm; }
+  body.admin-page[data-receipt-paper-width="58"] #receipt p { font-size: 8pt; }
+  body.admin-page[data-receipt-paper-width="80"] #receipt p { font-size: 9pt; }
+}
 
 .customer-profile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px 10px; margin: 12px 0; padding: 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
 .customer-profile>div { display: grid; gap: 4px; min-width: 0; }

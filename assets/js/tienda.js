@@ -248,6 +248,7 @@ function renderProducts() {
       <div class="product-photo">${product.image ? `<img src="${esc(product.image)}" alt="${esc(product.name)}" loading="lazy">` : `<span class="photo-mark">${esc(config.initials || 'NTW')}</span>`}<span class="tag">${esc(product.category || 'Producto')}</span><span class="stock-indicator ${stockState}">${stockText}</span></div>
       <div class="product-copy"><h3>${esc(product.name)}</h3><p class="subtle">${esc(product.brand)} · SKU ${esc(product.sku)}</p>
         ${hasBlackFridayOffer ? '<span class="campaign-offer-badge">DÍA NEGRO · OFERTA ACTIVA</span>' : ''}
+        <p class="product-attributes">${product.puffs ? `${Number(product.puffs).toLocaleString('es-CO')} puffs · ` : ''}${esc(product.abvOrVolume || '')}${product.warrantyMonths ? ` · Garantía ${Number(product.warrantyMonths)} meses` : ' · Sin garantía declarada'}${product.warrantyNotes ? ` · ${esc(product.warrantyNotes)}` : ''}</p>
         <div class="product-options">${options(product, previous?.variant)}${packSelector}<input class="quantity-choice" type="number" min="1" max="${maxQuantity}" value="${quantity}" aria-label="Cantidad"></div>
         <div class="product-price-row"><div class="product-price">${money(price)}<small>PRECIO ${saleType === 'Mayorista' ? 'MAYORISTA REGULAR' : 'AL DETAL REGULAR'}</small></div><button class="add-cart" data-add aria-label="Añadir al pedido" ${product.stock <= 0 || !orderAuthorization.allowed ? 'disabled' : ''}>+</button></div>${promoSummary}
       </div></article>`;
