@@ -192,6 +192,40 @@ using (
   )
 );
 
+create or replace function public.enforce_courier_plan_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, auth, pg_temp
+as $$
+declare
+  v_limit integer := 1;
+  v_count integer;
+begin
+  if new.active = false then
+    return new;
+  end if;
+  if public.store_is_pro(new.store_id) then
+    v_limit := 20;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.store_id::text || ':couriers', 0));
+  select count(*) into v_count
+  from public.couriers
+  where store_id = new.store_id
+    and active = true
+    and id is distinct from new.id;
+  if v_count >= v_limit then
+    raise exception 'Límite de domiciliarios activos alcanzado para este plan (%).', v_limit;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists enforce_courier_plan_limit on public.couriers;
+create trigger enforce_courier_plan_limit
+before insert or update on public.couriers
+for each row execute function public.enforce_courier_plan_limit();
+
 create or replace function public.link_courier_email(
   p_courier_id uuid,
   p_email text
@@ -310,7 +344,8 @@ begin
     raise exception 'Invitación no válida, expirada o usada';
   end if;
   update public.couriers courier
-  set user_id = auth.uid()
+  set user_id = auth.uid(),
+      active = true
   where courier.id = v_courier_id
     and courier.store_id = v_store_id;
   if not found then raise exception 'Domiciliario no encontrado'; end if;
@@ -320,6 +355,32 @@ begin
     and invitation.courier_id = v_courier_id
     and invitation.token_hash = encode(digest(p_invite_token,'sha256'),'hex');
   return query select v_courier_id, lower(trim(p_store_slug));
+end;
+$$;
+
+create or replace function public.revoke_courier_link(
+  p_store_id uuid,
+  p_courier_id uuid
+)
+returns table (courier_id uuid, active boolean)
+language plpgsql
+volatile
+security definer
+set search_path = pg_catalog, public, auth, pg_temp
+as $$
+begin
+  if auth.uid() is null or not public.is_store_admin(p_store_id) then
+    raise exception 'Solo el dueño/admin puede revocar el vínculo';
+  end if;
+  update public.couriers courier
+  set active = false
+  where courier.store_id = p_store_id
+    and courier.id = p_courier_id;
+  if not found then
+    raise exception 'Domiciliario no encontrado en esta tienda';
+  end if;
+  return query
+  select p_courier_id, false::boolean;
 end;
 $$;
 
@@ -713,6 +774,7 @@ revoke all on function public.approve_delivery_fee(text, text, text, numeric) fr
 revoke all on function public.confirm_delivery_payment(uuid, uuid) from public;
 revoke all on function public.create_courier_invitation(uuid, uuid, text) from public;
 revoke all on function public.accept_courier_invitation(text, text) from public;
+revoke all on function public.revoke_courier_link(uuid, uuid) from public;
 revoke all on function public.get_courier_period_summary(text, uuid, timestamptz, timestamptz) from public;
 revoke all on function public.request_courier_settlement_adjustment(uuid, uuid, timestamptz, timestamptz, numeric, text, text) from public;
 revoke all on function public.approve_courier_settlement(uuid, uuid, text, text) from public;
@@ -723,6 +785,7 @@ grant execute on function public.approve_delivery_fee(text, text, text, numeric)
 grant execute on function public.confirm_delivery_payment(uuid, uuid) to authenticated;
 grant execute on function public.create_courier_invitation(uuid, uuid, text) to authenticated;
 grant execute on function public.accept_courier_invitation(text, text) to authenticated;
+grant execute on function public.revoke_courier_link(uuid, uuid) to authenticated;
 grant execute on function public.get_courier_period_summary(text, uuid, timestamptz, timestamptz) to authenticated;
 grant execute on function public.request_courier_settlement_adjustment(uuid, uuid, timestamptz, timestamptz, numeric, text, text) to authenticated;
 grant execute on function public.approve_courier_settlement(uuid, uuid, text, text) to authenticated;
