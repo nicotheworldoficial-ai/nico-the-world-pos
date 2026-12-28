@@ -20,6 +20,7 @@ Google Sheets y Apps Script ya no son el motor activo; cualquier copia heredada 
 - `supabase/migrations/20261226030000_security_crm_quotes.sql`: hardening, leads y cotizaciones aislados.
 - `supabase/migrations/20261226040000_store_promotions.sql`: promociones independientes y Storage `store-media`.
 - `supabase/migrations/20261226050000_store_deliveries.sql`: zonas, domiciliarios, pedidos y seguimiento.
+- `supabase/migrations/20261228104446_store_pickup_profile_customer_tracking.sql`: sedes, perfil comercial, checkout con ubicación, pagos y tracking por pedido.
 - `supabase/`: tablas `stores`, `store_members`, `products`, `customers`, `cash_sessions`, `sales`, `sale_items`, `payments` e `inventory_movements`.
 - `domicilios/`: acceso móvil para cuentas de domiciliarios vinculadas por el administrador.
 - `seguimiento/`: consulta pública por código, sin dirección ni teléfono del cliente.
@@ -64,4 +65,6 @@ No subir `CREDENCIALES_*.txt`, claves service_role, contraseñas ni archivos de 
 
 Aplicar en Supabase en este orden: `20261226020000`, `20261226030000`, `20261226040000` y `20261226050000`. No publicar el frontend que depende de esas RPC/tablas hasta confirmar que todas quedaron aplicadas y probar las rutas de tienda, panel, catálogo, domicilios y seguimiento. Los archivos `CREDENCIALES_*.txt`, `backups/` y `.clasp*` no forman parte del proyecto publicable.
 
-Para habilitar un domiciliario, crea su usuario en Supabase Auth, copia su UUID y vincúlalo desde `/admin/` → Domicilios. La sesión verá únicamente las entregas asignadas a ese perfil y a esa tienda. La página de seguimiento no muestra dirección ni teléfono del comprador.
+La migración `20261228104446_store_pickup_profile_customer_tracking.sql` agrega sedes asociadas a cada tienda, perfil comercial, checkout con ubicación/WhatsApp, pedidos visibles solo para la cuenta cliente autenticada y eventos de seguimiento. Ejecutarla en Supabase Studio → SQL Editor antes de usar las nuevas vistas de perfil, sedes y pedidos; las tablas privadas no permiten escrituras directas desde roles cliente. GitHub Pages se actualiza al hacer push y no se requiere redesplegar una Edge Function para estos cambios.
+
+Para habilitar un domiciliario, genera y comparte su invitación desde `/admin/` → Domicilios. El panel del repartidor y el seguimiento siguen limitados a la tienda y pedido vinculados; el cliente solo ve ubicación reciente del repartidor asignado mientras su pedido está en camino.

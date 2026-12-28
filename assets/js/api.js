@@ -107,7 +107,7 @@ async function supabaseStoreContext(token) {
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
-  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng'];
+  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address'];
   const missingStoreFields = new Set();
   let stores;
   while (true) {
@@ -130,7 +130,8 @@ async function supabaseStoreContext(token) {
     isRoot: activeContext.is_root === true,
     publicHomeContentAvailable: !missingStoreFields.has('public_home_content'),
     heroImageAvailable: !missingStoreFields.has('hero_image_url'),
-    pickupLocationAvailable: ['pickup_address', 'pickup_lat', 'pickup_lng'].every(field => !missingStoreFields.has(field))
+    pickupLocationAvailable: ['pickup_address', 'pickup_lat', 'pickup_lng'].every(field => !missingStoreFields.has(field)),
+    businessProfileAvailable: !missingStoreFields.has('business_description') && !missingStoreFields.has('business_address')
   };
 }
 
@@ -599,7 +600,29 @@ async function supabasePublicData(tenantSlug) {
       status: row.status || 'Activo'
     };
   });
-  return { ok: true, products, config: publicConfig(first), demo: false };
+  let profile = null;
+  try {
+    const profileRows = await supabaseRequest('rpc/get_public_store_profile', {
+      method: 'POST',
+      body: { p_store_slug: slug }
+    });
+    profile = Array.isArray(profileRows) ? profileRows[0] : profileRows;
+  } catch (error) {
+    if (!isMissingFunctionError(error, 'get_public_store_profile')) throw error;
+  }
+  return {
+    ok: true,
+    products,
+    config: {
+      ...publicConfig(first),
+      businessDescription: profile?.business_description || '',
+      businessAddress: profile?.business_address || '',
+      pickupAddress: profile?.pickup_address || '',
+      pickupLat: profile?.pickup_lat == null ? null : Number(profile.pickup_lat),
+      pickupLng: profile?.pickup_lng == null ? null : Number(profile.pickup_lng)
+    },
+    demo: false
+  };
 }
 
 async function supabasePublicPromotions(tenantSlug) {
@@ -655,8 +678,9 @@ async function supabaseAdminData(token) {
   const context = await supabaseStoreContext(token);
   const storeId = context.store.id;
   const canManageSuppliers = ['owner', 'admin'].includes(context.membership.role);
+  const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
   const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
-  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications] = await Promise.all([
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, purchaseRelationships, ecosystemNotifications] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
@@ -677,6 +701,14 @@ async function supabaseAdminData(token) {
       }
     })(),
     supabaseRequest(`deliveries?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
+    canManageStoreProfile
+      ? supabaseRequest('rpc/get_store_pickup_points', {
+        method: 'POST', token, body: { p_store_slug: context.store.slug }
+      }).catch(error => {
+        if (isMissingFunctionError(error, 'get_store_pickup_points')) return [];
+        throw error;
+      })
+      : Promise.resolve([]),
     canManageSuppliers
       ? supabaseRequest(`store_suppliers?select=id,name,contact_name,phone,email,notes,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token })
       : Promise.resolve([]),
@@ -782,6 +814,9 @@ async function supabaseAdminData(token) {
     pickupLatitude: store.pickup_lat == null ? '' : String(store.pickup_lat),
     pickupLongitude: store.pickup_lng == null ? '' : String(store.pickup_lng),
     pickupLocationAvailable: context.pickupLocationAvailable,
+    businessDescription: store.business_description || '',
+    businessAddress: store.business_address || '',
+    businessProfileAvailable: context.businessProfileAvailable,
     currency: store.currency || 'COP',
     footer: store.footer || '',
     logo: normalizePublicImageUrl(store.logo_url),
@@ -865,6 +900,17 @@ async function supabaseAdminData(token) {
       description: row.description || '',
       active: row.active === true
     })),
+    pickupPoints: (pickupPoints || []).map(row => ({
+      id: row.id,
+      label: row.label,
+      address: row.address || '',
+      latitude: row.latitude == null ? null : Number(row.latitude),
+      longitude: row.longitude == null ? null : Number(row.longitude),
+      contactPhone: row.contact_phone || '',
+      isDefault: row.is_default === true,
+      active: row.active === true,
+      createdAt: row.created_at || ''
+    })),
     couriers: (couriers || []).map(row => ({
       id: row.id,
       userId: row.user_id || '',
@@ -940,6 +986,9 @@ async function supabaseAdminData(token) {
       settledAt: row.settled_at || '',
       orderTotal: Number(row.order_total) || 0,
       address: row.address || '',
+      pickupPointId: row.pickup_point_id || '',
+      customerReference: row.customer_reference || '',
+      paymentStatus: row.payment_status || (row.payment_method === 'contra_entrega' ? 'cash_on_delivery' : 'pending'),
       customerLat: row.customer_lat == null ? null : Number(row.customer_lat),
       customerLng: row.customer_lng == null ? null : Number(row.customer_lng),
       courierLat: row.courier_lat == null ? null : Number(row.courier_lat),
@@ -1178,7 +1227,7 @@ async function supabasePostAction(payload) {
       variant: String(item.variant || 'Estándar').trim(),
       quantity: Number(item.quantity)
     })) : [];
-    const response = await supabaseRequest('rpc/create_public_delivery', {
+    const response = await supabaseRequest('rpc/create_public_delivery_v2', {
       method: 'POST',
       token: payload.token,
       body: {
@@ -1193,7 +1242,10 @@ async function supabasePostAction(payload) {
         p_address: String(payload.address || ''),
         p_customer_lat: payload.customerLat == null ? null : Number(payload.customerLat),
         p_customer_lng: payload.customerLng == null ? null : Number(payload.customerLng),
-        p_notes: String(payload.notes || '')
+        p_notes: String(payload.notes || ''),
+        p_pickup_point_id: payload.pickupPointId || null,
+        p_customer_location_mode: String(payload.customerLocationMode || 'manual'),
+        p_customer_reference: String(payload.customerReference || '')
       }
     });
     const delivery = Array.isArray(response) ? response[0] : response;
@@ -1698,6 +1750,64 @@ async function supabasePostAction(payload) {
       if (!rows?.length) throw new Error('No se pudo actualizar la entrega. Verifica el rol y la tienda.');
       return { delivery: rows[0] };
     }
+    case 'saveStoreProfile': {
+      const profile = payload.profile || {};
+      const rows = await supabaseRequest('rpc/save_store_profile', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_store_name: String(profile.storeName || '').trim(),
+          p_initials: String(profile.initials || '').trim(),
+          p_business_description: String(profile.businessDescription || '').trim(),
+          p_business_address: String(profile.businessAddress || '').trim(),
+          p_whatsapp: String(profile.whatsapp || '').replace(/\D/g, ''),
+          p_logo_url: String(profile.logo || '').trim(),
+          p_instagram_url: String(profile.instagramUrl || '').trim(),
+          p_tiktok_url: String(profile.tiktokUrl || '').trim(),
+          p_facebook_url: String(profile.facebookUrl || '').trim(),
+          p_youtube_url: String(profile.youtubeUrl || '').trim()
+        }
+      });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row?.store_name) throw new Error('Supabase no confirmó el perfil comercial guardado.');
+      return { profile: row };
+    }
+    case 'savePickupPoint': {
+      const point = payload.point || {};
+      const rows = await supabaseRequest('rpc/upsert_store_pickup_point', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_id: point.id || null,
+          p_label: String(point.label || '').trim(),
+          p_address: String(point.address || '').trim(),
+          p_latitude: point.latitude === '' || point.latitude == null ? null : Number(point.latitude),
+          p_longitude: point.longitude === '' || point.longitude == null ? null : Number(point.longitude),
+          p_contact_phone: String(point.contactPhone || '').replace(/\D/g, ''),
+          p_is_default: point.isDefault === true,
+          p_active: point.active !== false
+        }
+      });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row?.id) throw new Error('Supabase no confirmó el punto de recogida.');
+      return { point: row };
+    }
+    case 'setDeliveryPaymentStatus': {
+      const rows = await supabaseRequest('rpc/set_delivery_payment_status', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_delivery_id: String(payload.deliveryId || ''),
+          p_payment_status: String(payload.paymentStatus || '')
+        }
+      });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row?.id) throw new Error('Supabase no confirmó el estado de pago.');
+      return { paymentStatus: row.payment_status };
+    }
     case 'setCourierDeliverySettlement': {
       const rows = await supabaseRequest('rpc/set_courier_delivery_settlement', {
         method: 'POST',
@@ -1779,11 +1889,7 @@ async function supabasePostAction(payload) {
       const config = payload.config || {};
       let storeSelect = `stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,whatsapp,currency,public_payment_link`;
       const body = {
-        name: config.storeName,
-        brand_initials: config.initials || 'NTW',
-        whatsapp: config.whatsapp || '',
         currency: config.currency || 'COP',
-        logo_url: normalizePublicImageUrl(config.logo) || null,
         theme: serializeStoreTheme(config.theme, config.seasonalMode, config.seasonalPresentation),
         catalog_layout: config.catalogLayout || 'tarjetas-ntw',
         store_layout: config.storeLayout || 'cards',
@@ -1792,10 +1898,6 @@ async function supabasePostAction(payload) {
         require_customer_details: config.requireCustomerDetails === true,
         brand_heading_font: config.headingFont === 'rounded' ? 'rounded' : 'sans',
         brand_texture_url: config.textureUrl || null,
-        instagram_url: config.instagramUrl || null,
-        tiktok_url: config.tiktokUrl || null,
-        facebook_url: config.facebookUrl || null,
-        youtube_url: config.youtubeUrl || null,
         primary_color: config.primaryColor || '#111310',
         accent_color: config.accentColor || '#c8f169',
         footer: config.footer || '',
@@ -1808,6 +1910,14 @@ async function supabasePostAction(payload) {
         },
         onboarding_complete: true
       };
+      if (Object.hasOwn(config, 'storeName')) body.name = String(config.storeName || '').trim();
+      if (Object.hasOwn(config, 'initials')) body.brand_initials = String(config.initials || 'NTW').trim();
+      if (Object.hasOwn(config, 'whatsapp')) body.whatsapp = String(config.whatsapp || '').replace(/\D/g, '');
+      if (Object.hasOwn(config, 'logo')) body.logo_url = normalizePublicImageUrl(config.logo) || null;
+      if (Object.hasOwn(config, 'instagramUrl')) body.instagram_url = config.instagramUrl || null;
+      if (Object.hasOwn(config, 'tiktokUrl')) body.tiktok_url = config.tiktokUrl || null;
+      if (Object.hasOwn(config, 'facebookUrl')) body.facebook_url = config.facebookUrl || null;
+      if (Object.hasOwn(config, 'youtubeUrl')) body.youtube_url = config.youtubeUrl || null;
       if (config.pickupLocationAvailable === true) {
         const latitude = String(config.pickupLatitude || '').trim();
         const longitude = String(config.pickupLongitude || '').trim();
@@ -1971,17 +2081,66 @@ export async function getPublicDeliveryZones(tenantSlug) {
   return supabasePublicDeliveryZones(tenantSlug);
 }
 
-export async function getDeliveryTracking(trackingCode) {
-  const rows = await supabaseRequest('rpc/get_delivery_tracking', {
+export async function getPublicPickupPoints(tenantSlug) {
+  const rows = await supabaseRequest('rpc/get_public_pickup_points', {
     method: 'POST',
-    body: { p_tracking_code: String(trackingCode || '').trim() }
+    body: { p_store_slug: String(tenantSlug || publicTenantSlug()).trim().toLowerCase() }
   });
+  return (rows || []).map(row => ({
+    id: row.id || '',
+    label: row.label || 'Punto de recogida',
+    address: row.address || '',
+    latitude: row.latitude == null ? null : Number(row.latitude),
+    longitude: row.longitude == null ? null : Number(row.longitude),
+    contactPhone: row.contact_phone || ''
+  }));
+}
+
+export async function getStorePickupPoints(token, storeSlug) {
+  const rows = await supabaseRequest('rpc/get_store_pickup_points', {
+    method: 'POST',
+    token,
+    body: { p_store_slug: String(storeSlug || '').trim().toLowerCase() }
+  });
+  return (rows || []).map(row => ({
+    id: row.id,
+    label: row.label,
+    address: row.address || '',
+    latitude: row.latitude == null ? null : Number(row.latitude),
+    longitude: row.longitude == null ? null : Number(row.longitude),
+    contactPhone: row.contact_phone || '',
+    isDefault: row.is_default === true,
+    active: row.active === true,
+    createdAt: row.created_at || ''
+  }));
+}
+
+export async function getDeliveryTracking(trackingCode) {
+  let rows;
+  try {
+    rows = await supabaseRequest('rpc/get_delivery_tracking_details', {
+      method: 'POST',
+      body: { p_tracking_code: String(trackingCode || '').trim() }
+    });
+  } catch (error) {
+    if (!isMissingFunctionError(error, 'get_delivery_tracking_details')) throw error;
+    rows = await supabaseRequest('rpc/get_delivery_tracking', {
+      method: 'POST',
+      body: { p_tracking_code: String(trackingCode || '').trim() }
+    });
+  }
   const row = Array.isArray(rows) ? rows[0] : rows;
   if (!row) return null;
   return {
     status: row.status,
     fulfillmentType: row.fulfillment_type,
     zoneName: row.zone_name || '',
+    paymentMethod: row.payment_method || '',
+    paymentStatus: row.payment_status || '',
+    orderTotal: Number(row.order_total) || 0,
+    pickupLabel: row.pickup_label || '',
+    pickupAddress: row.pickup_address || '',
+    timeline: Array.isArray(row.timeline) ? row.timeline : [],
     courierName: row.courier_name || '',
     courierLat: row.courier_lat == null ? null : Number(row.courier_lat),
     courierLng: row.courier_lng == null ? null : Number(row.courier_lng),
@@ -1989,27 +2148,85 @@ export async function getDeliveryTracking(trackingCode) {
   };
 }
 
+export async function getCustomerDeliveryOrders(token, storeSlug) {
+  const rows = await supabaseRequest('rpc/get_customer_delivery_orders', {
+    method: 'POST',
+    token,
+    body: { p_store_slug: String(storeSlug || '').trim().toLowerCase() }
+  });
+  return (rows || []).map(row => ({
+    id: row.id,
+    trackingCode: row.tracking_code,
+    customerName: row.customer_name || '',
+    fulfillmentType: row.fulfillment_type,
+    paymentMethod: row.payment_method,
+    paymentStatus: row.payment_status,
+    orderTotal: Number(row.order_total) || 0,
+    estimatedFee: Number(row.estimated_fee) || 0,
+    address: row.address || '',
+    customerReference: row.customer_reference || '',
+    customerLocationMode: row.customer_location_mode || 'manual',
+    status: row.status,
+    createdAt: row.created_at,
+    courierName: row.courier_name || '',
+    courierPhone: row.courier_phone || '',
+    courierLat: row.courier_lat == null ? null : Number(row.courier_lat),
+    courierLng: row.courier_lng == null ? null : Number(row.courier_lng),
+    courierUpdatedAt: row.courier_updated_at || '',
+    pickupLabel: row.pickup_label || '',
+    timeline: Array.isArray(row.timeline) ? row.timeline : []
+  }));
+}
+
+export async function updateCustomerDeliveryLocation(token, trackingCode, location = null) {
+  const rows = await supabaseRequest('rpc/update_customer_delivery_location', {
+    method: 'POST',
+    token,
+    body: {
+      p_tracking_code: String(trackingCode || '').trim(),
+      p_latitude: location?.lat ?? null,
+      p_longitude: location?.lng ?? null,
+      p_active: Boolean(location)
+    }
+  });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row || row.active !== Boolean(location)) throw new Error('Supabase no confirmó la actualización de ubicación del pedido.');
+  return row;
+}
+
 export async function getCourierData(token, storeSlug) {
   if (!token) throw new Error('Inicia sesión para continuar.');
   await supabaseUser(token);
   const body = { p_store_slug: String(storeSlug || '').trim().toLowerCase() };
-  const [rows, pickupArrivals] = await Promise.all([
-    supabaseRequest('rpc/get_courier_dashboard_deliveries', {
+  let rows;
+  let pickupArrivalByDelivery = new Map();
+  try {
+    rows = await supabaseRequest('rpc/get_courier_delivery_operations', {
       method: 'POST',
       token,
       body
-    }),
-    supabaseRequest('rpc/get_courier_pickup_arrivals', {
-      method: 'POST',
-      token,
-      body
-    }).catch(error => {
-      if (isMissingFunctionError(error, 'get_courier_pickup_arrivals')) return [];
-      throw error;
-    })
-  ]);
-  const pickupArrivalByDelivery = new Map((pickupArrivals || [])
-    .map(row => [row.delivery_id, row.pickup_arrived_at || '']));
+    });
+  } catch (error) {
+    if (!isMissingFunctionError(error, 'get_courier_delivery_operations')) throw error;
+    const [legacyRows, pickupArrivals] = await Promise.all([
+      supabaseRequest('rpc/get_courier_dashboard_deliveries', {
+        method: 'POST',
+        token,
+        body
+      }),
+      supabaseRequest('rpc/get_courier_pickup_arrivals', {
+        method: 'POST',
+        token,
+        body
+      }).catch(pickupError => {
+        if (isMissingFunctionError(pickupError, 'get_courier_pickup_arrivals')) return [];
+        throw pickupError;
+      })
+    ]);
+    rows = legacyRows;
+    pickupArrivalByDelivery = new Map((pickupArrivals || [])
+      .map(row => [row.delivery_id, row.pickup_arrived_at || '']));
+  }
   return (rows || []).map(row => ({
     id: row.id,
     trackingCode: row.tracking_code,
@@ -2022,6 +2239,7 @@ export async function getCourierData(token, storeSlug) {
     agreedFee: row.agreed_fee == null ? null : Number(row.agreed_fee),
     orderTotal: Number(row.order_total) || 0,
     address: row.address || '',
+    customerReference: row.customer_reference || '',
     customerLat: row.customer_lat == null ? null : Number(row.customer_lat),
     customerLng: row.customer_lng == null ? null : Number(row.customer_lng),
     zoneName: row.zone_name || '',
@@ -2030,7 +2248,13 @@ export async function getCourierData(token, storeSlug) {
     deliveredAt: row.delivered_at || '',
     settlementStatus: row.settlement_status || 'unsettled',
     settledAt: row.settled_at || '',
-    pickupArrivedAt: pickupArrivalByDelivery.get(row.id) || ''
+    pickupArrivedAt: row.pickup_arrived_at || pickupArrivalByDelivery.get(row.id) || '',
+    courierAcceptedAt: row.courier_accepted_at || '',
+    productPickedUpAt: row.product_picked_up_at || '',
+    pickupLabel: row.pickup_label || '',
+    pickupAddress: row.pickup_address || '',
+    pickupLat: row.pickup_latitude == null ? null : Number(row.pickup_latitude),
+    pickupLng: row.pickup_longitude == null ? null : Number(row.pickup_longitude)
   }));
 }
 

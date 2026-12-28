@@ -215,7 +215,7 @@ function activeTab(name) {
   if (name === 'pos') renderPosProducts();
   if (name === 'deliveries') renderDeliveryView();
 }
-function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
+function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], payments: [], movements: [], promotions: [], deliveryZones: [], pickupPoints: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
 function renderCashSession() {
   const open = (currentData().cashSessions || []).find(session => session.status === 'open');
   state.cashSessionId = open?.id || '';
@@ -717,8 +717,50 @@ function renderDeliveryView() {
   courierPanel.searchParams.set('tienda', currentData().config.slug || 'nico-the-world');
   $('#courier-panel-link').href = courierPanel.href;
   renderDeliveryZones();
+  renderPickupPoints();
   renderCouriers();
   renderDeliveries();
+}
+function renderStoreProfile() {
+  const form = $('#store-profile-form');
+  const config = currentData().config || {};
+  const canManage = ['owner', 'admin'].includes(currentData().role);
+  const available = config.businessProfileAvailable !== false;
+  document.querySelectorAll('[data-tab="profile"], #tab-profile').forEach(node => node.classList.toggle('hidden', !canManage));
+  form.querySelectorAll('input,textarea,button').forEach(control => { control.disabled = !canManage || !available; });
+  form.elements.storeName.value = config.storeName || '';
+  form.elements.initials.value = config.initials || 'NTW';
+  form.elements.whatsapp.value = config.whatsapp || '';
+  form.elements.businessAddress.value = config.businessAddress || '';
+  form.elements.businessDescription.value = config.businessDescription || '';
+  form.elements.logo.value = config.logo || '';
+  form.elements.logoFile.value = '';
+  form.elements.instagramUrl.value = config.instagramUrl || '';
+  form.elements.tiktokUrl.value = config.tiktokUrl || '';
+  form.elements.facebookUrl.value = config.facebookUrl || '';
+  form.elements.youtubeUrl.value = config.youtubeUrl || '';
+  $('#store-profile-note').textContent = available
+    ? canManage ? 'El perfil se guarda únicamente en la tienda activa.' : 'Solo propietarios y administradores pueden editar este perfil.'
+    : 'Ejecuta la migración de perfil comercial antes de guardar.';
+  $('#store-profile-note').classList.toggle('warning', !available || !canManage);
+}
+function renderPickupPoints() {
+  const canManage = ['owner', 'admin'].includes(currentData().role);
+  const form = $('#pickup-point-form');
+  const available = currentData().config?.businessProfileAvailable !== false;
+  form.querySelectorAll('input,button').forEach(control => { control.disabled = !canManage || !available; });
+  document.querySelectorAll('[data-delivery-view="pickup-points"], #delivery-pickup-points-view')
+    .forEach(node => node.classList.toggle('hidden', !canManage));
+  $('#pickup-point-note').textContent = canManage
+    ? available
+      ? 'Las sedes pertenecen a la tienda activa y cada pedido conserva el punto que se le asignó.'
+      : 'Ejecuta 20261228104446_store_pickup_profile_customer_tracking.sql antes de administrar sedes.'
+    : 'Solo propietarios y administradores pueden modificar sedes.';
+  $('#pickup-point-note').classList.toggle('warning', !available || !canManage);
+  $('#pickup-point-rows').innerHTML = available ? (currentData().pickupPoints || []).map(point =>
+    `<tr><td><b>${esc(point.label)}</b><br><small>${point.latitude == null ? 'Sin coordenadas' : `${point.latitude}, ${point.longitude}`}</small></td><td>${esc(point.address || '—')}</td><td>${esc(point.contactPhone || '—')}</td><td><span class="status-pill ${point.active ? '' : 'hidden-status'}">${point.active ? 'Activa' : 'Pausada'}</span></td><td>${point.isDefault ? 'Sí' : 'No'}</td><td><div class="row-actions"><button class="small-action" data-edit-pickup-point="${esc(point.id)}">Editar</button><button class="small-action" data-toggle-pickup-point="${esc(point.id)}">${point.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
+  ).join('') || '<tr><td colspan="6">No hay puntos registrados; la tienda usará la dirección de recogida heredada mientras se crea una sede.</td></tr>'
+    : '<tr><td colspan="6">La gestión de sedes estará disponible después de aplicar la migración.</td></tr>';
 }
 function setDeliveryView(view) {
   document.querySelectorAll('[data-delivery-view]').forEach(button => {
@@ -778,6 +820,7 @@ function deliveryTrackingUrl(code) {
 function renderDeliveries() {
   const data = currentData();
   const statuses = ['pendiente', 'asignado', 'en_camino', 'entregado', 'cancelado'];
+  const canManagePayments = ['owner', 'admin'].includes(data.role);
   $('#delivery-rows').innerHTML = (data.deliveries || []).map(delivery => {
     const zone = data.deliveryZones.find(item => item.id === delivery.zoneId);
     const courier = data.couriers.find(item => item.id === delivery.courierId);
@@ -786,7 +829,10 @@ function renderDeliveries() {
     const settlementAction = delivery.status === 'entregado' && delivery.courierId
       ? `<button class="small-action" data-settle-delivery="${esc(delivery.id)}" data-next-settlement="${settlementStatus === 'settled' ? 'unsettled' : 'settled'}">${settlementStatus === 'settled' ? 'Reabrir' : 'Marcar pagado'}</button>`
       : '';
-    return `<tr data-delivery-row="${esc(delivery.id)}"><td><a href="${esc(deliveryTrackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener"><b>${esc(delivery.trackingCode)}</b></a><br><small>${fmtDate(delivery.createdAt)}</small></td><td><b>${esc(delivery.customerName)}</b><br><small>${esc(delivery.customerPhone)} · ${esc(delivery.address || 'Recoger en tienda')}</small></td><td>${delivery.fulfillmentType === 'pickup' ? 'Recoger' : 'Domicilio'}<br><small>${esc(zone?.name || '—')} · ${money(delivery.estimatedFee)}</small></td><td>${esc(delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia')}<br><small>Pedido ${money(delivery.orderTotal)}</small></td><td><select data-delivery-courier aria-label="Domiciliario"><option value="">Sin asignar</option>${data.couriers.filter(item => item.active).map(item => `<option value="${esc(item.id)}" ${item.id === delivery.courierId ? 'selected' : ''} ${item.availabilityStatus === 'no_disponible' && item.id !== delivery.courierId ? 'disabled' : ''}>${esc(item.name)}${item.availabilityStatus === 'no_disponible' ? ' · No disponible' : ''}</option>`).join('')}</select>${courier ? `<small>${esc(courier.phone)}</small>` : ''}</td><td><select data-delivery-status aria-label="Estado">${statuses.map(status => `<option value="${status}" ${status === delivery.status ? 'selected' : ''}>${status.replace('_', ' ')}</option>`).join('')}</select></td><td><input data-delivery-fee type="number" min="0" step="500" value="${esc(delivery.finalFee ?? '')}" placeholder="${Number(delivery.estimatedFee)}"></td><td><span class="status-pill ${settlementStatus === 'settled' ? '' : 'hidden-status'}">${settlementLabel}</span>${settlementAction}</td><td><button class="small-action" data-save-delivery="${esc(delivery.id)}">Guardar</button></td></tr>`;
+    const paymentStatus = delivery.paymentStatus || (delivery.paymentMethod === 'contra_entrega' ? 'cash_on_delivery' : 'pending');
+    const paymentLabel = paymentStatus === 'paid' ? 'Pagado' : paymentStatus === 'cash_on_delivery' ? 'Contraentrega' : 'En espera';
+    const pickupPoint = (data.pickupPoints || []).find(point => point.id === delivery.pickupPointId);
+    return `<tr data-delivery-row="${esc(delivery.id)}"><td><a href="${esc(deliveryTrackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener"><b>${esc(delivery.trackingCode)}</b></a><br><small>${fmtDate(delivery.createdAt)}</small></td><td><b>${esc(delivery.customerName)}</b><br><small>${esc(delivery.customerPhone)} · ${esc(delivery.address || 'Recoger en tienda')}${delivery.customerReference ? ` · ${esc(delivery.customerReference)}` : ''}</small></td><td>${delivery.fulfillmentType === 'pickup' ? 'Recoger' : 'Domicilio'}<br><small>${esc(zone?.name || '—')} · ${money(delivery.estimatedFee)}</small><br><small>Sede: ${esc(pickupPoint?.label || 'Predeterminada / heredada')}</small></td><td>${esc(delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia')}<br><small>Pedido ${money(delivery.orderTotal)}</small><select data-delivery-payment-status aria-label="Estado de pago" ${canManagePayments ? '' : 'disabled'}><option value="pending" ${paymentStatus === 'pending' ? 'selected' : ''}>En espera</option><option value="paid" ${paymentStatus === 'paid' ? 'selected' : ''}>Pagado</option><option value="cash_on_delivery" ${paymentStatus === 'cash_on_delivery' ? 'selected' : ''}>Contraentrega</option></select><small>${paymentLabel}</small></td><td><select data-delivery-courier aria-label="Domiciliario"><option value="">Sin asignar</option>${data.couriers.filter(item => item.active).map(item => `<option value="${esc(item.id)}" ${item.id === delivery.courierId ? 'selected' : ''} ${item.availabilityStatus === 'no_disponible' && item.id !== delivery.courierId ? 'disabled' : ''}>${esc(item.name)}${item.availabilityStatus === 'no_disponible' ? ' · No disponible' : ''}</option>`).join('')}</select>${courier ? `<small>${esc(courier.phone)}</small>` : ''}</td><td><select data-delivery-status aria-label="Estado">${statuses.map(status => `<option value="${status}" ${status === delivery.status ? 'selected' : ''}>${status.replace('_', ' ')}</option>`).join('')}</select></td><td><input data-delivery-fee type="number" min="0" step="500" value="${esc(delivery.finalFee ?? '')}" placeholder="${Number(delivery.estimatedFee)}"></td><td><span class="status-pill ${settlementStatus === 'settled' ? '' : 'hidden-status'}">${settlementLabel}</span>${settlementAction}</td><td><button class="small-action" data-save-delivery="${esc(delivery.id)}">Guardar</button></td></tr>`;
   }).join('') || '<tr><td colspan="10">Todavía no hay pedidos de domicilio.</td></tr>';
 }
 async function inspectHeroMediaResolution(file) {
@@ -1208,6 +1254,7 @@ async function refreshData() {
   renderCreditSelect();
   renderPosProducts();
   renderSettings();
+  renderStoreProfile();
   renderCashSession();
   renderPromotions();
   renderDeliveryView();
@@ -1234,6 +1281,8 @@ async function withBusy(button, action) {
       $('#hero-image-settings-status').textContent = error.message;
       $('#hero-image-settings-status').classList.add('warning');
     }
+    if (button.closest('#store-profile-form')) $('#store-profile-note').textContent = error.message;
+    if (button.closest('#pickup-point-form')) $('#pickup-point-note').textContent = error.message;
     if (button.closest('#product-form')) {
       $('#product-note').textContent = `${error.message} Los datos no se borraron; puedes conservar el producto y probar una URL pública de imagen.`;
     }
@@ -1924,6 +1973,107 @@ function init() {
       toast('Promoción eliminada.');
     });
   });
+  $('#store-profile-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const fields = Object.fromEntries(new FormData(form).entries());
+      let logo = String(fields.logo || '').trim();
+      const logoFile = form.elements.logoFile.files[0];
+      if (logoFile) {
+        logo = await uploadImage(logoFile, 'logo');
+        form.elements.logo.value = logo;
+        form.elements.logoFile.value = '';
+      }
+      const profile = {
+        storeName: String(fields.storeName || '').trim(),
+        initials: String(fields.initials || '').trim(),
+        businessDescription: String(fields.businessDescription || '').trim(),
+        businessAddress: String(fields.businessAddress || '').trim(),
+        whatsapp: String(fields.whatsapp || '').replace(/\D/g, ''),
+        logo: normalizePublicImageUrl(logo),
+        instagramUrl: normalizePublicLink(fields.instagramUrl || ''),
+        tiktokUrl: normalizePublicLink(fields.tiktokUrl || ''),
+        facebookUrl: normalizePublicLink(fields.facebookUrl || ''),
+        youtubeUrl: normalizePublicLink(fields.youtubeUrl || '')
+      };
+      for (const [label, raw, normalized] of [
+        ['Logo', logo, profile.logo],
+        ['Instagram', fields.instagramUrl, profile.instagramUrl],
+        ['TikTok', fields.tiktokUrl, profile.tiktokUrl],
+        ['Facebook', fields.facebookUrl, profile.facebookUrl],
+        ['YouTube', fields.youtubeUrl, profile.youtubeUrl]
+      ]) {
+        if (String(raw || '').trim() && !normalized) throw new Error(`${label}: ingresa un enlace público HTTPS válido.`);
+      }
+      await mutate({ action: 'saveStoreProfile', profile });
+      await refreshData();
+      $('#store-profile-note').textContent = 'Perfil comercial guardado en la tienda activa.';
+      toast('Perfil comercial actualizado.');
+    });
+  });
+  $('#store-profile-form').addEventListener('input', event => {
+    if (event.target.name === 'logo') $('#store-profile-form').elements.logoFile.value = '';
+  });
+  $('#pickup-point-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
+      const fields = Object.fromEntries(new FormData(form).entries());
+      const latitude = String(fields.latitude || '').trim();
+      const longitude = String(fields.longitude || '').trim();
+      if ((latitude === '') !== (longitude === '')) throw new Error('Ingresa ambas coordenadas o deja las dos vacías.');
+      await mutate({ action: 'savePickupPoint', point: {
+        id: fields.id || '',
+        label: String(fields.label || '').trim(),
+        address: String(fields.address || '').trim(),
+        latitude: latitude === '' ? null : Number(latitude),
+        longitude: longitude === '' ? null : Number(longitude),
+        contactPhone: String(fields.contactPhone || '').trim(),
+        isDefault: form.elements.isDefault.checked,
+        active: form.elements.active.checked
+      } });
+      form.reset();
+      form.elements.id.value = '';
+      form.elements.active.checked = true;
+      await refreshData();
+      $('#pickup-point-note').textContent = 'Punto de recogida guardado.';
+      toast('Punto de recogida actualizado.');
+    });
+  });
+  $('#reset-pickup-point').addEventListener('click', () => {
+    const form = $('#pickup-point-form');
+    form.reset();
+    form.elements.id.value = '';
+    form.elements.active.checked = true;
+    $('#pickup-point-note').textContent = 'Nuevo punto de recogida.';
+  });
+  $('#pickup-point-rows').addEventListener('click', async event => {
+    const edit = event.target.closest('[data-edit-pickup-point]');
+    const toggle = event.target.closest('[data-toggle-pickup-point]');
+    const point = (currentData().pickupPoints || []).find(item => item.id === (edit?.dataset.editPickupPoint || toggle?.dataset.togglePickupPoint));
+    if (!point) return;
+    if (edit) {
+      const form = $('#pickup-point-form');
+      form.elements.id.value = point.id;
+      form.elements.label.value = point.label;
+      form.elements.address.value = point.address;
+      form.elements.latitude.value = point.latitude ?? '';
+      form.elements.longitude.value = point.longitude ?? '';
+      form.elements.contactPhone.value = point.contactPhone || '';
+      form.elements.isDefault.checked = point.isDefault;
+      form.elements.active.checked = point.active;
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (toggle) {
+      await withBusy(toggle, async () => {
+        await mutate({ action: 'savePickupPoint', point: {
+          ...point, active: !point.active, isDefault: point.isDefault && point.active === false
+        } });
+        await refreshData();
+        toast(`Punto ${point.active ? 'pausado' : 'activado'}.`);
+      });
+    }
+  });
   $('#zone-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -2137,6 +2287,19 @@ function init() {
       } });
       await refreshData();
       toast('Pedido actualizado.');
+    });
+  });
+  $('#delivery-rows').addEventListener('change', async event => {
+    const select = event.target.closest('[data-delivery-payment-status]');
+    if (!select) return;
+    await withBusy(select, async () => {
+      await mutate({
+        action: 'setDeliveryPaymentStatus',
+        deliveryId: select.closest('[data-delivery-row]').dataset.deliveryRow,
+        paymentStatus: select.value
+      });
+      await refreshData();
+      toast('Estado de pago actualizado.');
     });
   });
   $('#supplier-form').addEventListener('submit', async event => {
@@ -2420,12 +2583,13 @@ function init() {
         form.elements.sideImageUrl.value = config.seasonalPresentation.sideUrl;
         form.elements.sideImageFile.value = '';
       }
+      ['storeName', 'initials', 'adminEmail', 'whatsapp', 'logo', 'instagramUrl', 'tiktokUrl', 'facebookUrl', 'youtubeUrl', 'pickupAddress', 'pickupLatitude', 'pickupLongitude'].forEach(key => delete config[key]);
+      config.pickupLocationAvailable = false;
       $('#settings-note').textContent = 'Guardando configuración y referencias de medios…';
       const saveResult = await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
-      const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'facebookUrl', 'youtubeUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
-      if (config.pickupLocationAvailable) verifiedFields.push('pickupAddress', 'pickupLatitude', 'pickupLongitude');
+      const verifiedFields = ['theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'requireCustomerDetails', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
       const presentationMismatch = JSON.stringify(saved.seasonalPresentation || {}) !== JSON.stringify(config.seasonalPresentation || {});
       const homeContentMismatch = saveResult.publicHomeContentSaved
@@ -2520,23 +2684,6 @@ function init() {
       void inspectHeroMediaResolution(event.target.files[0]);
     }
     syncSettingsPreview();
-  });
-  $('#settings-form').elements.logoFile.addEventListener('change', async event => {
-    const file = event.currentTarget.files[0];
-    suggestedLogoPalette = null;
-    $('#apply-logo-palette').disabled = true;
-    if (!file) {
-      $('#logo-palette-status').textContent = 'Sube un logo PNG para sugerir una paleta derivada.';
-      return;
-    }
-    $('#logo-palette-status').textContent = 'Analizando colores del PNG…';
-    try {
-      suggestedLogoPalette = await suggestPaletteFromLogo(file);
-      $('#apply-logo-palette').disabled = false;
-      $('#logo-palette-status').textContent = `Paleta sugerida: ${suggestedLogoPalette.primary} + ${suggestedLogoPalette.accent}. Aplícala para revisar contraste.`;
-    } catch (error) {
-      $('#logo-palette-status').textContent = error.message;
-    }
   });
   $('#settings-form').elements.paletteSourceFile.addEventListener('change', async event => {
     const file = event.currentTarget.files[0];

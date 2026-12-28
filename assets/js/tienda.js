@@ -1,4 +1,4 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
 import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js';
 
@@ -14,7 +14,14 @@ let quoteReference = '';
 let products = [];
 let promotions = [];
 let deliveryZones = [];
+let pickupPoints = [];
 let customerLocation = null;
+let aboutMap;
+let customerMap;
+let customerLocationMarker;
+const customerLocationWatches = new Map();
+const customerLocationSendAt = new Map();
+const customerLocationTokens = new Map();
 let config = { storeId: '', slug: 'nico-the-world', storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentLink: '', paymentProvider: 'manual', paymentReceiptWhatsapp: true, requireCustomerDetails: false };
 let formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
@@ -58,8 +65,10 @@ function loadStoreLocalData() {
 }
 
 function renderCustomerProfile() {
-  const hasProfile = Boolean(customerProfile.name && customerProfile.phone);
-  $('#customer-profile-name').textContent = hasProfile ? customerProfile.name : orderAuthorization.authenticated ? 'Agrega tus datos para cotizar' : 'Inicia sesión para cotizar';
+  const hasProfile = Boolean(customerProfile.phone);
+  $('#customer-profile-name').textContent = hasProfile
+    ? customerProfile.name || customerProfile.phone
+    : orderAuthorization.authenticated ? 'Agrega tus datos para cotizar' : 'Inicia sesión para cotizar';
   $('#customer-profile-note').textContent = hasProfile
     ? `${customerProfile.phone} · Datos guardados en este navegador para esta tienda.`
     : orderAuthorization.authenticated
@@ -332,15 +341,33 @@ function renderDeliveryZones() {
   if (deliveryZones.some(zone => zone.id === selected)) select.value = selected;
   updateDeliveryFields();
 }
+function selectedPickupPoint() {
+  const id = $('#pickup-point')?.value || '';
+  return pickupPoints.find(point => point.id === id) || null;
+}
+function renderPickupPoints() {
+  const select = $('#pickup-point');
+  const selected = select.value;
+  const activePoints = pickupPoints.filter(point => point.active !== false);
+  select.innerHTML = activePoints.length
+    ? activePoints.map(point => `<option value="${esc(point.id)}">${esc(point.label)}${point.address ? ` · ${esc(point.address)}` : ''}${point.isDefault ? ' · Predeterminada' : ''}</option>`).join('')
+    : `<option value="">${esc(config.pickupAddress || 'Punto de recogida de la tienda')}</option>`;
+  if (activePoints.some(point => point.id === selected)) select.value = selected;
+  else select.value = activePoints.find(point => point.isDefault)?.id || activePoints[0]?.id || '';
+  updateDeliveryFields();
+}
 function estimateDeliveryFee(zone) {
   if (!zone) return 0;
   let fee = Number(zone.referencePrice) || 0;
-  if (!customerLocation || zone.pickupLat == null || zone.pickupLng == null || !zone.distanceRatePerKm) return fee;
+  const point = selectedPickupPoint();
+  const originLat = point?.latitude ?? zone.pickupLat;
+  const originLng = point?.longitude ?? zone.pickupLng;
+  if (!customerLocation || originLat == null || originLng == null || !zone.distanceRatePerKm) return fee;
   const toRadians = degrees => degrees * Math.PI / 180;
-  const latitudeDelta = toRadians(customerLocation.lat - zone.pickupLat);
-  const longitudeDelta = toRadians(customerLocation.lng - zone.pickupLng);
+  const latitudeDelta = toRadians(customerLocation.lat - originLat);
+  const longitudeDelta = toRadians(customerLocation.lng - originLng);
   const haversine = Math.sin(latitudeDelta / 2) ** 2
-    + Math.cos(toRadians(zone.pickupLat))
+    + Math.cos(toRadians(originLat))
       * Math.cos(toRadians(customerLocation.lat))
       * Math.sin(longitudeDelta / 2) ** 2;
   const distanceKm = 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, haversine)));
@@ -356,19 +383,234 @@ function updateDeliveryFields() {
   const distanceNote = zone?.distanceRatePerKm
     ? ` Incluye ${Number(zone.includedDistanceKm) || 0} km; luego ${money(zone.distanceRatePerKm)} por km iniciado.`
     : '';
+  const pickup = selectedPickupPoint();
   $('#delivery-zone-note').textContent = zone
-    ? `${zone.description ? `${zone.description} ` : ''}Tarifa estimada según zona${customerLocation ? ' y distancia GPS aproximada en línea recta' : ''}.${distanceNote} Sujeta a confirmación con el domiciliario.`
+    ? `${zone.description ? `${zone.description} ` : ''}Tarifa estimada desde ${pickup?.label || 'el punto de recogida predeterminado'}${customerLocation ? ' y distancia GPS aproximada en línea recta' : ''}.${distanceNote} Sujeta a confirmación con el domiciliario.`
     : 'Tarifa de referencia sujeta a confirmación con el domiciliario.';
   if (isDelivery && !deliveryZones.length) $('#delivery-checkout-note').textContent = 'La tienda aún no tiene zonas de domicilio activas. Puedes escoger recoger en tienda.';
-  else $('#delivery-checkout-note').textContent = 'La ubicación GPS es opcional; se comparte solo para este pedido. Tarifa estimada y sujeta a confirmación.';
+  else $('#delivery-checkout-note').textContent = 'Elige una modalidad de ubicación. El GPS en vivo requiere tu consentimiento y se limita a este pedido activo.';
+  updateCustomerLocationMode();
+}
+function locationMode() {
+  return document.querySelector('[name="customer-location-mode"]:checked')?.value || 'manual';
+}
+function updateCustomerLocationMode() {
+  const isDelivery = $('#fulfillment-type').value === 'delivery';
+  const isLive = locationMode() === 'live';
+  $('#live-location-consent-wrap').classList.toggle('hidden', !isDelivery || !isLive);
+  $('#customer-location-map').classList.toggle('hidden', !isDelivery);
+  if (isDelivery) {
+    initCustomerMap();
+    window.setTimeout(() => customerMap?.invalidateSize(), 100);
+  }
+}
+function setCustomerLocation(latitude, longitude, source = 'Ubicación agregada') {
+  customerLocation = { lat: latitude, lng: longitude };
+  initCustomerMap();
+  if (customerMap && window.L) {
+    const leaflet = window.L;
+    if (!customerLocationMarker) {
+      customerLocationMarker = leaflet.marker([latitude, longitude], { draggable: true }).addTo(customerMap);
+      customerLocationMarker.on('dragend', () => {
+        const point = customerLocationMarker.getLatLng();
+        setCustomerLocation(point.lat, point.lng, 'Pin ajustado');
+      });
+    } else customerLocationMarker.setLatLng([latitude, longitude]);
+    customerMap.setView([latitude, longitude], Math.max(customerMap.getZoom(), 15));
+  }
+  $('#delivery-location-note').textContent = `${source}: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}.`;
+  updateDeliveryFields();
+}
+function initCustomerMap() {
+  if (customerMap || !window.L || !$('#customer-location-map')) return;
+  const leaflet = window.L;
+  const pickup = selectedPickupPoint();
+  const latitude = customerLocation?.lat ?? pickup?.latitude ?? config.pickupLat ?? 3.4516;
+  const longitude = customerLocation?.lng ?? pickup?.longitude ?? config.pickupLng ?? -76.532;
+  customerMap = leaflet.map('customer-location-map', { scrollWheelZoom: false }).setView([latitude, longitude], 14);
+  leaflet.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap'
+  }).addTo(customerMap);
+  customerMap.on('click', event => setCustomerLocation(event.latlng.lat, event.latlng.lng, 'Pin ajustado'));
+  if (customerLocation) {
+    customerLocationMarker = leaflet.marker([customerLocation.lat, customerLocation.lng], { draggable: true }).addTo(customerMap);
+    customerLocationMarker.on('dragend', () => {
+      const point = customerLocationMarker.getLatLng();
+      setCustomerLocation(point.lat, point.lng, 'Pin ajustado');
+    });
+  }
+}
+function renderPublicProfile() {
+  $('#about-store-name').textContent = config.storeName || 'Nuestra tienda';
+  $('#about-store-description').textContent = config.businessDescription || '';
+  $('#about-store-description').classList.toggle('hidden', !config.businessDescription);
+  $('#about-store-address').textContent = config.businessAddress ? `Dirección principal: ${config.businessAddress}` : '';
+  const phone = String(config.whatsapp || '').replace(/\D/g, '');
+  const whatsapp = $('#about-store-whatsapp');
+  whatsapp.href = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hola, quiero información de ${config.storeName || 'la tienda'}.`)}` : '#';
+  whatsapp.classList.toggle('hidden', !phone);
+  $('#about-pickup-points').innerHTML = pickupPoints.filter(point => point.active !== false).map(point =>
+    `<article class="about-pickup-card"><b>${esc(point.label)}</b><span>${esc(point.address || 'Dirección por confirmar')}</span>${point.contactPhone ? `<a href="https://wa.me/${esc(point.contactPhone.replace(/\D/g, ''))}">WhatsApp sede ↗</a>` : ''}</article>`
+  ).join('') || (config.pickupAddress ? `<article class="about-pickup-card"><b>Punto de recogida</b><span>${esc(config.pickupAddress)}</span></article>` : '<p class="form-note">La tienda aún no publica puntos de recogida.</p>');
+  const socials = [['Instagram', config.instagramUrl], ['TikTok', config.tiktokUrl], ['Facebook', config.facebookUrl], ['YouTube', config.youtubeUrl]]
+    .map(([label, url]) => [label, normalizePublicLink(url)])
+    .filter(([, url]) => url);
+  $('#about-store-socials').innerHTML = socials.map(([label, url]) =>
+    `<a class="small-action" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`
+  ).join('');
+  const locatedPoints = pickupPoints.filter(point => point.active !== false && point.latitude != null && point.longitude != null);
+  const legacyPoint = !locatedPoints.length && config.pickupLat != null && config.pickupLng != null
+    ? [{ label: 'Punto de recogida', latitude: config.pickupLat, longitude: config.pickupLng }]
+    : [];
+  renderAboutMap([...locatedPoints, ...legacyPoint]);
+}
+function renderAboutMap(points) {
+  const node = $('#about-store-map');
+  if (!points.length) {
+    node.textContent = 'La tienda aún no ha publicado coordenadas de sus sedes.';
+    return;
+  }
+  if (!window.L) {
+    node.textContent = 'El mapa no está disponible en este momento.';
+    return;
+  }
+  const leaflet = window.L;
+  if (!aboutMap) {
+    aboutMap = leaflet.map(node).setView([points[0].latitude, points[0].longitude], 14);
+    leaflet.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; OpenStreetMap'
+    }).addTo(aboutMap);
+  }
+  if (aboutMap.pickupLayer) aboutMap.removeLayer(aboutMap.pickupLayer);
+  aboutMap.pickupLayer = leaflet.featureGroup(points.map(point =>
+    leaflet.marker([point.latitude, point.longitude]).bindPopup(esc(point.label))
+  )).addTo(aboutMap);
+  if (points.length > 1) aboutMap.fitBounds(aboutMap.pickupLayer.getBounds().pad(0.15));
+  else aboutMap.setView([points[0].latitude, points[0].longitude], 14);
+  window.setTimeout(() => aboutMap.invalidateSize(), 50);
+}
+function deliveryTrackingUrl(code) {
+  const url = new URL('seguimiento/', new URL('./', location.href));
+  url.searchParams.set('codigo', code);
+  url.searchParams.set('tienda', config.slug);
+  return url.href;
+}
+function paymentStatusLabel(status) {
+  return status === 'paid' ? 'Pagado'
+    : status === 'cash_on_delivery' ? 'Contraentrega'
+      : 'En espera de pago';
+}
+function renderCustomerOrders(orders) {
+  const container = $('#customer-orders-list');
+  container.innerHTML = orders.length ? orders.map(order => {
+    const active = ['pendiente', 'asignado', 'en_camino'].includes(order.status);
+    const courierPhone = active ? String(order.courierPhone || '').replace(/\D/g, '') : '';
+    const timeline = order.timeline.map(event => {
+      const eventLabel = ({
+        pendiente: 'Pedido recibido', asignado: 'Domiciliario asignado', aceptado: 'Pedido aceptado',
+        recogida: 'Llegó al punto de recogida', producto_recogido: 'Producto recogido',
+        en_camino: 'En camino', entregado: 'Entregado', cancelado: 'Cancelado'
+      })[event.event] || event.event;
+      const when = event.created_at ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(event.created_at)) : '';
+      return `<li><span>${esc(eventLabel)}</span><small>${esc(when)}</small></li>`;
+    }).join('');
+    const mapLink = order.courierLat != null && order.courierLng != null
+      ? `<a class="small-action" href="https://maps.google.com/?q=${order.courierLat},${order.courierLng}" target="_blank" rel="noopener">Ubicación del domiciliario asignado ↗</a>`
+      : '';
+    const storePhone = String(config.whatsapp || '').replace(/\D/g, '');
+    const storeWhatsapp = storePhone
+      ? `<a class="small-action" href="https://wa.me/${storePhone}?text=${encodeURIComponent(`Hola, consulto por el pedido ${order.trackingCode}.`)}" target="_blank" rel="noopener">WhatsApp tienda ↗</a>`
+      : '';
+    return `<article class="customer-order-card"><div class="customer-order-heading"><div><span class="eyebrow">${esc(order.trackingCode)}</span><h3>${esc(order.pickupLabel || 'Pedido')}</h3></div><span class="status-pill">${esc(order.status.replace('_', ' '))}</span></div><p>Pago: <b>${esc(paymentStatusLabel(order.paymentStatus))}</b> · Productos ${money(order.orderTotal)} · Domicilio ${money(order.estimatedFee)}</p><p>${esc(order.address || 'Recoger en tienda')}${order.customerReference ? ` · ${esc(order.customerReference)}` : ''}</p>${order.courierName && active ? `<p>Domiciliario asignado: <b>${esc(order.courierName)}</b>${courierPhone ? ` · <a href="https://wa.me/${esc(courierPhone)}?text=${encodeURIComponent(`Hola, consulto por el pedido ${order.trackingCode}.`)}" target="_blank" rel="noopener">WhatsApp ↗</a>` : ''}</p>` : ''}<div class="row-actions"><a class="small-action" href="${esc(deliveryTrackingUrl(order.trackingCode))}" target="_blank" rel="noopener">Seguimiento privado ↗</a>${mapLink}${storeWhatsapp}${order.customerLocationMode === 'live' && active ? `<button class="small-action" type="button" data-stop-customer-location="${esc(order.trackingCode)}">Dejar de compartir ubicación</button>` : ''}</div>${timeline ? `<ol class="customer-order-timeline">${timeline}</ol>` : ''}</article>`;
+  }).join('') : '<p class="form-note">Aún no tienes pedidos de domicilio asociados a esta cuenta.</p>';
+}
+async function loadCustomerOrders() {
+  const section = $('#customer-orders-section');
+  const token = orderToken();
+  if (!token) {
+    section.classList.add('hidden');
+    stopAllCustomerLocationSharing('');
+    return;
+  }
+  section.classList.remove('hidden');
+  $('#customer-orders-note').textContent = 'Cargando tus pedidos…';
+  try {
+    const orders = await getCustomerDeliveryOrders(token, config.slug);
+    renderCustomerOrders(orders);
+    $('#customer-orders-note').textContent = 'Solo se muestran pedidos vinculados a tu cuenta en esta tienda.';
+    syncCustomerLocationSharing(orders, token);
+  } catch (error) {
+    $('#customer-orders-note').textContent = `No se pudieron cargar tus pedidos: ${error.message}`;
+    console.error('No se pudieron cargar los pedidos de la cuenta.');
+  }
+}
+function startCustomerLocationSharing(trackingCode, token) {
+  if (!navigator.geolocation) {
+    $('#customer-orders-note').textContent = 'Este navegador no permite compartir ubicación. El seguimiento del pedido sigue disponible sin coordenadas del cliente.';
+    updateCustomerDeliveryLocation(token, trackingCode, null).catch(() => {
+      $('#customer-orders-note').textContent = 'No se pudo pausar la ubicación del pedido en Supabase.';
+    });
+    return;
+  }
+  if (customerLocationWatches.has(trackingCode)) return;
+  customerLocationTokens.set(trackingCode, token);
+  $('#delivery-location-note').textContent = 'Solicitando permiso para compartir ubicación durante este pedido activo…';
+  const watchId = navigator.geolocation.watchPosition(position => {
+    const location = { lat: position.coords.latitude, lng: position.coords.longitude };
+    const lastSent = customerLocationSendAt.get(trackingCode) || 0;
+    if (Date.now() - lastSent < 20000) return;
+    customerLocationSendAt.set(trackingCode, Date.now());
+    setCustomerLocation(location.lat, location.lng, 'Ubicación compartida');
+    updateCustomerDeliveryLocation(token, trackingCode, location)
+      .then(() => {
+        $('#delivery-location-note').textContent = 'Ubicación compartida con el domiciliario asignado a este pedido.';
+        $('#customer-orders-note').textContent = 'Ubicación compartida solo con el domiciliario asignado a este pedido activo.';
+      })
+      .catch(error => { $('#customer-orders-note').textContent = `No se pudo actualizar la ubicación compartida: ${error.message}`; });
+  }, error => {
+    navigator.geolocation.clearWatch(watchId);
+    customerLocationWatches.delete(trackingCode);
+    const message = error.code === 1 ? 'Permiso de ubicación denegado.' : 'No se pudo obtener señal GPS.';
+    $('#delivery-location-note').textContent = message;
+    $('#customer-orders-note').textContent = `${message} El pedido se creó, pero no se enviarán más coordenadas.`;
+    updateCustomerDeliveryLocation(token, trackingCode, null).catch(() => {
+      $('#customer-orders-note').textContent = `${message} No se pudo confirmar la pausa de ubicación en Supabase.`;
+    });
+  }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  customerLocationWatches.set(trackingCode, watchId);
+}
+async function stopCustomerLocationSharing(trackingCode, token) {
+  const watchId = customerLocationWatches.get(trackingCode);
+  if (watchId != null) navigator.geolocation?.clearWatch(watchId);
+  customerLocationWatches.delete(trackingCode);
+  customerLocationSendAt.delete(trackingCode);
+  const activeToken = token || customerLocationTokens.get(trackingCode) || '';
+  customerLocationTokens.delete(trackingCode);
+  if (!activeToken) return;
+  try {
+    await updateCustomerDeliveryLocation(activeToken, trackingCode, null);
+    $('#delivery-location-note').textContent = 'Compartir ubicación está pausado para este pedido.';
+  } catch {
+    $('#customer-orders-note').textContent = 'No se pudo confirmar la pausa de ubicación en Supabase.';
+  }
+}
+function stopAllCustomerLocationSharing(token) {
+  [...customerLocationWatches.keys()].forEach(code => { void stopCustomerLocationSharing(code, token); });
+}
+function syncCustomerLocationSharing(orders, token) {
+  const activeOrders = new Map(orders
+    .filter(order => order.customerLocationMode === 'live' && ['pendiente', 'asignado', 'en_camino'].includes(order.status))
+    .map(order => [order.trackingCode, order]));
+  for (const code of customerLocationWatches.keys()) {
+    if (!activeOrders.has(code)) void stopCustomerLocationSharing(code, token);
+  }
+  activeOrders.forEach(order => startCustomerLocationSharing(order.trackingCode, token));
 }
 function requestCustomerLocation() {
   if (!navigator.geolocation) return toast('Este navegador no ofrece geolocalización.');
   $('#delivery-location-note').textContent = 'Solicitando ubicación…';
   navigator.geolocation.getCurrentPosition(position => {
-    customerLocation = { lat: position.coords.latitude, lng: position.coords.longitude };
-    $('#delivery-location-note').textContent = `Ubicación agregada: ${customerLocation.lat.toFixed(5)}, ${customerLocation.lng.toFixed(5)}.`;
-    updateDeliveryFields();
+    setCustomerLocation(position.coords.latitude, position.coords.longitude, 'Ubicación agregada');
   }, error => {
     $('#delivery-location-note').textContent = '';
     const messages = {
@@ -380,9 +622,10 @@ function requestCustomerLocation() {
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
 }
 async function loadPublicExtras() {
-  const [promoResult, zonesResult] = await Promise.allSettled([
+  const [promoResult, zonesResult, pickupResult] = await Promise.allSettled([
     getPublicPromotions(config.slug),
-    getPublicDeliveryZones(config.slug)
+    getPublicDeliveryZones(config.slug),
+    getPublicPickupPoints(config.slug)
   ]);
   if (promoResult.status === 'fulfilled') {
     promotions = promoResult.value;
@@ -400,6 +643,17 @@ async function loadPublicExtras() {
   } else {
     console.error('No se pudieron cargar las zonas de entrega.', zonesResult.reason);
     $('#delivery-checkout-note').textContent = 'No se pudieron cargar las tarifas de domicilio. Intenta de nuevo más tarde.';
+  }
+  if (pickupResult.status === 'fulfilled') {
+    pickupPoints = pickupResult.value;
+    renderPickupPoints();
+    renderPublicProfile();
+  } else {
+    console.error('No se pudieron cargar los puntos de recogida públicos.', pickupResult.reason);
+    pickupPoints = [];
+    renderPickupPoints();
+    renderPublicProfile();
+    $('#delivery-checkout-note').textContent = 'No se pudieron cargar las sedes de recogida. La dirección heredada de la tienda sigue disponible.';
   }
 }
 function cartRows() {
@@ -503,6 +757,18 @@ async function sendOrder() {
     if (!deliveryZones.length) return toast('Esta tienda aún no tiene zonas de domicilio activas.');
     if (!$('#delivery-zone').value) return toast('Selecciona una zona de entrega.');
     if (!$('#delivery-address').value.trim()) return toast('Escribe la dirección de entrega.');
+    if (customerProfile.phone.replace(/\D/g, '').length < 7 || customerProfile.phone.replace(/\D/g, '').length > 15) {
+      pendingQuote = true;
+      openCustomerDialog();
+      $('#customer-note').textContent = 'Ingresa un WhatsApp válido de 7 a 15 dígitos para recibir cambios de tu domicilio.';
+      return;
+    }
+    if (locationMode() === 'live' && !$('#live-location-consent').checked) {
+      return toast('Confirma tu consentimiento para compartir ubicación durante la entrega activa.');
+    }
+    if (locationMode() === 'current' && !customerLocation) {
+      return toast('Captura tu ubicación actual o selecciona manualmente un pin en el mapa.');
+    }
   }
   if (config.requireCustomerDetails && (!customerProfile.name || !customerProfile.phone)) {
     pendingQuote = true;
@@ -534,8 +800,15 @@ async function createQuote() {
       address: fulfillmentType === 'delivery' ? $('#delivery-address').value.trim() : '',
       customerLat: fulfillmentType === 'delivery' ? customerLocation?.lat ?? null : null,
       customerLng: fulfillmentType === 'delivery' ? customerLocation?.lng ?? null : null,
+      pickupPointId: $('#pickup-point').value || null,
+      customerLocationMode: fulfillmentType === 'delivery' ? locationMode() : 'pickup',
+      customerReference: fulfillmentType === 'delivery' ? $('#delivery-reference').value.trim() : '',
       items: rows.map(item => ({ sku: item.sku, variant: item.variant, quantity: item.quantity }))
     });
+    if (fulfillmentType === 'delivery' && locationMode() === 'live') {
+      startCustomerLocationSharing(delivery.tracking_code, orderToken());
+    }
+    await loadCustomerOrders();
     const quoteItems = Array.isArray(delivery.quote_items) ? delivery.quote_items : [];
     const total = Number(delivery.order_total) || 0;
     const estimatedFee = Number(delivery.estimated_fee) || 0;
@@ -545,7 +818,7 @@ async function createQuote() {
       : `Domicilio · ${delivery.zone_name || zone?.name || 'Zona seleccionada'} · tarifa estimada ${money(estimatedFee)}`;
     const customerLine = customerProfile.name
       ? `Cliente: ${customerProfile.name} · ${customerProfile.phone}`
-      : 'Cliente: Sin datos registrados';
+      : customerProfile.phone ? `WhatsApp: ${customerProfile.phone}` : 'Cliente: Sin datos registrados';
     const lines = quoteItems.map(item =>
       `• ${item.sku} | ${item.name} | ${item.variant} | Cant: ${item.quantity} | Subtotal: ${money(item.subtotal)}`
     );
@@ -601,26 +874,31 @@ function openCustomerDialog() {
   form.elements.name.value = customerProfile.name;
   form.elements.phone.value = customerProfile.phone;
   form.elements.reference.value = quoteReference;
+  const deliveryRequiresPhone = pendingQuote && $('#fulfillment-type').value === 'delivery';
   form.elements.name.required = config.requireCustomerDetails;
-  form.elements.phone.required = config.requireCustomerDetails;
-  $('#customer-skip').classList.toggle('hidden', config.requireCustomerDetails);
-  $('#customer-note').textContent = config.requireCustomerDetails
-    ? 'Completa ambos datos para continuar con tu pedido.'
-    : '';
+  form.elements.phone.required = config.requireCustomerDetails || deliveryRequiresPhone;
+  $('#customer-skip').classList.toggle('hidden', config.requireCustomerDetails || deliveryRequiresPhone);
+  $('#customer-note').textContent = deliveryRequiresPhone
+    ? 'Ingresa un WhatsApp válido de 7 a 15 dígitos para recibir actualizaciones.'
+    : config.requireCustomerDetails ? 'Completa nombre y WhatsApp para continuar.' : '';
   $('#customer-dialog').showModal();
 }
 function saveCustomerProfile() {
   const form = $('#customer-form');
   const name = form.elements.name.value.trim();
   const phone = form.elements.phone.value.replace(/\D/g, '');
-  if ((name || phone || config.requireCustomerDetails) && (!name || phone.length < 7 || phone.length > 15)) {
-    $('#customer-note').textContent = 'Ingresa nombre y un WhatsApp válido de 7 a 15 dígitos.';
+  const phoneRequired = config.requireCustomerDetails || (pendingQuote && $('#fulfillment-type').value === 'delivery');
+  if ((config.requireCustomerDetails && !name) || (phoneRequired && (phone.length < 7 || phone.length > 15))
+    || (phone && (phone.length < 7 || phone.length > 15))) {
+    $('#customer-note').textContent = phoneRequired
+      ? 'Ingresa un WhatsApp válido de 7 a 15 dígitos para continuar.'
+      : 'Ingresa nombre y un WhatsApp válido de 7 a 15 dígitos.';
     return false;
   }
-  customerProfile = name && phone ? { name, phone } : { name: '', phone: '' };
+  customerProfile = name || phone ? { name, phone } : { name: '', phone: '' };
   quoteReference = form.elements.reference.value.trim();
   try {
-    if (customerProfile.name) {
+    if (customerProfile.name || customerProfile.phone) {
       localStorage.setItem(customerStorageKey(), JSON.stringify({ ...customerProfile, slug: config.slug }));
     } else {
       localStorage.removeItem(customerStorageKey());
@@ -812,12 +1090,18 @@ function init() {
     customerProfile = { name: event.detail.name || '', phone: event.detail.phone || '' };
     renderCustomerProfile();
     refreshOrderAccess();
+    loadCustomerOrders();
   });
   window.addEventListener('ntw:account-auth', event => {
     if (!event.detail || !products.length) return;
     setSaleType(event.detail.isRoot ? 'Detal' : event.detail.accountType === 'business' ? 'Mayorista' : 'Detal');
+    loadCustomerOrders();
   });
-  window.addEventListener('ntw:customer-logout', refreshOrderAccess);
+  window.addEventListener('ntw:customer-logout', () => {
+    stopAllCustomerLocationSharing('');
+    $('#customer-orders-section').classList.add('hidden');
+    refreshOrderAccess();
+  });
   $('#search').addEventListener('input', renderProducts);
   $('#category').addEventListener('change', renderProducts);
   $('#brand').addEventListener('change', renderProducts);
@@ -854,8 +1138,20 @@ function init() {
   });
   $('#fulfillment-type').addEventListener('change', updateDeliveryFields);
   $('#delivery-zone').addEventListener('change', updateDeliveryFields);
+  $('#pickup-point').addEventListener('change', () => {
+    updateDeliveryFields();
+    renderPublicProfile();
+  });
+  document.querySelectorAll('[name="customer-location-mode"]').forEach(radio =>
+    radio.addEventListener('change', updateCustomerLocationMode)
+  );
   $('#order-payment-method').addEventListener('change', renderPayment);
   $('#use-location').addEventListener('click', requestCustomerLocation);
+  $('#refresh-customer-orders').addEventListener('click', loadCustomerOrders);
+  $('#customer-orders-list').addEventListener('click', event => {
+    const button = event.target.closest('[data-stop-customer-location]');
+    if (button) void stopCustomerLocationSharing(button.dataset.stopCustomerLocation, orderToken());
+  });
   $('#open-cart').addEventListener('click', () => toggleDrawer(true));
   $('#purchase-access-action').addEventListener('click', async () => {
     if (orderAuthorization.isRoot) return location.assign('admin/');
@@ -903,7 +1199,8 @@ function init() {
     })
   );
   $('#customer-dialog').addEventListener('close', () => {
-    if (!customerProfile.name || !customerProfile.phone) {
+    if ((!customerProfile.name && !customerProfile.phone)
+      || (config.requireCustomerDetails && (!customerProfile.name || !customerProfile.phone))) {
       pendingQuote = false;
       pendingPromotion = null;
     }
@@ -1010,7 +1307,9 @@ function init() {
     renderPayment();
     renderCart();
     if (data.demo) toast('Modo de prueba local · los pedidos son de muestra.');
-    return loadPublicExtras();
+    return loadPublicExtras().then(() => {
+      if (orderToken()) loadCustomerOrders();
+    });
   }).catch(error => {
     $('#product-count').textContent = 'CATÁLOGO NO DISPONIBLE';
     $('#empty').classList.remove('hidden');
@@ -1034,10 +1333,18 @@ function init() {
       renderCart();
       await refreshOrderAccess();
       await loadPublicExtras();
+      if (orderToken()) await loadCustomerOrders();
     } catch (error) {
       console.warn('No se pudo actualizar el catálogo automáticamente.', error);
     }
   }, 30000);
+  window.setInterval(() => {
+    if (orderToken() && !document.hidden) loadCustomerOrders();
+  }, 30000);
+  window.addEventListener('beforeunload', () => {
+    for (const watchId of customerLocationWatches.values()) navigator.geolocation?.clearWatch(watchId);
+    stopAllCustomerLocationSharing('');
+  });
   renderCart();
 }
 function toggleDrawer(open) {

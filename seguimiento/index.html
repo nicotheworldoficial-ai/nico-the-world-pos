@@ -24,6 +24,7 @@
       <h1>Seguimiento<span class="lime-period">.</span></h1>
       <p class="tracking-code-label">Código <b id="tracking-code">—</b></p>
       <p class="login-note" id="tracking-message" role="status">Consultando el estado…</p>
+      <p class="tracking-payment-status" id="tracking-payment-status"></p>
       <ol class="tracking-progress" id="tracking-progress">
         <li data-status-step="pendiente">Pendiente</li>
         <li data-status-step="asignado">Asignado</li>
@@ -31,6 +32,7 @@
         <li data-status-step="entregado">Entregado</li>
       </ol>
       <div class="tracking-details" id="tracking-details"></div>
+      <ol class="tracking-timeline" id="tracking-timeline" aria-label="Historial de estados del pedido"></ol>
       <div class="tracking-map-actions">
         <a class="button button-outline hidden" id="courier-location-link" target="_blank" rel="noopener">Google Maps ↗</a>
         <a class="button button-outline hidden" id="courier-location-waze-link" target="_blank" rel="noopener">Waze ↗</a>

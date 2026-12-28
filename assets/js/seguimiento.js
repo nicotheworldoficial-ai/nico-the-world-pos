@@ -50,7 +50,22 @@ function render(delivery) {
   const fulfillment = delivery.fulfillmentType === 'pickup'
     ? 'Recoger en tienda'
     : `Domicilio${delivery.zoneName ? ` · ${delivery.zoneName}` : ''}`;
-  $('#tracking-details').innerHTML = `<p><span>Modalidad</span><b>${esc(fulfillment)}</b></p><p><span>Domiciliario</span><b>${esc(delivery.courierName || 'Aún sin asignar')}</b></p>`;
+  const paymentStatus = delivery.paymentStatus === 'paid' ? 'Pagado'
+    : delivery.paymentStatus === 'cash_on_delivery' ? 'Contraentrega'
+      : 'En espera de pago';
+  $('#tracking-payment-status').textContent = `Pago: ${paymentStatus}${delivery.paymentMethod === 'transferencia' ? ' · Transferencia' : delivery.paymentMethod ? ' · Contra entrega' : ''}`;
+  $('#tracking-details').innerHTML = `<p><span>Modalidad</span><b>${esc(fulfillment)}</b></p><p><span>Recogida</span><b>${esc(delivery.pickupLabel || 'Punto de recogida de la tienda')}</b></p><p><span>Domiciliario asignado</span><b>${esc(delivery.courierName || 'Aún sin asignar')}</b></p>${delivery.orderTotal ? `<p><span>Total de productos</span><b>${new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(delivery.orderTotal)}</b></p>` : ''}`;
+  const eventLabels = {
+    pendiente: 'Pedido recibido', asignado: 'Domiciliario asignado', aceptado: 'Pedido aceptado',
+    recogida: 'Llegó al punto de recogida', producto_recogido: 'Producto recogido',
+    en_camino: 'En camino', entregado: 'Entregado', cancelado: 'Cancelado'
+  };
+  $('#tracking-timeline').innerHTML = (delivery.timeline || []).map(event => {
+    const when = event.created_at
+      ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(event.created_at))
+      : '';
+    return `<li><b>${esc(eventLabels[event.event] || event.event)}</b><small>${esc(when)}</small></li>`;
+  }).join('') || '<li>Sin eventos registrados todavía.</li>';
   const locationLink = $('#courier-location-link');
   const isActive = !['entregado', 'cancelado', 'rechazado'].includes(delivery.status);
   const hasLocation = isActive && delivery.courierLat != null && delivery.courierLng != null;

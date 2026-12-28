@@ -88,8 +88,9 @@
         <button class="admin-tab" data-tab="credit" data-short="Clientes" aria-label="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false"><span class="nav-number">05</span><span>Clientes / CRM</span></button>
         <button class="admin-tab" data-tab="promotions" data-short="Promos" aria-label="Promociones" aria-controls="tab-promotions" aria-pressed="false"><span class="nav-number">06</span><span>Promociones</span></button>
         <button class="admin-tab" data-tab="deliveries" data-short="Domicilios" aria-label="Domicilios" aria-controls="tab-deliveries" aria-pressed="false"><span class="nav-number">07</span><span>Domicilios</span></button>
-        <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">08</span><span>Caja y Cierres</span></button>
-        <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">09</span><span>Canales y Configuración</span></button>
+        <button class="admin-tab" data-tab="profile" data-short="Mi perfil" aria-label="Mi Perfil Comercial" aria-controls="tab-profile" aria-pressed="false"><span class="nav-number">08</span><span>Mi Perfil</span></button>
+        <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">09</span><span>Caja y Cierres</span></button>
+        <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">10</span><span>Canales y Configuración</span></button>
       </nav>
       <div class="admin-content">
         <div class="demo-alert hidden" id="demo-alert">Modo de demostración no disponible: esta aplicación usa Supabase.</div>
@@ -153,12 +154,46 @@
           </form>
           <div class="promotion-admin-grid" id="promotion-list"></div>
         </section>
+        <section class="admin-section" id="tab-profile">
+          <div class="section-heading"><div><div class="eyebrow">IDENTIDAD COMERCIAL DE ESTA TIENDA</div><h1>Mi Perfil<span class="lime-period">.</span></h1></div></div>
+          <p class="form-note">Este perfil pertenece a la tienda activa de tu cuenta (incluidas las cuentas hijas). Guardarlo no registra otro negocio ni modifica cuentas de domiciliarios.</p>
+          <form class="panel-card form-grid" id="store-profile-form">
+            <label>Nombre comercial<input name="storeName" maxlength="100" required></label>
+            <label>Siglas visibles<input name="initials" maxlength="12" required></label>
+            <label>WhatsApp de contacto<input name="whatsapp" inputmode="tel" maxlength="24" placeholder="57 + número"></label>
+            <label>Dirección comercial principal<input name="businessAddress" maxlength="300"></label>
+            <label class="span-two">Quiénes somos<textarea name="businessDescription" maxlength="500" rows="3" placeholder="Descripción breve de la empresa o tienda"></textarea></label>
+            <label>Logo · URL HTTPS<input name="logo" type="url" placeholder="https://…/logo.png"></label>
+            <label>O subir logo PNG<input name="logoFile" type="file" accept="image/png"></label>
+            <label>Instagram<input name="instagramUrl" type="url" placeholder="https://instagram.com/tu-tienda"></label>
+            <label>TikTok<input name="tiktokUrl" type="url" placeholder="https://tiktok.com/@tu-tienda"></label>
+            <label>Facebook<input name="facebookUrl" type="url" placeholder="https://facebook.com/tu-tienda"></label>
+            <label>YouTube<input name="youtubeUrl" type="url" placeholder="https://youtube.com/@tu-tienda"></label>
+            <p class="form-note span-two" id="store-profile-note" role="status" aria-live="polite"></p>
+            <button class="button button-lime span-two" type="submit">Guardar perfil comercial</button>
+          </form>
+        </section>
         <section class="admin-section" id="tab-deliveries">
           <div class="section-heading"><div><div class="eyebrow">ENTREGAS POR TIENDA</div><h1>Domicilios<span class="lime-period">.</span></h1></div><a class="button button-outline" id="courier-panel-link" target="_blank" rel="noopener">Panel domiciliario ↗</a></div>
-          <div class="delivery-subnav" role="tablist" aria-label="Gestión de domicilios"><button class="selected" type="button" data-delivery-view="zones">Zonas y tarifas</button><button type="button" data-delivery-view="couriers">Domiciliarios</button><button type="button" data-delivery-view="orders">Pedidos</button></div>
+          <div class="delivery-subnav" role="tablist" aria-label="Gestión de domicilios"><button class="selected" type="button" data-delivery-view="zones">Zonas y tarifas</button><button type="button" data-delivery-view="pickup-points">Puntos de recogida</button><button type="button" data-delivery-view="couriers">Domiciliarios</button><button type="button" data-delivery-view="orders">Pedidos</button></div>
           <div class="delivery-view active" id="delivery-zones-view">
             <form class="panel-card form-grid" id="zone-form"><input type="hidden" name="id"><label>Zona<input name="name" maxlength="100" required></label><label>Tarifa base<input name="referencePrice" type="number" min="0" step="500" required></label><label>Distancia incluida (km)<input name="includedDistanceKm" type="number" min="0" step="0.5" value="0"></label><label>Valor por km adicional<input name="distanceRatePerKm" type="number" min="0" step="500" value="0"></label><p class="form-note span-two">La tarifa suma base + kilómetros iniciados calculados en línea recta entre el punto de recogida y la ubicación GPS compartida.</p><label class="span-two">Nota de cobertura<textarea name="description" maxlength="300"></textarea></label><label class="check-label"><input name="active" type="checkbox" checked> Zona activa</label><div class="span-two"><button class="button button-lime">Guardar zona</button></div></form>
             <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Zona</th><th>Tarifa base</th><th>Adicional / km</th><th>Descripción</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="zone-rows"></tbody></table></div>
+          </div>
+          <div class="delivery-view" id="delivery-pickup-points-view">
+            <form class="panel-card form-grid" id="pickup-point-form">
+              <input type="hidden" name="id">
+              <label>Nombre de sede / bodega<input name="label" maxlength="100" required></label>
+              <label>Dirección<input name="address" maxlength="300"></label>
+              <label>Latitud<input name="latitude" type="number" min="-90" max="90" step="0.0000001"></label>
+              <label>Longitud<input name="longitude" type="number" min="-180" max="180" step="0.0000001"></label>
+              <label>Teléfono de contacto<input name="contactPhone" inputmode="tel" maxlength="24"></label>
+              <label class="check-label"><input name="isDefault" type="checkbox"> Sede predeterminada</label>
+              <label class="check-label"><input name="active" type="checkbox" checked> Sede activa</label>
+              <p class="form-note span-two" id="pickup-point-note" role="status"></p>
+              <div class="span-two"><button class="button button-lime">Guardar sede</button><button class="button button-outline" id="reset-pickup-point" type="button">Nueva sede</button></div>
+            </form>
+            <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Sede</th><th>Dirección</th><th>Contacto</th><th>Estado</th><th>Predeterminada</th><th>Acciones</th></tr></thead><tbody id="pickup-point-rows"></tbody></table></div>
           </div>
           <div class="delivery-view" id="delivery-couriers-view">
             <form class="panel-card form-grid" id="courier-form"><input type="hidden" name="id"><label>Nombre<input name="name" maxlength="100" required></label><label>WhatsApp<input name="phone" inputmode="tel"></label><label>Vehículo<input name="vehicle" placeholder="Moto, bicicleta…"></label><label>Correo de vinculación<input name="email" type="email" autocomplete="off" placeholder="repartidor@correo.com"><small>El vínculo se completa automáticamente cuando el domiciliario abre el link e inicia sesión con ese correo (sin UUID ni códigos).</small></label><label class="check-label"><input name="active" type="checkbox" checked> Domiciliario activo</label><details class="courier-advanced span-two"><summary>Opciones avanzadas (solo soporte)</summary><label>ID de usuario Supabase Auth (UUID)<input name="userId" placeholder="Solo soporte técnico"></label></details><label class="span-two">Link de invitación<input name="invitationLink" readonly placeholder="Se genera al guardar con correo"><small>El link expira y solo se puede usar una vez. Copiar y enviar al repartidor.</small></label><p class="form-note span-two" id="courier-invitation-status" role="status" aria-live="polite"></p><p class="form-note span-two">El vínculo se completa automáticamente cuando el domiciliario abre el link e inicia sesión con ese correo (sin UUID ni códigos).</p><div class="span-two"><button class="button button-lime" id="courier-save-button" type="submit">Guardar domiciliario</button><button class="button button-outline" id="courier-generate-button" type="button">Guardar y generar link</button><button class="button button-outline" id="copy-courier-invite" type="button">Copiar link</button></div></form>
@@ -213,6 +248,14 @@
             </div>
           </section>
           <form id="settings-form" class="panel-card settings-form">
+            <div class="hidden" aria-hidden="true">
+              <input name="storeName"><input name="initials"><input name="adminEmail" type="email">
+              <input name="whatsapp"><input name="pickupAddress"><input name="pickupLatitude"><input name="pickupLongitude">
+              <input name="logo"><input name="logoFile" type="file" accept="image/png">
+              <input name="instagramUrl"><input name="tiktokUrl"><input name="facebookUrl"><input name="youtubeUrl">
+              <p id="pickup-location-status"></p><button id="use-pickup-location" type="button"></button>
+              <small id="pickup-capture-note"></small><p id="logo-preview-status"></p>
+            </div>
             <p class="login-note span-two" id="settings-note" role="status"></p>
             <div class="public-home-settings-heading span-two"><div class="eyebrow">PRESENTACIÓN PÚBLICA</div><h2>Personaliza el inicio de tu tienda</h2><p>Configura el nombre, logo, colores, título, descripción, tarjetas y acceso principal que se muestran antes de iniciar sesión. La comparativa de planes es informativa de NTW POS; las capacidades operativas dependen del plan activo.</p></div>
             <section class="store-preview span-two" id="store-preview-frame" aria-label="Vista previa de la marca">
@@ -227,16 +270,7 @@
               <div class="preview-feature-grid" id="store-preview-features"></div>
               <span class="preview-home-cta" id="store-preview-home-cta">Explorar productos</span>
             </section>
-            <label>Nombre del negocio<input name="storeName" maxlength="100" required></label><label>Siglas<input name="initials" maxlength="12" required></label>
-            <label>Correo administrador autorizado<input name="adminEmail" type="email" required></label><label>WhatsApp (código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número"></label>
-            <div class="span-two"><div class="eyebrow">PUNTO DE RECOGIDA</div><p class="form-note" id="pickup-location-status">Configura la dirección y coordenadas que verá el domiciliario al iniciar una ruta.</p></div>
-            <label class="span-two">Dirección de recogida<input name="pickupAddress" maxlength="300" placeholder="Dirección de la tienda"></label>
-            <label>Latitud<input name="pickupLatitude" type="number" min="-90" max="90" step="0.0000001" placeholder="3.4516"></label>
-            <label>Longitud<input name="pickupLongitude" type="number" min="-180" max="180" step="0.0000001" placeholder="-76.5320"></label>
-            <div class="span-two"><button class="small-action" id="use-pickup-location" type="button">Usar GPS de este dispositivo</button><small class="form-note" id="pickup-capture-note" role="status"></small></div>
             <label>Moneda<select name="currency"><option value="COP">COP · Peso colombiano</option></select></label>
-            <label>Logo visible en el inicio · URL pública<input name="logo" type="url" placeholder="https://…/logo.png"><small>Se admiten URL directas y enlaces compartidos de Google Drive.</small></label>            <label>Logo visible en el inicio · subir PNG<input name="logoFile" type="file" accept="image/png"><small>PNG con transparencia. El límite efectivo lo aplica Storage, no el formulario.</small></label>
-            <p class="form-note span-two" id="logo-preview-status" role="status"></p>
             <label>Tipo de medio de portada<select name="heroMediaType" data-hero-image><option value="image">Imagen</option><option value="video">Video (archivo o enlace)</option></select></label>
             <label class="span-two">URL HTTPS pública de imagen o video<input name="heroImageUrl" data-hero-image type="url" placeholder="https://…"><small>Imagen HTTPS, enlace público de YouTube/Vimeo o URL directa MP4/WebM. La vista previa y el guardado validan el formato.</small></label>
             <label class="span-two">Subir medio de portada<input name="heroImageFile" data-hero-image type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"><small>Imágenes y videos MP4/WebM. Sin tope fijo en el navegador; store-media está configurado hasta 50 MiB. Una alerta de resolución menor a 1280px no bloquea el guardado. Si el servidor rechaza el archivo, verás su error exacto y podrás pegar URL/embed o comprimirlo.</small></label>
@@ -285,8 +319,6 @@
             <div class="palette-presets span-two" role="group" aria-label="Paletas suaves con contraste validado"><span>Paletas legibles</span><button class="small-action" data-palette="soft-blue" type="button">Azul</button><button class="small-action" data-palette="soft-magenta" type="button">Magenta</button><button class="small-action" data-palette="soft-red" type="button">Rojo</button><button class="small-action" data-palette="soft-smoke" type="button">Humo</button><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button><button class="small-action" data-palette="high-contrast" type="button">Alto contraste</button></div>
             <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
-            <label>Instagram (URL pública)<input name="instagramUrl" type="url" placeholder="https://instagram.com/tu-tienda"></label><label>TikTok (URL pública)<input name="tiktokUrl" type="url" placeholder="https://tiktok.com/@tu-tienda"></label>
-            <label>Facebook (URL pública)<input name="facebookUrl" type="url" placeholder="https://facebook.com/tu-tienda"></label><label>YouTube (URL pública)<input name="youtubeUrl" type="url" placeholder="https://youtube.com/@tu-tienda"></label>
             <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="bold">Enlace Bold · Pro</option><option value="stripe" disabled>Stripe (configuración anterior)</option></select><small>NTW POS no procesa pagos Stripe. Para enlaces comerciales Pro, usa Bold.</small></label>
             <label data-pro-feature="bold-payments">Enlace de pago público<input name="paymentLink" type="url" placeholder="https://…"><small>Pega un enlace de cobro público. Nunca uses claves o tokens secretos.</small></label>
             <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>

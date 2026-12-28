@@ -68,6 +68,7 @@ function applyCourierSeason(config = {}, promotions = []) {
   if (seasonal.motif) document.body.dataset.motif = seasonal.motif;
   else delete document.body.dataset.motif;
   applySeasonalPresentation(config.seasonalPresentation);
+  ribbon.classList.remove('is-fixed');
 }
 function applyCourierBrand(config = {}) {
   const fallbackName = storeSlug.split(/[-_]/).filter(Boolean).map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ') || 'Tienda';
@@ -101,19 +102,22 @@ function routeLinks(delivery) {
   const destinationLat = delivery.customerLat ?? (delivery.fulfillmentType === 'pickup' ? courierProfile?.pickupLat : null);
   const destinationLng = delivery.customerLng ?? (delivery.fulfillmentType === 'pickup' ? courierProfile?.pickupLng : null);
   const hasDestinationCoordinates = destinationLat != null && destinationLng != null;
+  const destinationReady = Boolean(delivery.productPickedUpAt || delivery.status === 'en_camino');
   const query = hasDestinationCoordinates
     ? `${destinationLat},${destinationLng}`
     : delivery.fulfillmentType === 'pickup'
       ? courierProfile?.pickupAddress || delivery.address
       : delivery.address;
-  const google = !query ? '' : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
-  const waze = !query ? '' : hasDestinationCoordinates
+  const google = !query || !destinationReady ? '' : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
+  const waze = !query || !destinationReady ? '' : hasDestinationCoordinates
     ? `https://waze.com/ul?ll=${encodeURIComponent(query)}&navigate=yes`
     : `https://waze.com/ul?q=${encodeURIComponent(query)}&navigate=yes`;
-  const hasPickupCoordinates = courierProfile?.pickupLat != null && courierProfile?.pickupLng != null;
+  const pickupLat = delivery.pickupLat ?? courierProfile?.pickupLat;
+  const pickupLng = delivery.pickupLng ?? courierProfile?.pickupLng;
+  const hasPickupCoordinates = pickupLat != null && pickupLng != null;
   const pickupQuery = hasPickupCoordinates
-    ? `${courierProfile.pickupLat},${courierProfile.pickupLng}`
-    : courierProfile?.pickupAddress || '';
+    ? `${pickupLat},${pickupLng}`
+    : delivery.pickupAddress || courierProfile?.pickupAddress || '';
   return {
     google,
     waze,
@@ -196,10 +200,12 @@ function updateMapLink(selector, url) {
 function renderOperationalMap() {
   if (!mapInstance || !window.L) return;
   const L = window.L;
-  const pickup = courierProfile?.pickupLat != null && courierProfile?.pickupLng != null
-    ? [courierProfile.pickupLat, courierProfile.pickupLng]
-    : null;
   const delivery = activeDelivery();
+  const pickup = delivery?.pickupLat != null && delivery?.pickupLng != null
+    ? [delivery.pickupLat, delivery.pickupLng]
+    : courierProfile?.pickupLat != null && courierProfile?.pickupLng != null
+      ? [courierProfile.pickupLat, courierProfile.pickupLng]
+    : null;
   const destination = delivery?.customerLat != null && delivery?.customerLng != null
     ? [delivery.customerLat, delivery.customerLng]
     : null;
@@ -220,12 +226,15 @@ function renderOperationalMap() {
     else mapMarkers[key].setLatLng(coordinates).setIcon(icon);
     mapMarkers[key].bindPopup(esc(label));
   };
-  setMarker('pickup', pickup, 'Punto de recogida', 'pickup');
+  setMarker('pickup', pickup, delivery?.pickupLabel || 'Punto de recogida', 'pickup');
   setMarker('destination', destination, delivery?.address || 'Destino del cliente', 'destination');
   setMarker('device', device, 'Tu ubicación', 'device');
 
   if (mapRoute) mapInstance.removeLayer(mapRoute);
-  const routePoints = pickup && destination ? [pickup, destination] : device && destination ? [device, destination] : [];
+  const pickedUp = Boolean(delivery?.productPickedUpAt || delivery?.status === 'en_camino');
+  const routePoints = pickedUp
+    ? device && destination ? [device, destination] : pickup && destination ? [pickup, destination] : []
+    : device && pickup ? [device, pickup] : [];
   mapRoute = routePoints.length > 1
     ? L.polyline(routePoints, { color: '#2563eb', weight: 4, opacity: 0.78, dashArray: '8 7' }).addTo(mapInstance)
     : null;
@@ -236,8 +245,8 @@ function renderOperationalMap() {
     customerLat: null,
     customerLng: null
   });
-  updateMapLink('#courier-map-pickup-google', routes.pickupGoogle);
-  updateMapLink('#courier-map-pickup-waze', routes.pickupWaze);
+  updateMapLink('#courier-map-pickup-google', pickedUp ? '' : routes.pickupGoogle);
+  updateMapLink('#courier-map-pickup-waze', pickedUp ? '' : routes.pickupWaze);
   updateMapLink('#courier-map-destination-google', delivery ? routes.google : '');
   updateMapLink('#courier-map-destination-waze', delivery ? routes.waze : '');
 
@@ -257,11 +266,17 @@ function renderDeliveries() {
     const routeModeButton = courierProfile?.availabilityStatus === 'en_ruta'
       ? ''
       : `<button class="button button-outline full-button" data-set-route-mode>Activar estado En ruta</button>`;
-    const nextButton = delivery.status === 'asignado' && !delivery.pickupArrivedAt
+    const nextButton = delivery.status === 'asignado' && !delivery.courierAcceptedAt
+      ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="aceptado">Aceptar pedido</button>`
+      : delivery.status === 'asignado' && !delivery.pickupArrivedAt
       ? `${courierProfile?.availabilityStatus === 'en_ruta'
         ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="recogida">Llegué a recogida</button>`
         : routeModeButton}`
-      : delivery.status === 'asignado'
+      : delivery.status === 'asignado' && !delivery.productPickedUpAt
+        ? `${courierProfile?.availabilityStatus === 'en_ruta'
+          ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="producto_recogido">Producto recogido</button>`
+          : routeModeButton}`
+      : delivery.status === 'asignado' && delivery.productPickedUpAt
         ? `${courierProfile?.availabilityStatus === 'en_ruta'
           ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="en_camino">En camino</button>`
           : routeModeButton}`
@@ -274,7 +289,14 @@ function renderDeliveries() {
     const statusText = delivery.status === 'en_camino'
       ? 'En camino'
       : delivery.status === 'entregado' ? 'Entregado' : 'Asignado';
-    return `<article class="courier-card${highlightedDeliveryIds.has(delivery.id) ? ' courier-card-new' : ''}" data-courier-delivery="${esc(delivery.id)}"><div class="courier-card-heading"><div><span class="eyebrow">${delivery.fulfillmentType === 'pickup' ? 'RECOGER EN TIENDA' : 'DOMICILIO · ' + esc(delivery.zoneName || '')}</span><h2>${esc(delivery.customerName || 'Cliente')}</h2></div><span class="status-pill">${statusText}</span></div><p class="courier-address">${esc(delivery.address || courierProfile?.pickupAddress || 'Recogida en tienda')}</p><div class="courier-payment"><span>${delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia'}</span><b>${collect == null ? `Pedido ${money(delivery.orderTotal)}` : `Cobrar ${money(collect)}`}</b><small>Tarifa ${feeState}: ${money(fee)} · Liquidación: ${settlementLabel}${delivery.paymentMethod === 'contra_entrega' ? ` · Incluida en el cobro: ${money(collect)}` : ''}</small></div><div class="courier-links">${routes.pickupGoogle ? `<a class="small-action" href="${esc(routes.pickupGoogle)}" target="_blank" rel="noopener">Google Maps recogida ↗</a><a class="small-action" href="${esc(routes.pickupWaze)}" target="_blank" rel="noopener">Waze recogida ↗</a>` : ''}${routes.google ? `<a class="small-action" href="${esc(routes.google)}" target="_blank" rel="noopener">Google Maps destino ↗</a>` : ''}${routes.waze ? `<a class="small-action" href="${esc(routes.waze)}" target="_blank" rel="noopener">Waze destino ↗</a>` : ''}${delivery.customerPhone ? `<a class="small-action" href="https://wa.me/${esc(delivery.customerPhone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp cliente ↗</a>` : ''}<a class="small-action" href="${esc(trackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener">Seguimiento ↗</a></div>${delivery.pickupArrivedAt && delivery.status === 'asignado' ? '<small class="form-note">Llegada a recogida confirmada.</small>' : ''}${nextButton}<small class="form-note">Pedido ${esc(delivery.trackingCode)} · ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.deliveredAt || delivery.createdAt))}</small></article>`;
+    const phone = String(delivery.customerPhone || '').replace(/\D/g, '');
+    const pickupMessage = `Hola ${delivery.customerName || 'Cliente'}, tu pedido #${delivery.trackingCode} ya fue recogido en ${delivery.pickupLabel || courierProfile?.storeName || 'la sede'} por ${courierProfile?.name || 'tu domiciliario'}.`;
+    const routeMessage = `Hola ${delivery.customerName || 'Cliente'}, tu pedido #${delivery.trackingCode} ya va en camino. Sigue tu entrega aquí: ${trackingUrl(delivery.trackingCode)}`;
+    const pickupWhatsApp = delivery.productPickedUpAt && phone
+      ? `<a class="small-action" href="https://wa.me/${phone}?text=${encodeURIComponent(pickupMessage)}" target="_blank" rel="noopener">Avisar: producto recogido ↗</a>` : '';
+    const routeWhatsApp = delivery.status === 'en_camino' && phone
+      ? `<a class="small-action" href="https://wa.me/${phone}?text=${encodeURIComponent(routeMessage)}" target="_blank" rel="noopener">Avisar: pedido en camino ↗</a>` : '';
+    return `<article class="courier-card${highlightedDeliveryIds.has(delivery.id) ? ' courier-card-new' : ''}" data-courier-delivery="${esc(delivery.id)}"><div class="courier-card-heading"><div><span class="eyebrow">${delivery.fulfillmentType === 'pickup' ? 'RECOGER EN TIENDA' : 'DOMICILIO · ' + esc(delivery.zoneName || '')}</span><h2>${esc(delivery.customerName || 'Cliente')}</h2></div><span class="status-pill">${statusText}</span></div><p class="courier-address">${esc(delivery.address || courierProfile?.pickupAddress || 'Recogida en tienda')}${delivery.customerReference ? ` · ${esc(delivery.customerReference)}` : ''}</p><p class="form-note">Recogida: <b>${esc(delivery.pickupLabel || 'Punto de recogida')}</b>${delivery.pickupAddress ? ` · ${esc(delivery.pickupAddress)}` : ''}</p><div class="courier-payment"><span>${delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia'}</span><b>${collect == null ? `Pedido ${money(delivery.orderTotal)}` : `Cobrar ${money(collect)}`}</b><small>Tarifa ${feeState}: ${money(fee)} · Liquidación: ${settlementLabel}${delivery.paymentMethod === 'contra_entrega' ? ` · Incluida en el cobro: ${money(collect)}` : ''}</small></div><div class="courier-links">${!delivery.productPickedUpAt && routes.pickupGoogle ? `<a class="small-action" href="${esc(routes.pickupGoogle)}" target="_blank" rel="noopener">Iniciar ruta · Google Maps ↗</a><a class="small-action" href="${esc(routes.pickupWaze)}" target="_blank" rel="noopener">Iniciar ruta · Waze ↗</a>` : ''}${routes.google ? `<a class="small-action" href="${esc(routes.google)}" target="_blank" rel="noopener">Destino · Google Maps ↗</a>` : ''}${routes.waze ? `<a class="small-action" href="${esc(routes.waze)}" target="_blank" rel="noopener">Destino · Waze ↗</a>` : ''}${phone ? `<a class="small-action" href="https://wa.me/${phone}" target="_blank" rel="noopener">WhatsApp cliente ↗</a>` : ''}<a class="small-action" href="${esc(trackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener">Seguimiento ↗</a>${pickupWhatsApp}${routeWhatsApp}</div>${delivery.pickupArrivedAt && delivery.status === 'asignado' ? '<small class="form-note">Llegada a recogida confirmada.</small>' : ''}${nextButton}<small class="form-note">Pedido ${esc(delivery.trackingCode)} · ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.deliveredAt || delivery.createdAt))}</small></article>`;
   }).join('') : '<div class="panel-card courier-empty"><h2>No tienes entregas asignadas</h2><p>Las entregas aparecerán aquí cuando la tienda te las asigne.</p></div>';
 }
 function renderEarnings() {
@@ -707,6 +729,9 @@ function init() {
     }
   });
   window.addEventListener('offline', renderConnectivity);
+  window.addEventListener('resize', () => {
+    window.requestAnimationFrame(() => mapInstance?.invalidateSize());
+  });
   $('#courier-gps-toggle').addEventListener('click', async () => {
     if (watchId !== null) {
       gpsManuallyPaused = true;
@@ -756,6 +781,8 @@ function init() {
     if (!statusButton) return;
     if (statusButton.dataset.nextStatus === 'entregado'
       && !confirm('¿Confirmas que completaste esta entrega?')) return;
+    if (statusButton.dataset.nextStatus === 'producto_recogido'
+      && !confirm('¿Confirmas que recibiste el producto en el punto de recogida?')) return;
     statusButton.disabled = true;
     try {
       const nextStatus = statusButton.dataset.nextStatus;
@@ -768,7 +795,9 @@ function init() {
       );
       await refreshDeliveries();
       const messages = {
+        aceptado: 'Pedido aceptado. Inicia ruta hacia el punto de recogida.',
         recogida: 'Llegada a recogida confirmada.',
+        producto_recogido: 'Producto recogido. Ya puedes iniciar la ruta al cliente y avisarle por WhatsApp.',
         en_camino: 'Pedido marcado En camino; se compartirá tu ubicación en el seguimiento.',
         entregado: 'Entrega marcada como realizada.'
       };
