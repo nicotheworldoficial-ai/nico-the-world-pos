@@ -533,11 +533,18 @@ function renderEcosystemStores() {
     if (Object.hasOwn(counts, store.status)) counts[store.status]++;
     else counts.unknown++;
   });
-  const storesWithMembers = stores.filter(store => store.memberCount > 0);
-  const memberlessStores = stores.filter(store => store.memberCount === 0);
+  const isQaStore = store =>
+    /^Tienda QA Aislada$/i.test(String(store.name || '').trim())
+    || /^store-[0-9a-f]{8}$/i.test(String(store.slug || '').trim());
+  const hiddenQaStores = stores.filter(isQaStore);
+  const operationalStores = stores.filter(store => !isQaStore(store));
+  const storesWithMembers = operationalStores.filter(store => store.memberCount > 0);
+  const memberlessStores = operationalStores.filter(store => store.memberCount === 0);
+  const nonQaMemberlessStores = memberlessStores.filter(store => !hiddenQaStores.includes(store));
+  const isRootAccount = currentData().config?.masterAccount === true;
   const disabledStores = stores.filter(store => store.storeActive === false).length;
   const unknownOperationalStores = stores.filter(store => store.storeActive == null).length;
-  $('#ecosystem-store-summary').textContent = `${storesWithMembers.length} tienda(s) con filas de membresía · ${memberlessStores.length} registro(s) sin miembros y no confirmados como negocios · estados de todos los ${stores.length} registros hijos directos: ${counts.active} activos, ${counts.pending} pendientes, ${counts.suspended} suspendidos, ${counts.deleted} eliminados, ${counts.unknown} desconocidos · stores.active=false: ${disabledStores} · estado operativo no disponible: ${unknownOperationalStores}`;
+  $('#ecosystem-store-summary').textContent = `${storesWithMembers.length} tienda(s) con filas de membresía · ${nonQaMemberlessStores.length} registro(s) sin miembros pendientes de revisión · ${hiddenQaStores.length} registro(s) QA ocultos · estados de todos los ${stores.length} registros hijos directos: ${counts.active} activos, ${counts.pending} pendientes, ${counts.suspended} suspendidos, ${counts.deleted} eliminados, ${counts.unknown} desconocidos · stores.active=false: ${disabledStores} · estado operativo no disponible: ${unknownOperationalStores}`;
   const renderStoreCard = store => {
     const expires = store.planExpiresAt ? new Date(store.planExpiresAt) : null;
     const daysLeft = expires && !Number.isNaN(expires.getTime())
@@ -577,14 +584,18 @@ function renderEcosystemStores() {
     return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small></div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
   };
   const storeCards = storesWithMembers.map(renderStoreCard).join('');
-  const unverifiedCards = memberlessStores.map(renderStoreCard).join('');
+  const unverifiedCards = nonQaMemberlessStores.map(renderStoreCard).join('');
+  const qaCards = hiddenQaStores.map(renderStoreCard).join('');
   const registeredStoresMessage = storeCards
     ? storeCards
     : '<p class="form-note">No hay tiendas con miembros vinculados; los registros sin miembros se pueden revisar aparte.</p>';
-  const reviewList = memberlessStores.length
-    ? `<details class="ecosystem-review-list"><summary>Registros sin miembros · revisar o desactivar (${memberlessStores.length})</summary><p class="form-note">No se consideran negocios registrados por no tener filas en store_members. Se conservan y no se eliminan automáticamente.</p>${unverifiedCards}</details>`
+  const reviewList = nonQaMemberlessStores.length
+    ? `<details class="ecosystem-review-list"><summary>Registros sin miembros · revisar o desactivar (${nonQaMemberlessStores.length})</summary><p class="form-note">No se consideran negocios registrados por no tener filas en store_members. Se conservan y no se eliminan automáticamente.</p>${unverifiedCards}</details>`
     : '';
-  list.innerHTML = `${registeredStoresMessage}${reviewList}`;
+  const qaList = isRootAccount && qaCards
+    ? `<details class="ecosystem-review-list qa-review-list"><summary>Diagnóstico raíz · registros QA ocultos (${hiddenQaStores.length})</summary><p class="form-note">Visible solo en esta vista interna. No forman parte del listado operativo y conservan sus acciones reversibles e historial.</p>${qaCards}</details>`
+    : '';
+  list.innerHTML = `${registeredStoresMessage}${reviewList}${qaList}`;
 }
 function renderPurchaseRelationships() {
   const list = $('#purchase-relationship-list');

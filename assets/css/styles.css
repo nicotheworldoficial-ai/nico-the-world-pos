@@ -2031,3 +2031,79 @@ html[data-season] body[data-side-mirror="false"]::after { transform: none; }
   #seasonal-ribbon[data-season] span { font-size: clamp(23px, 8vw, 31px); }
   body:has(#seasonal-ribbon.is-fixed) > header { top: 92px; }
 }
+
+.courier-page {
+  background: var(--bg);
+  color: var(--text);
+}
+.courier-page #seasonal-ribbon {
+  min-height: 92px;
+  justify-content: center;
+  text-align: center;
+  background: linear-gradient(90deg, #08101e, #24142f, #0d3152, #08101e);
+  color: #f8fafc;
+  font: 700 16px var(--display);
+  letter-spacing: .04em;
+  pointer-events: none;
+}
+.courier-page #seasonal-ribbon span {
+  width: 100%;
+  text-align: center;
+  font: 400 clamp(24px, 5vw, 38px)/1.1 'DM Serif Display', serif;
+}
+.courier-page .site-header {
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
+}
+.courier-page .courier-main {
+  position: relative;
+  z-index: 2;
+}
+.courier-page .courier-login,
+.courier-page .courier-card,
+.courier-page .courier-empty {
+  border-color: var(--line);
+  background: var(--panel);
+  box-shadow: 0 16px 42px rgba(15, 23, 42, .12);
+}
+.courier-page .courier-login input {
+  min-height: 44px;
+  border-color: var(--line);
+  background: var(--panel2);
+  color: var(--text);
+}
+.courier-page .courier-address,
+.courier-page .courier-payment {
+  border-color: var(--line);
+  background: var(--panel2);
+}
+.courier-page .courier-card-heading h2,
+.courier-page .courier-login h1 {
+  color: var(--text);
+  font-family: 'DM Serif Display', serif;
+  font-weight: 400;
+}
+.courier-page .courier-login label,
+.courier-page .courier-login>p,
+.courier-page .courier-payment span,
+.courier-page .courier-payment small {
+  color: var(--muted);
+}
+.courier-page .small-action,
+.courier-page .button-outline {
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+.courier-page .button-lime {
+  background: var(--brand-primary);
+  color: var(--brand-primary-ink);
+}
+@media (max-width: 680px) {
+  .courier-page #seasonal-ribbon { min-height: 78px; }
+  .courier-page #seasonal-ribbon span { font-size: 23px; }
+  .courier-page .courier-card { padding: 13px; }
+  .courier-page .courier-card-heading { gap: 6px; }
+  .courier-page .courier-payment { grid-template-columns: 1fr; }
+}

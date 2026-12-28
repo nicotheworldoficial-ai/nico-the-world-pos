@@ -1,4 +1,5 @@
-import { acceptCourierInvitation, getCourierData, postAction, updateCourierDelivery } from './api.js';
+import { acceptCourierInvitation, applyBrandContrast, getCourierData, getPublicData, getPublicPromotions, postAction, updateCourierDelivery } from './api.js';
+import { applySeasonalPresentation, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
@@ -23,6 +24,25 @@ function clearInvitationParam() {
   const url = new URL(location.href);
   url.searchParams.delete('invite');
   history.replaceState({}, '', url);
+}
+function applyCourierSeason(config = {}, promotions = []) {
+  const seasonal = getSeasonalExperience(config.seasonalMode, promotions);
+  const theme = seasonal.isBlackFriday ? 'oscuro' : config.theme || 'minimal';
+  document.documentElement.dataset.theme = theme;
+  applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', theme);
+  const ribbon = $('#seasonal-ribbon');
+  const ribbonText = $('#seasonal-ribbon-text');
+  ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
+  if (seasonal.id) {
+    document.documentElement.dataset.season = seasonal.id;
+    ribbon.dataset.season = seasonal.id;
+  } else {
+    delete document.documentElement.dataset.season;
+    delete ribbon.dataset.season;
+  }
+  if (seasonal.motif) document.body.dataset.motif = seasonal.motif;
+  else delete document.body.dataset.motif;
+  applySeasonalPresentation(config.seasonalPresentation);
 }
 function trackingUrl(code) {
   const url = new URL('../seguimiento/', location.href);
@@ -103,6 +123,10 @@ async function showApp(assignedDeliveries) {
 }
 function init() {
   $('#courier-store-slug').textContent = `TIENDA · ${storeSlug}`;
+  applyCourierSeason();
+  Promise.all([getPublicData(storeSlug), getPublicPromotions(storeSlug)])
+    .then(([data, promotions]) => applyCourierSeason(data.config, promotions))
+    .catch(error => console.warn('No se pudo cargar la presentación estacional del repartidor.', error));
   $('#courier-login-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
