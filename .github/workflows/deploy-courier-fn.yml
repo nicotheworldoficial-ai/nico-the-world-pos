@@ -61,7 +61,7 @@ jobs:
           APPS_SCRIPT_TOKEN: ${{ secrets.APPS_SCRIPT_TOKEN }}
         run: |
           set -euo pipefail
-          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" \
+          supabase secrets set --yes --remote="$SUPABASE_PROJECT_REF" \
             APPS_SCRIPT_WEBHOOK_URL="$APPS_SCRIPT_WEBHOOK_URL" \
             APPS_SCRIPT_TOKEN="$APPS_SCRIPT_TOKEN"
 
@@ -75,9 +75,9 @@ jobs:
           RESEND_FROM: ${{ secrets.RESEND_FROM }}
         run: |
           set -euo pipefail
-          supabase secrets unset --project-ref "$SUPABASE_PROJECT_REF" \
+          supabase secrets unset --yes --remote="$SUPABASE_PROJECT_REF" \
             APPS_SCRIPT_WEBHOOK_URL APPS_SCRIPT_TOKEN
-          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" \
+          supabase secrets set --yes --remote="$SUPABASE_PROJECT_REF" \
             RESEND_API_KEY="$RESEND_API_KEY" \
             RESEND_FROM="$RESEND_FROM"
 
@@ -89,4 +89,4 @@ jobs:
         run: |
           set -euo pipefail
           supabase functions deploy send-courier-invitation \
-            --project-ref "$SUPABASE_PROJECT_REF"
+            --yes --remote="$SUPABASE_PROJECT_REF"
