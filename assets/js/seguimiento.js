@@ -1,5 +1,5 @@
 import { getDeliveryTracking, getPublicData, getPublicPromotions } from './api.js';
-import { getSeasonalExperience } from './seasonal.js';
+import { applySeasonalPresentation as applySeasonalPresentationLayer, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
@@ -26,6 +26,7 @@ function applySeasonalPresentation(config = {}, promotions = []) {
   ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
   if (seasonal.id) ribbon.dataset.season = seasonal.id;
   else delete ribbon.dataset.season;
+  applySeasonalPresentationLayer(config.seasonalPresentation);
 }
 function toast(message) {
   const node = $('#toast');

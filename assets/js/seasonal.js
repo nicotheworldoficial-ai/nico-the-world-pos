@@ -1,25 +1,77 @@
 const BOGOTA_TIME_ZONE = 'America/Bogota';
 // Persist this preference alongside the theme without requiring a schema change.
 const PAUSED_THEME_SUFFIX = '|ntw-season=paused';
+const PRESENTATION_THEME_MARKER = '|ntw-ui=';
+const DEFAULT_PRESENTATION = {
+  bannerUrl: '',
+  sideUrl: '',
+  sideMirror: true,
+  bannerFixed: false
+};
 
 export function normalizeSeasonalMode(value) {
   return value === 'paused' ? 'paused' : 'automatic';
 }
+export function normalizeSeasonalPresentation(value) {
+  const source = value && typeof value === 'object' ? value : {};
+  return {
+    bannerUrl: String(source.bannerUrl || '').trim(),
+    sideUrl: String(source.sideUrl || '').trim(),
+    sideMirror: source.sideMirror !== false,
+    bannerFixed: source.bannerFixed === true
+  };
+}
 export function parseStoreTheme(value) {
   const storedValue = String(value || 'oscuro').trim() || 'oscuro';
-  if (storedValue.endsWith(PAUSED_THEME_SUFFIX)) {
-    return {
-      theme: storedValue.slice(0, -PAUSED_THEME_SUFFIX.length) || 'oscuro',
-      seasonalMode: 'paused'
-    };
+  let baseTheme = storedValue;
+  let presentation = DEFAULT_PRESENTATION;
+  const presentationIndex = baseTheme.indexOf(PRESENTATION_THEME_MARKER);
+  if (presentationIndex >= 0) {
+    const encoded = baseTheme.slice(presentationIndex + PRESENTATION_THEME_MARKER.length);
+    baseTheme = baseTheme.slice(0, presentationIndex);
+    try {
+      presentation = normalizeSeasonalPresentation(JSON.parse(decodeURIComponent(encoded)));
+    } catch {
+      presentation = DEFAULT_PRESENTATION;
+    }
   }
-  return { theme: storedValue, seasonalMode: 'automatic' };
+  const seasonalMode = baseTheme.endsWith(PAUSED_THEME_SUFFIX) ? 'paused' : 'automatic';
+  if (seasonalMode === 'paused') baseTheme = baseTheme.slice(0, -PAUSED_THEME_SUFFIX.length);
+  return {
+    theme: baseTheme || 'oscuro',
+    seasonalMode,
+    seasonalPresentation: presentation
+  };
 }
-export function serializeStoreTheme(theme, seasonalMode) {
+export function serializeStoreTheme(theme, seasonalMode, seasonalPresentation = DEFAULT_PRESENTATION) {
   const baseTheme = parseStoreTheme(theme).theme;
-  return normalizeSeasonalMode(seasonalMode) === 'paused'
-    ? `${baseTheme}${PAUSED_THEME_SUFFIX}`
-    : baseTheme;
+  const normalizedPresentation = normalizeSeasonalPresentation(seasonalPresentation);
+  const paused = normalizeSeasonalMode(seasonalMode) === 'paused' ? PAUSED_THEME_SUFFIX : '';
+  const hasPresentation = normalizedPresentation.bannerUrl
+    || normalizedPresentation.sideUrl
+    || normalizedPresentation.bannerFixed
+    || normalizedPresentation.sideMirror !== true;
+  const presentation = hasPresentation
+    ? `${PRESENTATION_THEME_MARKER}${encodeURIComponent(JSON.stringify(normalizedPresentation))}`
+    : '';
+  return `${baseTheme}${paused}${presentation}`;
+}
+
+export function applySeasonalPresentation(presentation = DEFAULT_PRESENTATION) {
+  const normalized = normalizeSeasonalPresentation(presentation);
+  const ribbon = document.querySelector('#seasonal-ribbon');
+  const body = document.body;
+  if (!ribbon || !body) return;
+  ribbon.classList.toggle('has-custom-banner', Boolean(normalized.bannerUrl));
+  ribbon.classList.toggle('is-fixed', normalized.bannerFixed);
+  ribbon.style.setProperty('--seasonal-banner-image', normalized.bannerUrl
+    ? `url(${JSON.stringify(normalized.bannerUrl)})`
+    : 'none');
+  body.classList.toggle('has-custom-side', Boolean(normalized.sideUrl));
+  body.style.setProperty('--seasonal-side-image', normalized.sideUrl
+    ? `url(${JSON.stringify(normalized.sideUrl)})`
+    : 'none');
+  body.dataset.sideMirror = String(normalized.sideMirror);
 }
 
 export function bogotaDateParts(value = new Date()) {

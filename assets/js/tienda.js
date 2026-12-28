@@ -1,6 +1,6 @@
 import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPromotions, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
-import { getActivePromotions, getSeasonalExperience } from './seasonal.js';
+import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 let cart = {};
@@ -286,6 +286,7 @@ function updateSeasonalPresentation() {
   ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
   if (seasonal.id) ribbon.dataset.season = seasonal.id;
   else delete ribbon.dataset.season;
+  applySeasonalPresentation(config.seasonalPresentation);
   const accountRibbon = $('#account-seasonal-ribbon');
   accountRibbon.textContent = seasonal.title || '';
   accountRibbon.hidden = !seasonal.title;

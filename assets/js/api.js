@@ -537,6 +537,7 @@ function publicConfig(store) {
     heroMediaType: getHeroMediaType(store.hero_image_url),
     theme: themeSetting.theme,
     seasonalMode: themeSetting.seasonalMode,
+    seasonalPresentation: themeSetting.seasonalPresentation,
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
     storeLayout: store.store_layout || 'cards',
     bannerTitle: store.banner_title || 'Tu tienda, a tu estilo.',
@@ -753,6 +754,7 @@ async function supabaseAdminData(token) {
     heroImageAvailable: context.heroImageAvailable,
     theme: themeSetting.theme,
     seasonalMode: themeSetting.seasonalMode,
+    seasonalPresentation: themeSetting.seasonalPresentation,
     catalogLayout: store.catalog_layout || 'tarjetas-ntw',
     storeLayout: store.store_layout || 'cards',
     bannerTitle: store.banner_title || 'Tu tienda, a tu estilo.',
@@ -956,9 +958,19 @@ async function supabaseUploadImage(token, storeId, image) {
     throw new Error('No se pudo validar la tienda para subir el medio. Inicia sesión nuevamente.');
   }
   const safeName = file.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
-  const folder = image.kind === 'logo' ? 'logos' : image.kind === 'texture' ? 'textures' : image.kind === 'hero' ? 'hero' : 'products';
+  const folder = image.kind === 'logo'
+    ? 'logos'
+    : image.kind === 'texture'
+      ? 'textures'
+      : image.kind === 'hero'
+        ? 'hero'
+        : image.kind === 'season-banner'
+          ? 'season-banner'
+          : image.kind === 'season-side'
+            ? 'season-side'
+            : 'products';
   const path = `${storeId}/${folder}/${Date.now()}-${safeName}`;
-  const bucket = image.kind === 'hero' ? 'store-media' : 'product-images';
+  const bucket = ['hero', 'season-banner', 'season-side'].includes(image.kind) ? 'store-media' : 'product-images';
   const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/${bucket}/${path}`, {
     method: 'POST',
     headers: {
@@ -1331,7 +1343,7 @@ async function supabasePostAction(payload) {
         whatsapp: String(config.whatsapp || '').replace(/\D/g, ''),
         currency: config.currency || 'COP',
         logo_url: logoUrl,
-        theme: serializeStoreTheme(config.theme, config.seasonalMode),
+        theme: serializeStoreTheme(config.theme, config.seasonalMode, config.seasonalPresentation),
         catalog_layout: config.catalogLayout || 'tarjetas-ntw',
         store_layout: config.storeLayout || 'cards',
         banner_title: config.bannerTitle || 'Tu tienda, a tu estilo.',
@@ -1674,7 +1686,7 @@ async function supabasePostAction(payload) {
         whatsapp: config.whatsapp || '',
         currency: config.currency || 'COP',
         logo_url: normalizePublicImageUrl(config.logo) || null,
-        theme: serializeStoreTheme(config.theme, config.seasonalMode),
+        theme: serializeStoreTheme(config.theme, config.seasonalMode, config.seasonalPresentation),
         catalog_layout: config.catalogLayout || 'tarjetas-ntw',
         store_layout: config.storeLayout || 'cards',
         banner_title: config.bannerTitle || 'Tu tienda, a tu estilo.',

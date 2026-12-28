@@ -1,5 +1,5 @@
 import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
-import { getSeasonalExperience, normalizeSeasonalMode } from './seasonal.js';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -11,6 +11,10 @@ let settingsPreviewTextureFile = null;
 let settingsPreviewTextureUrl = '';
 let settingsPreviewHeroFile = null;
 let settingsPreviewHeroUrl = '';
+let settingsPreviewBannerFile = null;
+let settingsPreviewBannerUrl = '';
+let settingsPreviewSideFile = null;
+let settingsPreviewSideUrl = '';
 let suggestedLogoPalette = null;
 let scannerStream = null;
 let scannerTimer = 0;
@@ -386,6 +390,13 @@ function renderSettings() {
   form.elements.heroImageUrl.value = config.heroImageUrl || '';
   form.elements.heroMediaType.value = config.heroMediaType || getHeroMediaType(config.heroImageUrl);
   form.elements.heroImageFile.value = '';
+  const seasonalPresentation = normalizeSeasonalPresentation(config.seasonalPresentation);
+  form.elements.bannerImageUrl.value = seasonalPresentation.bannerUrl;
+  form.elements.bannerImageFile.value = '';
+  form.elements.sideImageUrl.value = seasonalPresentation.sideUrl;
+  form.elements.sideImageFile.value = '';
+  form.elements.sideMirror.checked = seasonalPresentation.sideMirror;
+  form.elements.bannerFixed.checked = seasonalPresentation.bannerFixed;
   const heroImageAvailable = config.heroImageAvailable !== false;
   $('#hero-image-settings-status').textContent = heroImageAvailable
     ? 'Medio listo para guardar por URL o archivo. Para videos, elige YouTube/Vimeo o MP4/WebM.'
@@ -869,6 +880,24 @@ function syncSettingsPreview() {
     heroPreviewStatus.textContent = 'Se mostrará el dispositivo ilustrado predeterminado.';
     heroPreviewStatus.classList.remove('warning');
   }
+  const bannerFile = form.elements.bannerImageFile.files[0] || null;
+  if (bannerFile !== settingsPreviewBannerFile) {
+    if (settingsPreviewBannerUrl) URL.revokeObjectURL(settingsPreviewBannerUrl);
+    settingsPreviewBannerFile = bannerFile;
+    settingsPreviewBannerUrl = bannerFile ? URL.createObjectURL(bannerFile) : '';
+  }
+  const sideFile = form.elements.sideImageFile.files[0] || null;
+  if (sideFile !== settingsPreviewSideFile) {
+    if (settingsPreviewSideUrl) URL.revokeObjectURL(settingsPreviewSideUrl);
+    settingsPreviewSideFile = sideFile;
+    settingsPreviewSideUrl = sideFile ? URL.createObjectURL(sideFile) : '';
+  }
+  applySeasonalPresentation({
+    bannerUrl: settingsPreviewBannerUrl || normalizePublicImageUrl(form.elements.bannerImageUrl.value),
+    sideUrl: settingsPreviewSideUrl || normalizePublicImageUrl(form.elements.sideImageUrl.value),
+    sideMirror: form.elements.sideMirror.checked,
+    bannerFixed: form.elements.bannerFixed.checked
+  });
   const textureFile = form.elements.textureFile.files[0] || null;
   if (textureFile !== settingsPreviewTextureFile) {
     if (settingsPreviewTextureUrl) URL.revokeObjectURL(settingsPreviewTextureUrl);
@@ -1194,6 +1223,9 @@ async function filePayload(file, kind = 'product') {
   }
   if (kind === 'hero' && !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'].includes(file.type)) {
     throw new Error('La portada admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.');
+  }
+  if (['season-banner', 'season-side'].includes(kind) && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+    throw new Error('El banner/adornos estacionales admiten JPG, PNG, WebP o GIF.');
   }
   if (kind === 'product' && !/^image\/(jpeg|png|webp)$/.test(file.type)) {
     throw new Error('La foto del producto debe ser JPG, PNG o WebP.');
@@ -2172,6 +2204,12 @@ function init() {
       config.headingFont = form.elements.headingFont.value || 'sans';
       config.requireCustomerDetails = form.elements.requireCustomerDetails.checked;
       config.seasonalMode = normalizeSeasonalMode(form.elements.seasonalMode.value);
+      config.seasonalPresentation = normalizeSeasonalPresentation({
+        bannerUrl: normalizePublicImageUrl(String(config.bannerImageUrl || '').trim()),
+        sideUrl: normalizePublicImageUrl(String(config.sideImageUrl || '').trim()),
+        sideMirror: form.elements.sideMirror.checked,
+        bannerFixed: form.elements.bannerFixed.checked
+      });
       config.paymentReceiptWhatsapp = form.elements.paymentReceiptWhatsapp.checked;
       if (currentData().config?.plan !== 'pro' && currentData().config?.masterAccount !== true) {
         config.headingFont = currentData().config.headingFont || 'sans';
@@ -2193,9 +2231,13 @@ function init() {
       const logoFile = form.elements.logoFile.files[0];
       const textureFile = form.elements.textureFile.files[0];
       const heroImageFile = form.elements.heroImageFile.files[0];
+      const bannerImageFile = form.elements.bannerImageFile.files[0];
+      const sideImageFile = form.elements.sideImageFile.files[0];
       delete config.logoFile;
       delete config.textureFile;
       delete config.heroImageFile;
+      delete config.bannerImageFile;
+      delete config.sideImageFile;
       if (logoFile) {
         $('#settings-note').textContent = 'Subiendo logo original a Storage…';
         config.logo = await uploadImage(logoFile, 'logo');
@@ -2218,12 +2260,25 @@ function init() {
         form.elements.heroImageFile.value = '';
         $('#hero-image-settings-status').textContent = 'Medio cargado en Storage; guardando la referencia de portada…';
       }
+      if (bannerImageFile) {
+        $('#settings-note').textContent = 'Subiendo banner estacional a Storage…';
+        config.seasonalPresentation.bannerUrl = await uploadImage(bannerImageFile, 'season-banner');
+        form.elements.bannerImageUrl.value = config.seasonalPresentation.bannerUrl;
+        form.elements.bannerImageFile.value = '';
+      }
+      if (sideImageFile) {
+        $('#settings-note').textContent = 'Subiendo adorno lateral a Storage…';
+        config.seasonalPresentation.sideUrl = await uploadImage(sideImageFile, 'season-side');
+        form.elements.sideImageUrl.value = config.seasonalPresentation.sideUrl;
+        form.elements.sideImageFile.value = '';
+      }
       $('#settings-note').textContent = 'Guardando configuración y referencias de medios…';
       const saveResult = await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
       const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'facebookUrl', 'youtubeUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
+      const presentationMismatch = JSON.stringify(saved.seasonalPresentation || {}) !== JSON.stringify(config.seasonalPresentation || {});
       const homeContentMismatch = saveResult.publicHomeContentSaved
         && JSON.stringify({ features: saved.publicHomeContent.features, ctaLabel: saved.publicHomeContent.ctaLabel, ctaAction: saved.publicHomeContent.ctaAction })
           !== JSON.stringify({ features: config.publicHomeContent.features, ctaLabel: config.publicHomeContent.ctaLabel, ctaAction: config.publicHomeContent.ctaAction });
@@ -2241,12 +2296,14 @@ function init() {
         && (String(saved.heroImageUrl || '') !== String(config.heroImageUrl || '')
           || saved.heroMediaType !== config.heroMediaType);
       const paymentReceiptMismatch = saved.paymentReceiptWhatsapp !== config.paymentReceiptWhatsapp;
-      if (mismatchedField || homeContentMismatch || dynamicHomeContentMismatch || heroMediaMismatch || paymentReceiptMismatch) {
-        throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || (homeContentMismatch ? 'publicHomeContent' : dynamicHomeContentMismatch ? 'secciones dinámicas' : heroMediaMismatch ? 'heroMedia' : 'paymentReceiptWhatsapp')}». Revisa permisos y vuelve a intentarlo.`);
+      if (mismatchedField || presentationMismatch || homeContentMismatch || dynamicHomeContentMismatch || heroMediaMismatch || paymentReceiptMismatch) {
+        throw new Error(`Supabase no devolvió el valor guardado de «${mismatchedField || (presentationMismatch ? 'seasonalPresentation' : homeContentMismatch ? 'publicHomeContent' : dynamicHomeContentMismatch ? 'secciones dinámicas' : heroMediaMismatch ? 'heroMedia' : 'paymentReceiptWhatsapp')}». Revisa permisos y vuelve a intentarlo.`);
       }
       form.elements.logoFile.value = '';
       form.elements.textureFile.value = '';
       form.elements.heroImageFile.value = '';
+      form.elements.bannerImageFile.value = '';
+      form.elements.sideImageFile.value = '';
       settingsPreviewFile = null;
       if (settingsPreviewLogoUrl) URL.revokeObjectURL(settingsPreviewLogoUrl);
       settingsPreviewLogoUrl = '';
@@ -2256,6 +2313,12 @@ function init() {
       settingsPreviewHeroFile = null;
       if (settingsPreviewHeroUrl) URL.revokeObjectURL(settingsPreviewHeroUrl);
       settingsPreviewHeroUrl = '';
+      settingsPreviewBannerFile = null;
+      if (settingsPreviewBannerUrl) URL.revokeObjectURL(settingsPreviewBannerUrl);
+      settingsPreviewBannerUrl = '';
+      settingsPreviewSideFile = null;
+      if (settingsPreviewSideUrl) URL.revokeObjectURL(settingsPreviewSideUrl);
+      settingsPreviewSideUrl = '';
       syncSettingsPreview();
       $('#hero-image-settings-status').textContent = config.heroImageUrl
         ? `Medio de portada (${config.heroMediaType}) persistido en la tienda.`
@@ -2285,6 +2348,20 @@ function init() {
         ? 'Se usará el enlace de imagen o video indicado; la validación y persistencia se confirman al guardar.'
         : 'Elige un archivo o pega una URL HTTPS de imagen/video. El guardado no aplica recortes ni compresión.';
       $('#hero-image-settings-status').classList.remove('warning');
+    }
+    if (event.target.name === 'bannerImageUrl') {
+      const form = $('#settings-form');
+      form.elements.bannerImageFile.value = '';
+      settingsPreviewBannerFile = null;
+      if (settingsPreviewBannerUrl) URL.revokeObjectURL(settingsPreviewBannerUrl);
+      settingsPreviewBannerUrl = '';
+    }
+    if (event.target.name === 'sideImageUrl') {
+      const form = $('#settings-form');
+      form.elements.sideImageFile.value = '';
+      settingsPreviewSideFile = null;
+      if (settingsPreviewSideUrl) URL.revokeObjectURL(settingsPreviewSideUrl);
+      settingsPreviewSideUrl = '';
     }
     syncSettingsPreview();
   });

@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101110">
   <title>NTW POS | Administración</title>
+  <link rel="icon" type="image/x-icon" href="../icon.ico">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="../assets/css/styles.css">
   <script type="module" src="../assets/js/admin.js"></script>
@@ -265,6 +268,12 @@
             <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
             <label>Temporada de la tienda<select name="seasonalMode"><option value="automatic">Automático · calendario Colombia</option><option value="paused">Pausar temporada</option></select><small>Usa America/Bogota. Pausar conserva tu paleta y las promociones. Viernes Negro solo se activa con ofertas vigentes.</small></label>
             <p class="form-note span-two" id="seasonal-mode-status" role="status" aria-live="polite"></p>
+            <label>Banner estacional personalizado<input name="bannerImageUrl" type="url" placeholder="https://…/banner.png"><small>Opcional. Si queda vacío, usa el banner predeterminado de la campaña.</small></label>
+            <label>O subir banner<input name="bannerImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>JPG, PNG, WebP o GIF; se guarda en store-media.</small></label>
+            <label>Adorno lateral personalizado<input name="sideImageUrl" type="url" placeholder="https://…/adorno.png"><small>Una sola imagen; el lado opuesto se refleja automáticamente.</small></label>
+            <label>O subir adorno lateral<input name="sideImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>JPG, PNG, WebP o GIF; se guarda en store-media.</small></label>
+            <label class="check-label"><input name="sideMirror" type="checkbox" checked> Reflejar adorno en el lado opuesto</label>
+            <label class="check-label"><input name="bannerFixed" type="checkbox"> Mantener el banner fijo arriba</label>
             <label data-pro-feature="advanced-branding">Tipografía de encabezados<select name="headingFont"><option value="sans">Clásica</option><option value="rounded">Redondeada</option></select><small>Personalización avanzada · Pro</small></label>
             <label>Plantilla predeterminada del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select><small>Se guarda por tienda y se usa como plantilla inicial.</small></label>
             <label>Presentación de productos<select name="storeLayout"><option value="cards">Tarjetas</option><option value="list">Lista</option><option value="compact">Cuadrícula compacta</option></select></label>

@@ -1,6 +1,6 @@
 import { applyBrandContrast, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicPromotions, normalizeCanvaCatalogUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
-import { getActivePromotions, getSeasonalExperience } from './seasonal.js';
+import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
 let products = [];
@@ -226,6 +226,7 @@ function updateSeasonalPresentation() {
   ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
   if (seasonal.id) ribbon.dataset.season = seasonal.id;
   else delete ribbon.dataset.season;
+  applySeasonalPresentation(config.seasonalPresentation);
   applyBrandContrast(config.primaryColor || '#334155', config.accentColor || '#C8F169', theme);
   const badge = $('#catalog-seasonal-badge');
   badge.textContent = seasonal.label;
@@ -323,6 +324,7 @@ function init() {
   defaultRibbonText.textContent = defaultSeason.title || defaultRibbonText.dataset.defaultText;
   if (defaultSeason.id) $('#seasonal-ribbon').dataset.season = defaultSeason.id;
   else delete $('#seasonal-ribbon').dataset.season;
+  applySeasonalPresentation();
   const params = new URLSearchParams(location.search);
   if (['wholesale', 'retail', 'availability'].includes(params.get('modo'))) mode = params.get('modo');
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
