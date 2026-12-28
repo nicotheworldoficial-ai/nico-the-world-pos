@@ -6,99 +6,191 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
 
+const jsonResponse = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+  });
+
+const htmlEntities: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+};
+
+const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => htmlEntities[character] || character);
+
+const sha256Hex = async (value: string) => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+};
+
 Deno.serve(async request => {
-  if (request.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
-  }
-  if (request.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Método no permitido.' }), {
-      status: 405,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+  if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (request.method !== 'POST') return jsonResponse({ error: 'Método no permitido.' }, 405);
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+  const serviceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  if (!supabaseUrl || !serviceRole) {
+    return jsonResponse({ error: 'Falta configuración interna de Supabase.' }, 500);
   }
 
   const authorization = request.headers.get('Authorization') || '';
-  const resendKey = Deno.env.get('RESEND_API_KEY') || '';
-  const resendFrom = Deno.env.get('RESEND_FROM') || '';
-  const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
-  const serviceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-  if (!resendKey || !resendFrom) {
-    return new Response(JSON.stringify({ error: 'Configura RESEND_API_KEY y RESEND_FROM en Edge Function secrets.' }), {
-      status: 400,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
-  }
-  if (!supabaseUrl || !serviceRole) {
-    return new Response(JSON.stringify({ error: 'Falta configuración interna de Supabase.' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+  const token = authorization.replace(/^Bearer\s+/i, '');
+  if (!token || token === authorization) return jsonResponse({ error: 'Sesión no válida.' }, 401);
+
+  let payload: Record<string, unknown>;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Solicitud JSON no válida.' }, 400);
   }
 
-  const payload = await request.json();
   const storeId = String(payload.store_id || '').trim();
   const courierId = String(payload.courier_id || '').trim();
-  const email = String(payload.email || '').trim();
+  const email = String(payload.email || '').trim().toLowerCase();
   const activationUrl = String(payload.activation_url || '').trim();
   if (!storeId || !courierId || !email || !activationUrl) {
-    return new Response(JSON.stringify({ error: 'Datos de invitación incompletos.' }), {
-      status: 400,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+    return jsonResponse({ error: 'Datos de invitación incompletos.' }, 400);
   }
 
   const supabase = createClient(supabaseUrl, serviceRole);
-  const token = authorization.replace(/^Bearer\s+/i, '');
-  const { data: caller } = await supabase.auth.getUser(token);
-  if (!caller?.user) {
-    return new Response(JSON.stringify({ error: 'Sesión no válida.' }), {
-      status: 401,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
-  }
+  const { data: caller, error: authError } = await supabase.auth.getUser(token);
+  if (authError || !caller?.user) return jsonResponse({ error: 'Sesión no válida.' }, 401);
 
-  const [{ data: store }, { data: courier }] = await Promise.all([
-    supabase.from('stores').select('id,slug,name,logo_url').eq('id', storeId).single(),
-    supabase.from('couriers').select('id,name,store_id').eq('id', courierId).eq('store_id', storeId).single()
+  const [{ data: store, error: storeError }, { data: courier, error: courierError }, { data: membership, error: membershipError }] = await Promise.all([
+    supabase.from('stores').select('id,slug,name,logo_url').eq('id', storeId).maybeSingle(),
+    supabase.from('couriers').select('id,name,store_id').eq('id', courierId).eq('store_id', storeId).maybeSingle(),
+    supabase.from('store_members').select('role').eq('store_id', storeId).eq('user_id', caller.user.id).in('role', ['owner', 'admin']).maybeSingle()
   ]);
-  if (!store || !courier) {
-    return new Response(JSON.stringify({ error: 'Invitación fuera del store_id activo.' }), {
-      status: 403,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+  if (storeError || courierError || membershipError) {
+    return jsonResponse({ error: 'No se pudo validar la tienda, el domiciliario y el acceso administrativo.' }, 500);
+  }
+  if (!store || !courier || !membership) {
+    return jsonResponse({ error: 'Solo el dueño o administrador de la tienda puede enviar esta invitación.' }, 403);
   }
 
+  let invitationUrl: URL;
+  try {
+    invitationUrl = new URL(activationUrl);
+  } catch {
+    return jsonResponse({ error: 'El enlace de activación no es válido.' }, 400);
+  }
+  const requestOrigin = request.headers.get('Origin');
+  let parsedOrigin: URL | null = null;
+  try {
+    if (requestOrigin) parsedOrigin = new URL(requestOrigin);
+  } catch {
+    parsedOrigin = null;
+  }
+  const inviteToken = invitationUrl.searchParams.get('invite') || '';
+  if (
+    !parsedOrigin ||
+    invitationUrl.origin !== parsedOrigin.origin ||
+    (invitationUrl.protocol !== 'https:' && invitationUrl.hostname !== 'localhost' && invitationUrl.hostname !== '127.0.0.1') ||
+    !/(^|\/)domicilios\/?$/.test(invitationUrl.pathname) ||
+    invitationUrl.searchParams.get('tienda') !== store.slug ||
+    !inviteToken
+  ) {
+    return jsonResponse({ error: 'El enlace debe apuntar al acceso de domiciliarios de esta tienda.' }, 400);
+  }
+
+  const { data: invitation, error: invitationError } = await supabase
+    .from('courier_invitations')
+    .select('id')
+    .eq('store_id', storeId)
+    .eq('courier_id', courierId)
+    .eq('email', email)
+    .eq('token_hash', await sha256Hex(inviteToken))
+    .gt('expires_at', new Date().toISOString())
+    .is('consumed_at', null)
+    .maybeSingle();
+  if (invitationError) return jsonResponse({ error: 'No se pudo validar la vigencia de la invitación.' }, 500);
+  if (!invitation) return jsonResponse({ error: 'La invitación no existe, expiró, ya se usó o no corresponde a ese correo.' }, 403);
+
+  let logoUrl = '';
+  try {
+    const candidate = new URL(String(store.logo_url || ''));
+    if (candidate.protocol === 'https:') logoUrl = candidate.href;
+  } catch {
+    logoUrl = '';
+  }
+
+  const storeName = escapeHtml(store.name);
+  const courierName = escapeHtml(courier.name);
+  const safeActivationUrl = escapeHtml(invitationUrl.href);
+  const logo = logoUrl
+    ? `<img src="${escapeHtml(logoUrl)}" width="64" height="64" alt="${storeName}" style="max-width:64px;max-height:64px;border-radius:12px;background:#fff;">`
+    : '';
   const html = `<!doctype html><html lang="es"><body style="margin:0;background:#f4f6f8;font-family:Arial,sans-serif;color:#172033;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f6f8;padding:28px 12px;"><tr><td align="center">
   <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border:1px solid #dde3ec;border-radius:16px;overflow:hidden;">
-  <tr><td style="background:#08101e;padding:22px;text-align:center;color:#fff;">
-  ${store.logo_url ? `<img src="${store.logo_url}" width="64" height="64" alt="${store.name}" style="max-width:64px;max-height:64px;border-radius:12px;background:#fff;">` : ''}
-  <div style="margin-top:9px;font-size:18px;font-weight:700;">${store.name}</div></td></tr>
-  <tr><td style="padding:28px;"><p style="font-size:16px;">Hola ${courier.name},</p><p style="line-height:1.55;font-size:14px;">Has sido invitado al panel de domiciliarios de ${store.name}.</p><p style="line-height:1.55;font-size:14px;">Activa tu cuenta y crea tu contraseña desde el siguiente botón.</p><p style="text-align:center;padding:10px 0 20px;"><a href="${activationUrl}" style="display:inline-block;padding:14px 24px;border-radius:10px;background:#5b21b6;color:#fff;text-decoration:none;font-weight:700;">Activar mi cuenta y crear contraseña</a></p><p style="background:#f7f8fb;border:1px solid #e5e9f2;border-radius:10px;padding:12px;color:#657187;font-size:12px;line-height:1.5;">Este enlace es de un solo uso y tiene vigencia acotada. Tu vínculo quedará fijo a esta tienda hasta que se suspenda o revoque.</p></td></tr>
+  <tr><td style="background:#08101e;padding:22px;text-align:center;color:#fff;">${logo}
+  <div style="margin-top:9px;font-size:18px;font-weight:700;">${storeName}</div></td></tr>
+  <tr><td style="padding:28px;"><p style="font-size:16px;">Hola ${courierName},</p><p style="line-height:1.55;font-size:14px;">Has sido invitado al panel de domiciliarios de ${storeName}.</p><p style="line-height:1.55;font-size:14px;">Activa tu cuenta y crea tu contraseña desde el siguiente botón.</p><p style="text-align:center;padding:10px 0 20px;"><a href="${safeActivationUrl}" style="display:inline-block;padding:14px 24px;border-radius:10px;background:#5b21b6;color:#fff;text-decoration:none;font-weight:700;">Activar mi cuenta y crear contraseña</a></p><p style="background:#f7f8fb;border:1px solid #e5e9f2;border-radius:10px;padding:12px;color:#657187;font-size:12px;line-height:1.5;">Este enlace es de un solo uso y vence en 24 horas. Tu vínculo quedará fijo a esta tienda hasta que se suspenda o revoque.</p></td></tr>
   </table></td></tr></table></body></html>`;
 
-  const resendResponse = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendKey}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      from: resendFrom,
-      to: [email],
-      subject: `Activa tu cuenta de domiciliario · ${store.name}`,
-      html
-    })
-  });
-  const resendData = await resendResponse.json().catch(() => ({}));
-  if (!resendResponse.ok) {
-    return new Response(JSON.stringify({ error: resendData.message || 'No se pudo enviar el correo.' }), {
-      status: 502,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-    });
+  const appsScriptUrl = Deno.env.get('APPS_SCRIPT_WEBHOOK_URL') || '';
+  const appsScriptToken = Deno.env.get('APPS_SCRIPT_TOKEN') || '';
+  const resendKey = Deno.env.get('RESEND_API_KEY') || '';
+  const resendFrom = Deno.env.get('RESEND_FROM') || '';
+  const subject = `Activa tu cuenta de domiciliario · ${String(store.name || '')}`;
+
+  if (appsScriptUrl || appsScriptToken) {
+    if (!appsScriptUrl || !appsScriptToken) {
+      return jsonResponse({ error: 'Completa APPS_SCRIPT_WEBHOOK_URL y APPS_SCRIPT_TOKEN en los secretos de Supabase.' }, 503);
+    }
+    let webhook: URL;
+    try {
+      webhook = new URL(appsScriptUrl);
+    } catch {
+      return jsonResponse({ error: 'APPS_SCRIPT_WEBHOOK_URL no contiene una URL válida.' }, 500);
+    }
+    if (webhook.protocol !== 'https:') return jsonResponse({ error: 'El webhook de Apps Script debe usar HTTPS.' }, 500);
+
+    try {
+      const response = await fetch(webhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: appsScriptToken,
+          to: email,
+          subject,
+          html,
+          store: { id: storeId, name: store.name, logo_url: logoUrl },
+          courier: { id: courierId, name: courier.name }
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.sent !== true) {
+        return jsonResponse({ error: 'Apps Script rechazó el envío. Verifica su implementación y que responda JSON con sent: true.' }, 502);
+      }
+      return jsonResponse({ sent: true, provider: 'apps_script' });
+    } catch {
+      return jsonResponse({ error: 'No se pudo conectar con Apps Script. Verifica la URL y el despliegue del webhook.' }, 502);
+    }
   }
-  return new Response(JSON.stringify({ sent: true, id: resendData.id || null }), {
-    status: 200,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-  });
+
+  if (!resendKey || !resendFrom) {
+    return jsonResponse({
+      error: 'No hay proveedor de correo configurado. Configura RESEND_API_KEY y RESEND_FROM, o APPS_SCRIPT_WEBHOOK_URL y APPS_SCRIPT_TOKEN en Supabase.'
+    }, 503);
+  }
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ from: resendFrom, to: [email], subject, html })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return jsonResponse({ error: result.message || 'Resend no pudo enviar el correo.' }, 502);
+    return jsonResponse({ sent: true, provider: 'resend', id: result.id || null });
+  } catch {
+    return jsonResponse({ error: 'No se pudo conectar con Resend. Verifica su disponibilidad y configuración.' }, 502);
+  }
 });

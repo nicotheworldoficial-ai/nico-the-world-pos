@@ -1990,6 +1990,8 @@ function init() {
       invitationUrl.searchParams.set('tienda', currentData().config.slug || 'nico-the-world');
       invitationUrl.searchParams.set('invite', result.invitationToken);
       form.elements.invitationLink.value = invitationUrl.href;
+      const status = $('#courier-invitation-status');
+      status.textContent = 'Enlace generado. Enviando correo de activación…';
       try {
         await sendCourierInvitationEmail(getToken(), {
           store_id: currentData().config.storeId,
@@ -1997,9 +1999,11 @@ function init() {
           email: fields.email.trim(),
           activation_url: invitationUrl.href
         });
-        toast('Link generado y correo enviado al domiciliario.');
+        status.textContent = `Correo de activación enviado a ${fields.email.trim()}.`;
+        toast(status.textContent);
       } catch (error) {
-        toast(`${error.message} El link quedó generado y puedes copiarlo.`);
+        status.textContent = `${error.message} Revisa el despliegue de la Edge Function y configura Resend o Apps Script en los secretos de Supabase. El link quedó generado y puedes copiarlo.`;
+        toast(status.textContent);
       }
       await refreshData();
     });
