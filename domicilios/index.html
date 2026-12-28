@@ -9,6 +9,42 @@
   <link rel="icon" type="image/x-icon" href="../icon.ico">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
+  <script>
+    (() => {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(new Date());
+      const values = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
+      let title = 'NTW · OPERACIÓN DE ENTREGAS';
+      let motif = '';
+      if (values.month === 12) {
+        title = values.day >= 25 ? `Feliz Fin de Año ${values.year}` : 'Navidad';
+        motif = values.day >= 25 ? 'year-end' : 'christmas';
+      } else if (values.month === 1) {
+        title = `Año Nuevo ${values.year}`;
+        motif = 'new-year';
+      } else if (values.month === 8) {
+        title = 'Día de las Cometas';
+        motif = 'kites';
+      } else if (values.month === 10) {
+        title = 'Halloween';
+        motif = 'halloween';
+      }
+      document.addEventListener('DOMContentLoaded', () => {
+        const ribbon = document.getElementById('seasonal-ribbon');
+        const text = document.getElementById('seasonal-ribbon-text');
+        if (title !== 'NTW · OPERACIÓN DE ENTREGAS') {
+          document.documentElement.dataset.season = motif;
+          document.body.dataset.motif = motif;
+          ribbon?.setAttribute('data-season', motif);
+          if (text) text.textContent = title;
+        }
+      });
+    })();
+  </script>
   <link rel="stylesheet" href="../assets/css/styles.css">
   <script type="module" src="../assets/js/domicilios.js"></script>
 </head>
