@@ -79,9 +79,11 @@ function calendarSeason(value) {
   if (month === 12) {
     const isYearEndClose = day >= 25;
     return {
-      id: 'year-end',
+      id: isYearEndClose ? 'year-end' : 'christmas',
       label: isYearEndClose ? 'FELIZ FIN DE AÑO' : 'TEMPORADA NAVIDAD',
       ribbon: isYearEndClose ? 'FELIZ FIN DE AÑO · COLOMBIA' : 'TEMPORADA NAVIDAD · COLOMBIA',
+      motif: isYearEndClose ? 'year-end' : 'christmas',
+      motifLabel: isYearEndClose ? 'COTILLÓN DE FIN DE AÑO' : 'ÁRBOL DE NAVIDAD',
       isYearEndClose
     };
   }
@@ -90,6 +92,8 @@ function calendarSeason(value) {
       id: 'new-year',
       label: 'FELIZ AÑO NUEVO',
       ribbon: 'FELIZ AÑO NUEVO · COLOMBIA',
+      motif: 'new-year',
+      motifLabel: 'BRINDIS DE AÑO NUEVO',
       isYearEndClose: false
     };
   }
@@ -98,6 +102,8 @@ function calendarSeason(value) {
       id: 'kites',
       label: 'TEMPORADA DE COMETAS',
       ribbon: 'TEMPORADA DE COMETAS · COLOMBIA',
+      motif: 'kites',
+      motifLabel: 'COMETA',
       isYearEndClose: false
     };
   }
@@ -106,6 +112,8 @@ function calendarSeason(value) {
       id: 'halloween',
       label: 'TEMPORADA HALLOWEEN',
       ribbon: 'TEMPORADA HALLOWEEN · COLOMBIA',
+      motif: 'halloween',
+      motifLabel: 'CALABAZA DE HALLOWEEN',
       isYearEndClose: false
     };
   }
@@ -137,6 +145,12 @@ function calendarSeason(value) {
     id: event.id,
     label: event.label,
     ribbon: `${event.label} · COLOMBIA`,
+    motif: event.id,
+    motifLabel: event.id === 'mothers-day'
+      ? 'FLORES PARA MAMÁ'
+      : event.id === 'fathers-day'
+        ? 'CORBATA PARA PAPÁ'
+        : 'DÍA DEL NIÑO',
     isYearEndClose: false
   } : null;
 }
@@ -153,6 +167,8 @@ export function getSeasonalExperience(mode, promotions = [], value = new Date())
       label: isFriday ? 'VIERNES NEGRO · OFERTAS ACTIVAS' : 'DÍA NEGRO · OFERTAS EXTENDIDAS',
       isBlackFriday: true,
       ribbon: '',
+      motif: 'black-friday',
+      motifLabel: 'VIERNES NEGRO',
       isYearEndClose: false,
       activePromotions
     };
@@ -163,6 +179,8 @@ export function getSeasonalExperience(mode, promotions = [], value = new Date())
     label: season?.label || '',
     isBlackFriday: false,
     ribbon: season?.ribbon || '',
+    motif: season?.motif || '',
+    motifLabel: season?.motifLabel || '',
     isYearEndClose: season?.isYearEndClose === true,
     activePromotions
   };

@@ -1862,6 +1862,7 @@ html[data-theme="claro"] {
 }
 .page-title .seasonal-badge { margin: 0 0 8px; }
 .store-preview .seasonal-badge { margin-bottom: 8px; }
+:root[data-season="christmas"] { --season-accent: #D99A78; --season-frame-a: #7DD3FC; --season-frame-b: #F0ABFC; --season-frame-c: #FDE68A; }
 :root[data-season="year-end"] { --season-accent: #D99A78; --season-frame-a: #7DD3FC; --season-frame-b: #F0ABFC; --season-frame-c: #FDE68A; }
 :root[data-season="new-year"] { --season-accent: #7DD3FC; --season-frame-a: #7DD3FC; --season-frame-b: #C4B5FD; --season-frame-c: #FDE68A; }
 :root[data-season="kites"] { --season-accent: #78C7C7; --season-frame-a: #67E8F9; --season-frame-b: #FDE68A; --season-frame-c: #FB7185; }
@@ -1870,6 +1871,7 @@ html[data-theme="claro"] {
 :root[data-season="childrens-day"] { --season-accent: #72BE9B; --season-frame-a: #67E8F9; --season-frame-b: #86EFAC; --season-frame-c: #FDE68A; }
 :root[data-season="halloween"] { --season-accent: #B58AF2; --season-frame-a: #C084FC; --season-frame-b: #FB923C; --season-frame-c: #FDE68A; }
 :root[data-season="black-friday"] { --season-accent: #F5BF54; --season-frame-a: #F5BF54; --season-frame-b: #F97316; --season-frame-c: #F8FAFC; }
+.store-preview[data-season="christmas"] { --season-accent: #D99A78; }
 .store-preview[data-season="year-end"] { --season-accent: #D99A78; }
 .store-preview[data-season="new-year"] { --season-accent: #7DD3FC; }
 .store-preview[data-season="kites"] { --season-accent: #78C7C7; }
@@ -1938,14 +1940,53 @@ html[data-season] body::after {
   inset: 7px;
   border: 2px solid transparent;
   border-radius: 14px;
-  background:
-    linear-gradient(var(--bg), var(--bg)) padding-box,
-    conic-gradient(from 0deg, var(--season-frame-a), var(--season-frame-b), var(--season-frame-c), var(--season-frame-a)) border-box;
-  box-shadow: inset 0 0 22px color-mix(in srgb, var(--season-frame-b) 18%, transparent);
+  background: transparent;
+  border-color: var(--season-frame-a);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--season-frame-b) 18%, transparent);
   content: "";
   pointer-events: none;
   animation: seasonal-frame-shimmer 9s ease-in-out infinite;
 }
+@supports ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
+  html[data-season] body::after {
+    border: 2px solid transparent;
+    background: conic-gradient(from 0deg, var(--season-frame-a), var(--season-frame-b), var(--season-frame-c), var(--season-frame-a)) border-box;
+    -webkit-mask:
+      linear-gradient(#000 0 0) padding-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) padding-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+}
+html[data-season] body::before {
+  position: fixed;
+  z-index: 998;
+  top: 38px;
+  right: 18px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--season-frame-b) 45%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--season-frame-b) 20%, transparent);
+  font-size: 24px;
+  content: "";
+  pointer-events: none;
+}
+body[data-motif="christmas"]::before { content: "🎄"; }
+body[data-motif="year-end"]::before { content: "🎉"; }
+body[data-motif="new-year"]::before { content: "🥂"; }
+body[data-motif="kites"]::before { content: "🪁"; }
+body[data-motif="mothers-day"]::before { content: "🌸"; }
+body[data-motif="fathers-day"]::before { content: "👔"; }
+body[data-motif="childrens-day"]::before { content: "🧸"; }
+body[data-motif="halloween"]::before { content: "🎃"; }
+body[data-motif="black-friday"]::before { content: "⚡"; }
 html[data-season] .account-dialog::before,
 html[data-season] #onboarding-panel::before {
   position: absolute;
@@ -1953,11 +1994,25 @@ html[data-season] #onboarding-panel::before {
   inset: 7px;
   border: 1px solid transparent;
   border-radius: inherit;
-  background:
-    linear-gradient(var(--panel), var(--panel)) padding-box,
-    conic-gradient(from 0deg, var(--season-frame-a), var(--season-frame-b), var(--season-frame-c), var(--season-frame-a)) border-box;
+  background: transparent;
+  border-color: var(--season-frame-a);
   content: "";
   pointer-events: none;
+}
+@supports ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
+  html[data-season] .account-dialog::before,
+  html[data-season] #onboarding-panel::before {
+    border: 1px solid transparent;
+    background: conic-gradient(from 0deg, var(--season-frame-a), var(--season-frame-b), var(--season-frame-c), var(--season-frame-a)) border-box;
+    -webkit-mask:
+      linear-gradient(#000 0 0) padding-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) padding-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
 }
 html[data-season] #onboarding-panel { position: relative; }
 @keyframes seasonal-frame-shimmer {

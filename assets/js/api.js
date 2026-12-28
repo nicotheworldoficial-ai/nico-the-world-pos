@@ -1574,7 +1574,18 @@ async function supabasePostAction(payload) {
           headersExtra: { Prefer: 'return=representation' }, body: [row]
         });
       if (!rows?.length) throw new Error('Supabase no confirmó el registro del domiciliario.');
-      return { courier: rows[0] };
+      const saved = rows[0];
+      if (courier.email) {
+        const linked = await supabaseRequest('rpc/link_courier_email', {
+          method: 'POST',
+          token: payload.token,
+          body: { p_courier_id: saved.id, p_email: courier.email }
+        });
+        const linkedRow = Array.isArray(linked) ? linked[0] : linked;
+        if (!linkedRow?.user_id) throw new Error('Supabase no confirmó la vinculación por correo.');
+        return { courier: { ...saved, user_id: linkedRow.user_id } };
+      }
+      return { courier: saved };
     }
     case 'updateDelivery': {
       const delivery = payload.delivery || {};

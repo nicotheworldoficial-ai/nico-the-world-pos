@@ -897,6 +897,7 @@ function syncSettingsPreview() {
   const brandPairRatio = contrastRatio(primary, accent);
   preview.dataset.theme = theme;
   preview.dataset.season = seasonal.id;
+  preview.dataset.motif = seasonal.motif;
   preview.dataset.headingFont = form.elements.headingFont.value || 'sans';
   preview.dataset.textureEnabled = String(Boolean(safeTextureUrl));
   preview.style.setProperty('--preview-texture-image', safeTextureUrl ? `url(${JSON.stringify(safeTextureUrl)})` : 'none');
@@ -909,6 +910,8 @@ function syncSettingsPreview() {
   document.documentElement.dataset.theme = theme;
   if (seasonal.id) document.documentElement.dataset.season = seasonal.id;
   else delete document.documentElement.dataset.season;
+  if (seasonal.motif) document.body.dataset.motif = seasonal.motif;
+  else delete document.body.dataset.motif;
   const ribbonText = $('#seasonal-ribbon-text');
   ribbonText.textContent = seasonal.ribbon || ribbonText.dataset.defaultText;
   $('#seasonal-ribbon').classList.toggle('is-year-end', seasonal.isYearEndClose);
@@ -1373,6 +1376,8 @@ function init() {
   const defaultSeason = getSeasonalExperience('automatic', []);
   if (defaultSeason.id) document.documentElement.dataset.season = defaultSeason.id;
   else delete document.documentElement.dataset.season;
+  if (defaultSeason.motif) document.body.dataset.motif = defaultSeason.motif;
+  else delete document.body.dataset.motif;
   const defaultRibbonText = $('#seasonal-ribbon-text');
   defaultRibbonText.textContent = defaultSeason.ribbon || defaultRibbonText.dataset.defaultText;
   $('#seasonal-ribbon').classList.toggle('is-year-end', defaultSeason.isYearEndClose);
@@ -1905,6 +1910,7 @@ function init() {
         name: fields.name.trim(),
         phone: fields.phone.trim(),
         vehicle: fields.vehicle.trim(),
+        email: fields.email.trim(),
         userId: fields.userId.trim(),
         active: form.elements.active.checked
       } });

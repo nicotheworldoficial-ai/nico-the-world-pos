@@ -219,6 +219,8 @@ function updateSeasonalPresentation() {
   root.dataset.theme = theme;
   if (seasonal.id) root.dataset.season = seasonal.id;
   else delete root.dataset.season;
+  if (seasonal.motif) document.body.dataset.motif = seasonal.motif;
+  else delete document.body.dataset.motif;
   const ribbon = $('#seasonal-ribbon');
   const ribbonText = $('#seasonal-ribbon-text');
   ribbonText.textContent = seasonal.ribbon || ribbonText.dataset.defaultText;
@@ -314,6 +316,8 @@ function init() {
   const defaultSeason = getSeasonalExperience('automatic', []);
   if (defaultSeason.id) document.documentElement.dataset.season = defaultSeason.id;
   else delete document.documentElement.dataset.season;
+  if (defaultSeason.motif) document.body.dataset.motif = defaultSeason.motif;
+  else delete document.body.dataset.motif;
   const defaultRibbonText = $('#seasonal-ribbon-text');
   defaultRibbonText.textContent = defaultSeason.ribbon || defaultRibbonText.dataset.defaultText;
   $('#seasonal-ribbon').classList.toggle('is-year-end', defaultSeason.isYearEndClose);
