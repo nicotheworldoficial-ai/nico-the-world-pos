@@ -1907,7 +1907,7 @@ function init() {
     const form = event.currentTarget;
     await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
       const fields = Object.fromEntries(new FormData(form).entries());
-      await mutate({ action: 'saveCourier', courier: {
+      const result = await mutate({ action: 'saveCourier', courier: {
         id: fields.id || '',
         name: fields.name.trim(),
         phone: fields.phone.trim(),
@@ -1916,12 +1916,31 @@ function init() {
         userId: fields.userId.trim(),
         active: form.elements.active.checked
       } });
+      let invitationLink = '';
+      if (result.invitationToken) {
+        const invitationUrl = new URL('../domicilios/', location.href);
+        invitationUrl.searchParams.set('tienda', currentData().config.slug || 'nico-the-world');
+        invitationUrl.searchParams.set('invite', result.invitationToken);
+        invitationLink = invitationUrl.href;
+        form.elements.invitationLink.value = invitationLink;
+      }
       form.reset();
       form.elements.id.value = '';
       form.elements.active.checked = true;
+      if (invitationLink) form.elements.invitationLink.value = invitationLink;
       await refreshData();
       toast('Domiciliario guardado.');
     });
+  });
+  $('#copy-courier-invite').addEventListener('click', async () => {
+    const link = $('#courier-form').elements.invitationLink.value;
+    if (!link) return toast('Guarda el domiciliario con correo para generar el link.');
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Link de invitación copiado.');
+    } catch {
+      toast('No se pudo copiar; selecciona el link manualmente.');
+    }
   });
   $('#courier-rows').addEventListener('click', async event => {
     const edit = event.target.closest('[data-edit-courier]');

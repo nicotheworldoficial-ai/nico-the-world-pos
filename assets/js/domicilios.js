@@ -1,8 +1,9 @@
-import { getCourierData, postAction, updateCourierDelivery } from './api.js';
+import { acceptCourierInvitation, getCourierData, postAction, updateCourierDelivery } from './api.js';
 
 const $ = selector => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
 const storeSlug = String(params.get('tienda') || params.get('store') || 'nico-the-world').trim().toLowerCase();
+const inviteToken = String(params.get('invite') || '').trim();
 const tokenKey = `ntw-courier-session-v1:${encodeURIComponent(storeSlug)}`;
 let token = sessionStorage.getItem(tokenKey) || '';
 let deliveries = [];
@@ -17,6 +18,11 @@ function toast(message) {
   node.classList.add('show');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => node.classList.remove('show'), 2600);
+}
+function clearInvitationParam() {
+  const url = new URL(location.href);
+  url.searchParams.delete('invite');
+  history.replaceState({}, '', url);
 }
 function trackingUrl(code) {
   const url = new URL('../seguimiento/', location.href);
@@ -110,6 +116,10 @@ function init() {
         password: form.elements.password.value
       });
       token = result.token;
+      if (inviteToken) {
+        await acceptCourierInvitation(token, storeSlug, inviteToken);
+        clearInvitationParam();
+      }
       const assignedDeliveries = await getCourierData(token, storeSlug);
       sessionStorage.setItem(tokenKey, token);
       $('#courier-login-note').textContent = '';
@@ -155,7 +165,13 @@ function init() {
     }
   });
   window.addEventListener('beforeunload', stopLocationSharing);
-  if (token) showApp().catch(error => {
+  if (token) (async () => {
+    if (inviteToken) {
+      await acceptCourierInvitation(token, storeSlug, inviteToken);
+      clearInvitationParam();
+    }
+    await showApp();
+  })().catch(error => {
     token = '';
     sessionStorage.removeItem(tokenKey);
     $('#courier-login-note').textContent = error.message;

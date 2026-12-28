@@ -1576,14 +1576,14 @@ async function supabasePostAction(payload) {
       if (!rows?.length) throw new Error('Supabase no confirmó el registro del domiciliario.');
       const saved = rows[0];
       if (courier.email) {
-        const linked = await supabaseRequest('rpc/link_courier_email', {
+        const invitation = await supabaseRequest('rpc/create_courier_invitation', {
           method: 'POST',
           token: payload.token,
-          body: { p_courier_id: saved.id, p_email: courier.email }
+          body: { p_store_id: storeId, p_courier_id: saved.id, p_email: courier.email }
         });
-        const linkedRow = Array.isArray(linked) ? linked[0] : linked;
-        if (!linkedRow?.user_id) throw new Error('Supabase no confirmó la vinculación por correo.');
-        return { courier: { ...saved, user_id: linkedRow.user_id } };
+        const invitationRow = Array.isArray(invitation) ? invitation[0] : invitation;
+        if (!invitationRow?.invite_token) throw new Error('Supabase no confirmó la invitación por correo.');
+        return { courier: saved, invitationToken: invitationRow.invite_token, invitationExpiresAt: invitationRow.expires_at };
       }
       return { courier: saved };
     }
@@ -1902,6 +1902,22 @@ export async function updateCourierDelivery(token, storeSlug, deliveryId, status
   });
   const row = Array.isArray(rows) ? rows[0] : rows;
   if (!row?.id) throw new Error('Supabase no confirmó la actualización del domiciliario.');
+  return row;
+}
+
+export async function acceptCourierInvitation(token, storeSlug, invitationToken) {
+  if (!token) throw new Error('Inicia sesión para aceptar la invitación.');
+  await supabaseUser(token);
+  const rows = await supabaseRequest('rpc/accept_courier_invitation', {
+    method: 'POST',
+    token,
+    body: {
+      p_store_slug: String(storeSlug || '').trim().toLowerCase(),
+      p_invite_token: String(invitationToken || '').trim()
+    }
+  });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row?.courier_id) throw new Error('La invitación no es válida o ya fue utilizada.');
   return row;
 }
 
