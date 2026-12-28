@@ -1978,15 +1978,15 @@ html[data-season] body::before {
   content: "";
   pointer-events: none;
 }
-body[data-motif="christmas"]::before { content: "🎄"; }
-body[data-motif="year-end"]::before { content: "🎉"; }
-body[data-motif="new-year"]::before { content: "🥂"; }
-body[data-motif="kites"]::before { content: "🪁"; }
-body[data-motif="mothers-day"]::before { content: "🌸"; }
-body[data-motif="fathers-day"]::before { content: "👔"; }
-body[data-motif="childrens-day"]::before { content: "🧸"; }
-body[data-motif="halloween"]::before { content: "🎃"; }
-body[data-motif="black-friday"]::before { content: "⚡"; }
+html[data-season] body[data-motif="christmas"]::before { content: "🎄"; }
+html[data-season] body[data-motif="year-end"]::before { content: "🎉"; }
+html[data-season] body[data-motif="new-year"]::before { content: "🥂"; }
+html[data-season] body[data-motif="kites"]::before { content: "🪁"; }
+html[data-season] body[data-motif="mothers-day"]::before { content: "🌸"; }
+html[data-season] body[data-motif="fathers-day"]::before { content: "👔"; }
+html[data-season] body[data-motif="childrens-day"]::before { content: "🧸"; }
+html[data-season] body[data-motif="halloween"]::before { content: "🎃"; }
+html[data-season] body[data-motif="black-friday"]::before { content: "⚡"; }
 html[data-season] .account-dialog::before,
 html[data-season] #onboarding-panel::before {
   position: absolute;
