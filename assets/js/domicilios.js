@@ -1,4 +1,4 @@
-import { acceptCourierInvitation, applyBrandContrast, getCourierData, getPublicData, getPublicPromotions, resetCourierPassword, signInCourier, signUpCourier, updateCourierPassword, updateCourierDelivery } from './api.js';
+import { acceptCourierInvitation, applyBrandContrast, getCourierData, getCourierEarnings, getCourierProfile, getPublicData, getPublicPromotions, resetCourierPassword, signInCourier, signUpCourier, updateCourierPassword, updateCourierDelivery, updateCourierProfile, stopCourierDeliveryLocation } from './api.js';
 import { applySeasonalPresentation, getSeasonalExperience } from './seasonal.js';
 
 const $ = selector => document.querySelector(selector);
@@ -8,9 +8,16 @@ const inviteToken = String(params.get('invite') || '').trim();
 const tokenKey = `ntw-courier-session-v1:${encodeURIComponent(storeSlug)}`;
 let token = sessionStorage.getItem(tokenKey) || '';
 let deliveries = [];
+let courierProfile = null;
+let earnings = { today: 0, month: 0, pending: 0, paid: 0 };
+let profileFormDirty = false;
 let watchId = null;
 let watchingDeliveryId = '';
+let locationShareGeneration = 0;
+let locationUpdatePromise = Promise.resolve();
+let locationUpdatePending = false;
 let lastLocationSentAt = 0;
+let pendingLocation = null;
 const money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 function toast(message) {
@@ -81,75 +88,192 @@ function trackingUrl(code) {
   return url.href;
 }
 function routeLinks(delivery) {
-  const query = delivery.customerLat != null && delivery.customerLng != null
-    ? `${delivery.customerLat},${delivery.customerLng}`
-    : delivery.address;
-  const google = delivery.customerLat != null && delivery.customerLng != null
+  const destinationLat = delivery.customerLat ?? (delivery.fulfillmentType === 'pickup' ? courierProfile?.pickupLat : null);
+  const destinationLng = delivery.customerLng ?? (delivery.fulfillmentType === 'pickup' ? courierProfile?.pickupLng : null);
+  const hasDestinationCoordinates = destinationLat != null && destinationLng != null;
+  const query = hasDestinationCoordinates
+    ? `${destinationLat},${destinationLng}`
+    : delivery.fulfillmentType === 'pickup'
+      ? courierProfile?.pickupAddress || delivery.address
+      : delivery.address;
+  const google = !query ? '' : hasDestinationCoordinates
     ? `https://maps.google.com/?q=${encodeURIComponent(query)}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-  const waze = delivery.customerLat != null && delivery.customerLng != null
+  const waze = !query ? '' : hasDestinationCoordinates
     ? `https://waze.com/ul?ll=${encodeURIComponent(query)}&navigate=yes`
     : `https://waze.com/ul?q=${encodeURIComponent(query)}&navigate=yes`;
-  return { google, waze };
+  const hasPickupCoordinates = courierProfile?.pickupLat != null && courierProfile?.pickupLng != null;
+  const pickupQuery = hasPickupCoordinates
+    ? `${courierProfile.pickupLat},${courierProfile.pickupLng}`
+    : courierProfile?.pickupAddress || '';
+  return {
+    google,
+    waze,
+    pickupGoogle: pickupQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pickupQuery)}` : '',
+    pickupWaze: hasPickupCoordinates
+      ? `https://waze.com/ul?ll=${encodeURIComponent(pickupQuery)}&navigate=yes`
+      : pickupQuery ? `https://waze.com/ul?q=${encodeURIComponent(pickupQuery)}&navigate=yes` : ''
+  };
 }
 function renderDeliveries() {
   $('#courier-deliveries').innerHTML = deliveries.length ? deliveries.map(delivery => {
     const routes = routeLinks(delivery);
-    const fee = delivery.finalFee ?? delivery.estimatedFee;
+    const fee = delivery.agreedFee ?? delivery.finalFee ?? delivery.estimatedFee;
     const collect = delivery.paymentMethod === 'contra_entrega' ? delivery.orderTotal + fee : null;
     const nextButton = delivery.status === 'asignado'
       ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="en_camino">Iniciar ruta · En camino</button>`
-      : `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="entregado">Marcar como entregado</button>`;
-    return `<article class="courier-card" data-courier-delivery="${esc(delivery.id)}"><div class="courier-card-heading"><div><span class="eyebrow">${delivery.fulfillmentType === 'pickup' ? 'RECOGER EN TIENDA' : 'DOMICILIO · ' + esc(delivery.zoneName || '')}</span><h2>${esc(delivery.customerName || 'Cliente')}</h2></div><span class="status-pill">${delivery.status.replace('_', ' ')}</span></div><p class="courier-address">${esc(delivery.address || 'Recogida en tienda')}</p><div class="courier-payment"><span>${delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia'}</span><b>${collect == null ? `Pedido ${money(delivery.orderTotal)}` : `Cobrar ${money(collect)}`}</b><small>${delivery.paymentMethod === 'contra_entrega' ? `Incluye domicilio ${money(fee)}${delivery.finalFee == null ? ' estimado' : ' confirmado'}` : `Domicilio ${money(fee)} · sujeto a confirmación`}</small></div><div class="courier-links"><a class="small-action" href="${esc(routes.google)}" target="_blank" rel="noopener">Google Maps ↗</a><a class="small-action" href="${esc(routes.waze)}" target="_blank" rel="noopener">Waze ↗</a>${delivery.customerPhone ? `<a class="small-action" href="https://wa.me/${esc(delivery.customerPhone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp cliente ↗</a>` : ''}<a class="small-action" href="${esc(trackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener">Seguimiento ↗</a></div>${nextButton}${delivery.status === 'en_camino' ? `<button class="button button-outline full-button" data-share-location="${esc(delivery.id)}">${watchingDeliveryId === delivery.id ? 'Dejar de compartir ubicación' : 'Compartir mi ubicación'}</button>` : ''}<small class="form-note">Pedido ${esc(delivery.trackingCode)} · ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.createdAt))}</small></article>`;
-  }).join('') : '<div class="panel-card courier-empty"><h2>No tienes entregas pendientes</h2><p>Las entregas aparecerán aquí cuando la tienda te las asigne.</p></div>';
+      : delivery.status === 'en_camino'
+        ? `<button class="button button-lime full-button" data-status-delivery="${esc(delivery.id)}" data-next-status="entregado">Confirmar entrega realizada</button>`
+        : '';
+    const settlementStatus = delivery.settlementStatus || 'unsettled';
+    const settlementLabel = settlementStatus === 'settled' ? 'Pagado' : settlementStatus === 'pending_review' ? 'En revisión' : 'En espera de pago';
+    const feeState = delivery.agreedFee != null || delivery.finalFee != null ? 'asignada' : 'estimada';
+    return `<article class="courier-card" data-courier-delivery="${esc(delivery.id)}"><div class="courier-card-heading"><div><span class="eyebrow">${delivery.fulfillmentType === 'pickup' ? 'RECOGER EN TIENDA' : 'DOMICILIO · ' + esc(delivery.zoneName || '')}</span><h2>${esc(delivery.customerName || 'Cliente')}</h2></div><span class="status-pill">${esc(delivery.status.replaceAll('_', ' '))}</span></div><p class="courier-address">${esc(delivery.address || courierProfile?.pickupAddress || 'Recogida en tienda')}</p><div class="courier-payment"><span>${delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia'}</span><b>${collect == null ? `Pedido ${money(delivery.orderTotal)}` : `Cobrar ${money(collect)}`}</b><small>Tarifa ${feeState}: ${money(fee)} · Liquidación: ${settlementLabel}${delivery.paymentMethod === 'contra_entrega' ? ` · Incluida en el cobro: ${money(collect)}` : ''}</small></div><div class="courier-links">${routes.pickupGoogle ? `<a class="small-action" href="${esc(routes.pickupGoogle)}" target="_blank" rel="noopener">Google Maps recogida ↗</a><a class="small-action" href="${esc(routes.pickupWaze)}" target="_blank" rel="noopener">Waze recogida ↗</a>` : ''}${routes.google ? `<a class="small-action" href="${esc(routes.google)}" target="_blank" rel="noopener">Google Maps destino ↗</a>` : ''}${routes.waze ? `<a class="small-action" href="${esc(routes.waze)}" target="_blank" rel="noopener">Waze destino ↗</a>` : ''}${delivery.customerPhone ? `<a class="small-action" href="https://wa.me/${esc(delivery.customerPhone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp cliente ↗</a>` : ''}<a class="small-action" href="${esc(trackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener">Seguimiento ↗</a></div>${nextButton}${delivery.status === 'en_camino' ? `<button class="button button-outline full-button" data-share-location="${esc(delivery.id)}">${watchingDeliveryId === delivery.id ? 'Dejar de compartir ubicación' : 'Compartir mi ubicación'}</button>` : ''}<small class="form-note">Pedido ${esc(delivery.trackingCode)} · ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.deliveredAt || delivery.createdAt))}</small></article>`;
+  }).join('') : '<div class="panel-card courier-empty"><h2>No tienes entregas asignadas</h2><p>Las entregas aparecerán aquí cuando la tienda te las asigne.</p></div>';
 }
-async function refreshDeliveries() {
-  deliveries = await getCourierData(token, storeSlug);
+function renderEarnings() {
+  $('#courier-today-earnings').textContent = money(earnings.today);
+  $('#courier-month-earnings').textContent = money(earnings.month);
+  $('#courier-pending-payment').textContent = money(earnings.pending);
+  $('#courier-paid-payment').textContent = money(earnings.paid);
+}
+function renderProfile() {
+  if (!courierProfile) return;
+  const form = $('#courier-profile-form');
+  if (!profileFormDirty) {
+    form.elements.contactPhone.value = courierProfile.contactPhone || '';
+    form.elements.vehicle.value = courierProfile.vehicle || '';
+    form.elements.availabilityStatus.value = courierProfile.availabilityStatus || 'disponible';
+  }
+  const phone = String(courierProfile.storeWhatsapp || '').replace(/\D/g, '');
+  const whatsapp = $('#courier-store-whatsapp');
+  whatsapp.classList.toggle('hidden', !phone);
+  whatsapp.href = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hola, soy ${courierProfile.name || 'tu domiciliario'}.`)}` : '#';
+}
+function renderConnectivity() {
+  const node = $('#courier-connectivity');
+  const offline = !navigator.onLine;
+  node.textContent = offline
+    ? `Sin conexión${pendingLocation ? ' · 1 ubicación pendiente en memoria' : ''}. Se reintentará al recuperar señal.`
+    : pendingLocation ? 'Con conexión · 1 ubicación pendiente de envío.' : 'Con conexión · sin acciones pendientes.';
+  node.classList.toggle('offline', offline);
+}
+async function refreshDeliveries(assignedDeliveries = null) {
+  const [nextDeliveries, nextProfile, nextEarnings] = await Promise.all([
+    assignedDeliveries ? Promise.resolve(assignedDeliveries) : getCourierData(token, storeSlug),
+    getCourierProfile(token, storeSlug),
+    getCourierEarnings(token, storeSlug)
+  ]);
+  deliveries = nextDeliveries;
+  courierProfile = nextProfile;
+  earnings = nextEarnings;
+  if (watchingDeliveryId
+    && !deliveries.some(delivery => delivery.id === watchingDeliveryId && delivery.status === 'en_camino')) {
+    stopLocationSharing();
+  }
+  renderProfile();
+  renderEarnings();
   renderDeliveries();
+  renderConnectivity();
 }
-function stopLocationSharing() {
+function stopLocationSharing(clearRemote = false) {
+  const deliveryId = watchingDeliveryId;
+  const sessionToken = token;
+  const pendingUpdate = locationUpdatePromise;
+  locationShareGeneration += 1;
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
   watchId = null;
   watchingDeliveryId = '';
+  pendingLocation = null;
+  renderConnectivity();
+  if (clearRemote && deliveryId && sessionToken && navigator.onLine) {
+    pendingUpdate.catch(() => {})
+      .then(() => stopCourierDeliveryLocation(sessionToken, storeSlug, deliveryId))
+      .catch(error => toast(error.message || 'No se pudo pausar la ubicación en el seguimiento.'));
+  }
 }
 function startLocationSharing(deliveryId) {
   if (!navigator.geolocation) return toast('Este dispositivo no ofrece geolocalización.');
+  if (!deliveries.some(delivery => delivery.id === deliveryId && delivery.status === 'en_camino')) {
+    return toast('Solo puedes compartir ubicación durante una entrega en ruta.');
+  }
   if (watchingDeliveryId === deliveryId) {
-    stopLocationSharing();
+    stopLocationSharing(true);
     renderDeliveries();
+    toast(navigator.onLine ? 'Ubicación pausada para el cliente.' : 'Pausa local; la última ubicación se ocultará al vencer su vigencia.');
     return;
   }
-  stopLocationSharing();
+  stopLocationSharing(true);
   watchingDeliveryId = deliveryId;
+  const generation = ++locationShareGeneration;
   lastLocationSentAt = 0;
   watchId = navigator.geolocation.watchPosition(async position => {
+    if (generation !== locationShareGeneration) return;
     if (Date.now() - lastLocationSentAt < 20000) return;
     lastLocationSentAt = Date.now();
+    const location = {
+      lat: position.coords.latitude,
+      lng: position.coords.longitude
+    };
+    if (!navigator.onLine) {
+      pendingLocation = { deliveryId, location };
+      renderConnectivity();
+      return;
+    }
+    if (locationUpdatePending) return;
     try {
-      await updateCourierDelivery(token, storeSlug, deliveryId, null, {
-        lat: position.coords.latitude,
-        lng: position.coords.longitude
-      });
-      toast('Ubicación actualizada para el cliente.');
+      locationUpdatePending = true;
+      locationUpdatePromise = locationUpdatePromise.catch(() => {})
+        .then(() => updateCourierDelivery(token, storeSlug, deliveryId, null, location))
+        .finally(() => { locationUpdatePending = false; });
+      await locationUpdatePromise;
+      if (pendingLocation?.deliveryId === deliveryId) pendingLocation = null;
+      renderConnectivity();
     } catch (error) {
-      stopLocationSharing();
+      if (!navigator.onLine) {
+        pendingLocation = { deliveryId, location };
+        renderConnectivity();
+        return;
+      }
+      stopLocationSharing(true);
       renderDeliveries();
       toast(error.message || 'No se pudo compartir la ubicación.');
     }
   }, error => {
-    stopLocationSharing();
+    stopLocationSharing(true);
     renderDeliveries();
     toast(error.code === 1 ? 'Permite la ubicación para compartirla.' : 'No se pudo obtener tu ubicación.');
   }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
   renderDeliveries();
   toast('Compartiendo ubicación mientras esta pantalla esté abierta.');
 }
-async function showApp(assignedDeliveries) {
-  deliveries = assignedDeliveries || await getCourierData(token, storeSlug);
+async function flushPendingLocation() {
+  if (!pendingLocation || !navigator.onLine || !watchingDeliveryId) return;
+  if (locationUpdatePending) return;
+  const pending = pendingLocation;
+  if (pending.deliveryId !== watchingDeliveryId
+    || !deliveries.some(delivery => delivery.id === pending.deliveryId && delivery.status === 'en_camino')) {
+    pendingLocation = null;
+    renderConnectivity();
+    return;
+  }
+  try {
+    locationUpdatePending = true;
+    locationUpdatePromise = locationUpdatePromise.catch(() => {})
+      .then(() => updateCourierDelivery(token, storeSlug, pending.deliveryId, null, pending.location))
+      .finally(() => { locationUpdatePending = false; });
+    await locationUpdatePromise;
+    if (pendingLocation === pending) pendingLocation = null;
+    renderConnectivity();
+  } catch (error) {
+    if (navigator.onLine) toast(error.message || 'No se pudo enviar la ubicación pendiente.');
+  }
+}
+async function showApp(assignedDeliveries = null) {
+  await refreshDeliveries(assignedDeliveries);
   $('#courier-login-panel').classList.add('hidden');
   $('#courier-app').classList.remove('hidden');
   $('#courier-logout').classList.remove('hidden');
-  renderDeliveries();
 }
 function init() {
   applyCourierBrand();
@@ -300,23 +424,62 @@ function init() {
     try { await refreshDeliveries(); } catch (error) { toast(error.message); }
     finally { button.disabled = false; }
   });
+  $('#courier-profile-form').addEventListener('input', () => { profileFormDirty = true; });
+  $('#courier-profile-form').addEventListener('change', () => { profileFormDirty = true; });
+  $('#courier-profile-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const note = $('#courier-profile-note');
+    button.disabled = true;
+    note.textContent = 'Guardando perfil…';
+    try {
+      const profile = {
+        contactPhone: form.elements.contactPhone.value.trim(),
+        vehicle: form.elements.vehicle.value.trim(),
+        availabilityStatus: form.elements.availabilityStatus.value
+      };
+      await updateCourierProfile(token, storeSlug, profile);
+      courierProfile = { ...courierProfile, ...profile };
+      profileFormDirty = false;
+      renderProfile();
+      note.textContent = 'Perfil actualizado.';
+    } catch (error) {
+      note.textContent = error.message || 'No se pudo guardar el perfil.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+  window.addEventListener('online', () => {
+    renderConnectivity();
+    if (token) refreshDeliveries().then(flushPendingLocation).catch(error => toast(error.message));
+  });
+  window.addEventListener('offline', renderConnectivity);
   $('#courier-logout').addEventListener('click', () => {
-    stopLocationSharing();
+    stopLocationSharing(true);
     token = '';
+    profileFormDirty = false;
+    courierProfile = null;
+    deliveries = [];
+    earnings = { today: 0, month: 0, pending: 0, paid: 0 };
     sessionStorage.removeItem(tokenKey);
     $('#courier-app').classList.add('hidden');
     $('#courier-login-panel').classList.remove('hidden');
     $('#courier-logout').classList.add('hidden');
     $('#courier-login-form').reset();
+    $('#courier-profile-form').reset();
+    $('#courier-profile-note').textContent = '';
   });
   $('#courier-deliveries').addEventListener('click', async event => {
     const statusButton = event.target.closest('[data-status-delivery]');
     const locationButton = event.target.closest('[data-share-location]');
     if (locationButton) return startLocationSharing(locationButton.dataset.shareLocation);
     if (!statusButton) return;
+    if (statusButton.dataset.nextStatus === 'entregado'
+      && !confirm('¿Confirmas que completaste esta entrega?')) return;
     statusButton.disabled = true;
     try {
-      stopLocationSharing();
+      stopLocationSharing(true);
       await updateCourierDelivery(token, storeSlug, statusButton.dataset.statusDelivery, statusButton.dataset.nextStatus);
       await refreshDeliveries();
       toast(statusButton.dataset.nextStatus === 'entregado' ? 'Entrega marcada como realizada.' : 'Pedido marcado en camino.');
@@ -326,7 +489,7 @@ function init() {
       statusButton.disabled = false;
     }
   });
-  window.addEventListener('beforeunload', stopLocationSharing);
+  window.addEventListener('beforeunload', () => stopLocationSharing());
   if (token) (async () => {
     if (inviteToken) {
       await acceptCourierInvitation(token, storeSlug, inviteToken);

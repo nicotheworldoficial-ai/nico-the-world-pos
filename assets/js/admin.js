@@ -383,6 +383,19 @@ function renderSettings() {
   form.elements.initials.value = config.initials || 'NTW';
   form.elements.adminEmail.value = config.adminEmail || '';
   form.elements.whatsapp.value = config.whatsapp || '';
+  form.elements.pickupAddress.value = config.pickupAddress || '';
+  form.elements.pickupLatitude.value = config.pickupLatitude || '';
+  form.elements.pickupLongitude.value = config.pickupLongitude || '';
+  const pickupLocationAvailable = config.pickupLocationAvailable !== false;
+  const pickupLocationStatus = $('#pickup-location-status');
+  pickupLocationStatus.textContent = pickupLocationAvailable
+    ? 'El domicilio usa este punto como origen para calcular distancias y mostrar rutas.'
+    : 'Aplica 20261228080000_courier_portal_profile_finance_tracking.sql para configurar el punto de recogida.';
+  pickupLocationStatus.classList.toggle('warning', !pickupLocationAvailable);
+  ['pickupAddress', 'pickupLatitude', 'pickupLongitude'].forEach(name => {
+    form.elements[name].disabled = !pickupLocationAvailable;
+  });
+  $('#use-pickup-location').disabled = !pickupLocationAvailable;
   form.elements.currency.value = config.currency || 'COP';
   form.elements.logo.value = config.logo || '';
   form.elements.logoFile.value = '';
@@ -748,12 +761,12 @@ function openPromotion(promotion) {
 }
 function renderDeliveryZones() {
   $('#zone-rows').innerHTML = (currentData().deliveryZones || []).map(zone =>
-    `<tr><td><b>${esc(zone.name)}</b></td><td>${money(zone.referencePrice)}</td><td>${esc(zone.description || 'Sujeto a confirmación')}</td><td><span class="status-pill ${zone.active ? '' : 'hidden-status'}">${zone.active ? 'Activa' : 'Pausada'}</span></td><td><div class="row-actions"><button class="small-action" data-edit-zone="${esc(zone.id)}">Editar</button><button class="small-action" data-toggle-zone="${esc(zone.id)}">${zone.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
-  ).join('') || '<tr><td colspan="5">No hay zonas configuradas.</td></tr>';
+    `<tr><td><b>${esc(zone.name)}</b></td><td>${money(zone.referencePrice)}</td><td>${Number(zone.distanceRatePerKm) > 0 ? `${money(zone.distanceRatePerKm)} / km · ${Number(zone.includedDistanceKm) || 0} km incluidos` : 'Sin recargo por distancia'}</td><td>${esc(zone.description || 'Sujeto a confirmación')}</td><td><span class="status-pill ${zone.active ? '' : 'hidden-status'}">${zone.active ? 'Activa' : 'Pausada'}</span></td><td><div class="row-actions"><button class="small-action" data-edit-zone="${esc(zone.id)}">Editar</button><button class="small-action" data-toggle-zone="${esc(zone.id)}">${zone.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
+  ).join('') || '<tr><td colspan="6">No hay zonas configuradas.</td></tr>';
 }
 function renderCouriers() {
   $('#courier-rows').innerHTML = (currentData().couriers || []).map(courier =>
-    `<tr><td><b>${esc(courier.name)}</b></td><td>${esc(courier.phone || '—')}</td><td>${esc(courier.vehicle || '—')}</td><td><small>${esc(courier.userId || 'Sin vincular')}</small></td><td><span class="status-pill ${courier.active ? '' : 'hidden-status'}">${courier.active ? 'Activo' : 'Pausado'}</span></td><td><div class="row-actions"><button class="small-action" data-edit-courier="${esc(courier.id)}">Editar</button><button class="small-action" data-toggle-courier="${esc(courier.id)}">${courier.active ? 'Pausar' : 'Activar'}</button><button class="small-action" data-delete-courier="${esc(courier.id)}">Eliminar</button></div></td></tr>`
+    `<tr><td><b>${esc(courier.name)}</b></td><td>${esc(courier.phone || '—')}</td><td>${esc(courier.vehicle || '—')}</td><td><small>${esc(courier.userId || 'Sin vincular')}</small></td><td><span class="status-pill ${courier.active ? '' : 'hidden-status'}">${courier.active ? 'Activo' : 'Pausado'}</span><small>${({ disponible: 'Disponible', en_ruta: 'En ruta', no_disponible: 'No disponible' })[courier.availabilityStatus] || 'Disponible'}</small></td><td><div class="row-actions"><button class="small-action" data-edit-courier="${esc(courier.id)}">Editar</button><button class="small-action" data-toggle-courier="${esc(courier.id)}">${courier.active ? 'Pausar' : 'Activar'}</button><button class="small-action" data-delete-courier="${esc(courier.id)}">Eliminar</button></div></td></tr>`
   ).join('') || '<tr><td colspan="6">No hay domiciliarios registrados.</td></tr>';
 }
 function deliveryTrackingUrl(code) {
@@ -768,8 +781,13 @@ function renderDeliveries() {
   $('#delivery-rows').innerHTML = (data.deliveries || []).map(delivery => {
     const zone = data.deliveryZones.find(item => item.id === delivery.zoneId);
     const courier = data.couriers.find(item => item.id === delivery.courierId);
-    return `<tr data-delivery-row="${esc(delivery.id)}"><td><a href="${esc(deliveryTrackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener"><b>${esc(delivery.trackingCode)}</b></a><br><small>${fmtDate(delivery.createdAt)}</small></td><td><b>${esc(delivery.customerName)}</b><br><small>${esc(delivery.customerPhone)} · ${esc(delivery.address || 'Recoger en tienda')}</small></td><td>${delivery.fulfillmentType === 'pickup' ? 'Recoger' : 'Domicilio'}<br><small>${esc(zone?.name || '—')} · ${money(delivery.estimatedFee)}</small></td><td>${esc(delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia')}<br><small>Pedido ${money(delivery.orderTotal)}</small></td><td><select data-delivery-courier aria-label="Domiciliario"><option value="">Sin asignar</option>${data.couriers.filter(item => item.active).map(item => `<option value="${esc(item.id)}" ${item.id === delivery.courierId ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select>${courier ? `<small>${esc(courier.phone)}</small>` : ''}</td><td><select data-delivery-status aria-label="Estado">${statuses.map(status => `<option value="${status}" ${status === delivery.status ? 'selected' : ''}>${status.replace('_', ' ')}</option>`).join('')}</select></td><td><input data-delivery-fee type="number" min="0" step="500" value="${esc(delivery.finalFee ?? '')}" placeholder="${Number(delivery.estimatedFee)}"></td><td><button class="small-action" data-save-delivery="${esc(delivery.id)}">Guardar</button></td></tr>`;
-  }).join('') || '<tr><td colspan="9">Todavía no hay pedidos de domicilio.</td></tr>';
+    const settlementStatus = delivery.settlementStatus || 'unsettled';
+    const settlementLabel = settlementStatus === 'settled' ? 'Pagado' : settlementStatus === 'pending_review' ? 'En revisión' : 'Pendiente';
+    const settlementAction = delivery.status === 'entregado' && delivery.courierId
+      ? `<button class="small-action" data-settle-delivery="${esc(delivery.id)}" data-next-settlement="${settlementStatus === 'settled' ? 'unsettled' : 'settled'}">${settlementStatus === 'settled' ? 'Reabrir' : 'Marcar pagado'}</button>`
+      : '';
+    return `<tr data-delivery-row="${esc(delivery.id)}"><td><a href="${esc(deliveryTrackingUrl(delivery.trackingCode))}" target="_blank" rel="noopener"><b>${esc(delivery.trackingCode)}</b></a><br><small>${fmtDate(delivery.createdAt)}</small></td><td><b>${esc(delivery.customerName)}</b><br><small>${esc(delivery.customerPhone)} · ${esc(delivery.address || 'Recoger en tienda')}</small></td><td>${delivery.fulfillmentType === 'pickup' ? 'Recoger' : 'Domicilio'}<br><small>${esc(zone?.name || '—')} · ${money(delivery.estimatedFee)}</small></td><td>${esc(delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega' : 'Transferencia')}<br><small>Pedido ${money(delivery.orderTotal)}</small></td><td><select data-delivery-courier aria-label="Domiciliario"><option value="">Sin asignar</option>${data.couriers.filter(item => item.active).map(item => `<option value="${esc(item.id)}" ${item.id === delivery.courierId ? 'selected' : ''} ${item.availabilityStatus === 'no_disponible' && item.id !== delivery.courierId ? 'disabled' : ''}>${esc(item.name)}${item.availabilityStatus === 'no_disponible' ? ' · No disponible' : ''}</option>`).join('')}</select>${courier ? `<small>${esc(courier.phone)}</small>` : ''}</td><td><select data-delivery-status aria-label="Estado">${statuses.map(status => `<option value="${status}" ${status === delivery.status ? 'selected' : ''}>${status.replace('_', ' ')}</option>`).join('')}</select></td><td><input data-delivery-fee type="number" min="0" step="500" value="${esc(delivery.finalFee ?? '')}" placeholder="${Number(delivery.estimatedFee)}"></td><td><span class="status-pill ${settlementStatus === 'settled' ? '' : 'hidden-status'}">${settlementLabel}</span>${settlementAction}</td><td><button class="small-action" data-save-delivery="${esc(delivery.id)}">Guardar</button></td></tr>`;
+  }).join('') || '<tr><td colspan="10">Todavía no hay pedidos de domicilio.</td></tr>';
 }
 async function inspectHeroMediaResolution(file) {
   const form = $('#settings-form');
@@ -1911,10 +1929,12 @@ function init() {
     const form = event.currentTarget;
     await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
       const fields = Object.fromEntries(new FormData(form).entries());
-      await mutate({ action: 'saveDeliveryZone', zone: {
+      const result = await mutate({ action: 'saveDeliveryZone', zone: {
         id: fields.id || '',
         name: fields.name.trim(),
         referencePrice: Number(fields.referencePrice),
+        includedDistanceKm: Number(fields.includedDistanceKm) || 0,
+        distanceRatePerKm: Number(fields.distanceRatePerKm) || 0,
         description: fields.description.trim(),
         active: form.elements.active.checked
       } });
@@ -1922,7 +1942,9 @@ function init() {
       form.elements.id.value = '';
       form.elements.active.checked = true;
       await refreshData();
-      toast('Zona guardada.');
+      toast(result.distancePricingSaved === false
+        ? 'Zona guardada; aplica la migración del panel para guardar tarifas por distancia.'
+        : 'Zona guardada.');
     });
   });
   $('#zone-rows').addEventListener('click', async event => {
@@ -1935,6 +1957,8 @@ function init() {
       form.elements.id.value = zone.id;
       form.elements.name.value = zone.name;
       form.elements.referencePrice.value = zone.referencePrice;
+      form.elements.includedDistanceKm.value = zone.includedDistanceKm || 0;
+      form.elements.distanceRatePerKm.value = zone.distanceRatePerKm || 0;
       form.elements.description.value = zone.description;
       form.elements.active.checked = zone.active;
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2077,6 +2101,25 @@ function init() {
     }
   });
   $('#delivery-rows').addEventListener('click', async event => {
+    const settlementButton = event.target.closest('[data-settle-delivery]');
+    if (settlementButton) {
+      const delivery = currentData().deliveries.find(item => item.id === settlementButton.dataset.settleDelivery);
+      if (!delivery) return;
+      const nextStatus = settlementButton.dataset.nextSettlement;
+      if (nextStatus === 'settled'
+        && !confirm(`¿Confirmas que la entrega ${delivery.trackingCode} ya fue pagada?`)) return;
+      await withBusy(settlementButton, async () => {
+        await mutate({
+          action: 'setCourierDeliverySettlement',
+          storeSlug: currentData().config.slug,
+          deliveryId: delivery.id,
+          status: nextStatus
+        });
+        await refreshData();
+        toast(nextStatus === 'settled' ? 'Liquidación marcada como pagada.' : 'Liquidación reabierta.');
+      });
+      return;
+    }
     const button = event.target.closest('[data-save-delivery]');
     const row = button?.closest('[data-delivery-row]');
     if (!button || !row) return;
@@ -2192,6 +2235,29 @@ function init() {
     } else if (share) shareChannel(share.dataset.shareChannel);
   });
   $('#settings-form').addEventListener('click', event => {
+    const pickupLocationButton = event.target.closest('#use-pickup-location');
+    if (pickupLocationButton) {
+      const note = $('#pickup-capture-note');
+      if (!navigator.geolocation) {
+        note.textContent = 'Este navegador no ofrece geolocalización.';
+        return;
+      }
+      pickupLocationButton.disabled = true;
+      note.textContent = 'Solicitando ubicación de la tienda…';
+      navigator.geolocation.getCurrentPosition(position => {
+        const form = $('#settings-form');
+        form.elements.pickupLatitude.value = position.coords.latitude.toFixed(7);
+        form.elements.pickupLongitude.value = position.coords.longitude.toFixed(7);
+        note.textContent = 'Coordenadas agregadas. Guarda la configuración para aplicarlas.';
+        pickupLocationButton.disabled = false;
+      }, error => {
+        note.textContent = error.code === 1
+          ? 'Permite el acceso a la ubicación para usar el GPS.'
+          : error.code === 3 ? 'La solicitud de ubicación tardó demasiado.' : 'No se pudo determinar la ubicación.';
+        pickupLocationButton.disabled = false;
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+      return;
+    }
     const logoPaletteButton = event.target.closest('#apply-logo-palette');
     if (logoPaletteButton && suggestedLogoPalette) {
       try {
@@ -2230,6 +2296,7 @@ function init() {
       config.publicHomeContentAvailable = currentData().config?.publicHomeContentAvailable !== false;
       config.dynamicHomeContentAvailable = currentData().config?.dynamicHomeContentAvailable === true;
       config.heroImageAvailable = currentData().config?.heroImageAvailable !== false;
+      config.pickupLocationAvailable = currentData().config?.pickupLocationAvailable === true;
       config.publicHomeContent = config.publicHomeContentAvailable
         ? normalizePublicHomeContent({
           features: [1, 2, 3, 4].map(index => ({
@@ -2358,6 +2425,7 @@ function init() {
       await refreshData();
       const saved = currentData().config || {};
       const verifiedFields = ['storeName', 'initials', 'logo', 'theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'instagramUrl', 'tiktokUrl', 'facebookUrl', 'youtubeUrl', 'requireCustomerDetails', 'whatsapp', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
+      if (config.pickupLocationAvailable) verifiedFields.push('pickupAddress', 'pickupLatitude', 'pickupLongitude');
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
       const presentationMismatch = JSON.stringify(saved.seasonalPresentation || {}) !== JSON.stringify(config.seasonalPresentation || {});
       const homeContentMismatch = saveResult.publicHomeContentSaved

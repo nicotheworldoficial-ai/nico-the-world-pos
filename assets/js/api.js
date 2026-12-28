@@ -37,6 +37,12 @@ function isMissingColumnError(error, column) {
     && (/pgrst204|42703|does not exist|schema cache|could not find/.test(message));
 }
 
+function isMissingFunctionError(error, functionName) {
+  const message = String(error?.message || error).toLowerCase();
+  return message.includes(functionName.toLowerCase())
+    && (/pgrst202|could not find the function|schema cache/.test(message));
+}
+
 function isPublicHomeContentConstraintError(error) {
   const message = String(error?.message || error).toLowerCase();
   return message.includes('stores_public_home_content_check')
@@ -101,7 +107,7 @@ async function supabaseStoreContext(token) {
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
-  const optionalStoreFields = ['public_home_content', 'hero_image_url'];
+  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng'];
   const missingStoreFields = new Set();
   let stores;
   while (true) {
@@ -123,7 +129,8 @@ async function supabaseStoreContext(token) {
     store: stores[0],
     isRoot: activeContext.is_root === true,
     publicHomeContentAvailable: !missingStoreFields.has('public_home_content'),
-    heroImageAvailable: !missingStoreFields.has('hero_image_url')
+    heroImageAvailable: !missingStoreFields.has('hero_image_url'),
+    pickupLocationAvailable: ['pickup_address', 'pickup_lat', 'pickup_lng'].every(field => !missingStoreFields.has(field))
   };
 }
 
@@ -618,15 +625,29 @@ async function supabasePublicPromotions(tenantSlug) {
 
 async function supabasePublicDeliveryZones(tenantSlug) {
   const slug = String(tenantSlug || publicTenantSlug()).trim().toLowerCase();
-  const rows = await supabaseRequest('rpc/get_public_delivery_zones', {
-    method: 'POST',
-    body: { p_store_slug: slug }
-  });
+  let rows;
+  try {
+    rows = await supabaseRequest('rpc/get_public_delivery_options', {
+      method: 'POST',
+      body: { p_store_slug: slug }
+    });
+  } catch (error) {
+    if (!isMissingFunctionError(error, 'get_public_delivery_options')) throw error;
+    rows = await supabaseRequest('rpc/get_public_delivery_zones', {
+      method: 'POST',
+      body: { p_store_slug: slug }
+    });
+  }
   return (rows || []).map(row => ({
     id: row.id,
     name: row.name,
     referencePrice: Number(row.reference_price) || 0,
-    description: row.description || ''
+    description: row.description || '',
+    includedDistanceKm: Number(row.included_distance_km) || 0,
+    distanceRatePerKm: Number(row.distance_rate_per_km) || 0,
+    pickupAddress: row.pickup_address || '',
+    pickupLat: row.pickup_lat == null ? null : Number(row.pickup_lat),
+    pickupLng: row.pickup_lng == null ? null : Number(row.pickup_lng)
   }));
 }
 
@@ -647,7 +668,14 @@ async function supabaseAdminData(token) {
     supabaseRequest(`store_quotes?select=id,lead_id,customer_name,customer_phone,quote_number,sale_type,quote_items,total,notes,status,created_at&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`store_promotions?select=*&store_id=eq.${storeId}&order=sort_order.asc,created_at.desc`, { token }),
     supabaseRequest(`delivery_zones?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
-    supabaseRequest(`couriers?select=id,user_id,name,phone,vehicle,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token }),
+    (async () => {
+      try {
+        return await supabaseRequest(`couriers?select=id,user_id,name,phone,vehicle,availability_status,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token });
+      } catch (error) {
+        if (!isMissingColumnError(error, 'availability_status')) throw error;
+        return supabaseRequest(`couriers?select=id,user_id,name,phone,vehicle,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token });
+      }
+    })(),
     supabaseRequest(`deliveries?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     canManageSuppliers
       ? supabaseRequest(`store_suppliers?select=id,name,contact_name,phone,email,notes,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token })
@@ -750,6 +778,10 @@ async function supabaseAdminData(token) {
     initials: store.brand_initials || 'NTW',
     adminEmail: context.user.email || '',
     whatsapp: store.whatsapp || '',
+    pickupAddress: store.pickup_address || '',
+    pickupLatitude: store.pickup_lat == null ? '' : String(store.pickup_lat),
+    pickupLongitude: store.pickup_lng == null ? '' : String(store.pickup_lng),
+    pickupLocationAvailable: context.pickupLocationAvailable,
     currency: store.currency || 'COP',
     footer: store.footer || '',
     logo: normalizePublicImageUrl(store.logo_url),
@@ -828,6 +860,8 @@ async function supabaseAdminData(token) {
       id: row.id,
       name: row.name,
       referencePrice: Number(row.reference_price) || 0,
+      includedDistanceKm: Number(row.included_distance_km) || 0,
+      distanceRatePerKm: Number(row.distance_rate_per_km) || 0,
       description: row.description || '',
       active: row.active === true
     })),
@@ -837,6 +871,7 @@ async function supabaseAdminData(token) {
       name: row.name,
       phone: row.phone || '',
       vehicle: row.vehicle || '',
+      availabilityStatus: row.availability_status || 'disponible',
       active: row.active === true
     })),
     suppliers: (suppliers || []).map(row => ({
@@ -901,6 +936,8 @@ async function supabaseAdminData(token) {
       zoneId: row.zone_id || '',
       estimatedFee: Number(row.estimated_fee) || 0,
       finalFee: row.final_fee == null ? null : Number(row.final_fee),
+      settlementStatus: row.settlement_status || 'unsettled',
+      settledAt: row.settled_at || '',
       orderTotal: Number(row.order_total) || 0,
       address: row.address || '',
       customerLat: row.customer_lat == null ? null : Number(row.customer_lat),
@@ -1554,21 +1591,35 @@ async function supabasePostAction(payload) {
         store_id: storeId,
         name: String(zone.name || '').trim(),
         reference_price: Number(zone.referencePrice) || 0,
+        included_distance_km: Number(zone.includedDistanceKm) || 0,
+        distance_rate_per_km: Number(zone.distanceRatePerKm) || 0,
         description: String(zone.description || '').trim(),
         active: zone.active !== false,
         updated_at: new Date().toISOString()
       };
-      const rows = zone.id
-        ? await supabaseRequest(`delivery_zones?store_id=eq.${storeId}&id=eq.${encodeURIComponent(zone.id)}&select=*`, {
+      const request = () => zone.id
+        ? supabaseRequest(`delivery_zones?store_id=eq.${storeId}&id=eq.${encodeURIComponent(zone.id)}&select=*`, {
           method: 'PATCH', token: payload.token,
           headersExtra: { Prefer: 'return=representation' }, body: row
         })
-        : await supabaseRequest('delivery_zones?select=*', {
+        : supabaseRequest('delivery_zones?select=*', {
           method: 'POST', token: payload.token,
           headersExtra: { Prefer: 'return=representation' }, body: [row]
         });
+      let distancePricingSaved = true;
+      let rows;
+      try {
+        rows = await request();
+      } catch (error) {
+        if (!isMissingColumnError(error, 'included_distance_km')
+          && !isMissingColumnError(error, 'distance_rate_per_km')) throw error;
+        delete row.included_distance_km;
+        delete row.distance_rate_per_km;
+        rows = await request();
+        distancePricingSaved = false;
+      }
       if (!rows?.length) throw new Error('Supabase no confirmó el guardado de la zona.');
-      return { zone: rows[0] };
+      return { zone: rows[0], distancePricingSaved };
     }
     case 'saveCourier': {
       const courier = payload.courier || {};
@@ -1647,6 +1698,20 @@ async function supabasePostAction(payload) {
       if (!rows?.length) throw new Error('No se pudo actualizar la entrega. Verifica el rol y la tienda.');
       return { delivery: rows[0] };
     }
+    case 'setCourierDeliverySettlement': {
+      const rows = await supabaseRequest('rpc/set_courier_delivery_settlement', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: String(payload.storeSlug || '').trim().toLowerCase(),
+          p_delivery_id: String(payload.deliveryId || ''),
+          p_status: String(payload.status || '')
+        }
+      });
+      const result = Array.isArray(rows) ? rows[0] : rows;
+      if (!result?.delivery_id) throw new Error('Supabase no confirmó el cambio de liquidación.');
+      return result;
+    }
     case 'saveClient': {
       const client = payload.client || {};
       const row = {
@@ -1712,7 +1777,7 @@ async function supabasePostAction(payload) {
     }
     case 'saveConfig': {
       const config = payload.config || {};
-      const storeSelect = `stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,whatsapp,currency,public_payment_link`;
+      let storeSelect = `stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,whatsapp,currency,public_payment_link`;
       const body = {
         name: config.storeName,
         brand_initials: config.initials || 'NTW',
@@ -1743,6 +1808,24 @@ async function supabasePostAction(payload) {
         },
         onboarding_complete: true
       };
+      if (config.pickupLocationAvailable === true) {
+        const latitude = String(config.pickupLatitude || '').trim();
+        const longitude = String(config.pickupLongitude || '').trim();
+        if ((latitude === '') !== (longitude === '')) {
+          throw new Error('Ingresa latitud y longitud del punto de recogida, o deja ambos campos vacíos.');
+        }
+        const numericLatitude = latitude === '' ? null : Number(latitude);
+        const numericLongitude = longitude === '' ? null : Number(longitude);
+        if (numericLatitude !== null
+          && (!Number.isFinite(numericLatitude) || numericLatitude < -90 || numericLatitude > 90
+            || !Number.isFinite(numericLongitude) || numericLongitude < -180 || numericLongitude > 180)) {
+          throw new Error('Las coordenadas del punto de recogida no son válidas.');
+        }
+        body.pickup_address = String(config.pickupAddress || '').trim();
+        body.pickup_lat = numericLatitude;
+        body.pickup_lng = numericLongitude;
+        storeSelect += ',pickup_address,pickup_lat,pickup_lng';
+      }
       let homeContentSaved = config.publicHomeContentAvailable !== false;
       let dynamicHomeContentSaved = homeContentSaved && config.dynamicHomeContentAvailable !== false;
       let heroImageSaved = config.heroImageAvailable !== false;
@@ -1909,7 +1992,7 @@ export async function getDeliveryTracking(trackingCode) {
 export async function getCourierData(token, storeSlug) {
   if (!token) throw new Error('Inicia sesión para continuar.');
   await supabaseUser(token);
-  const rows = await supabaseRequest('rpc/get_courier_deliveries', {
+  const rows = await supabaseRequest('rpc/get_courier_dashboard_deliveries', {
     method: 'POST',
     token,
     body: { p_store_slug: String(storeSlug || '').trim().toLowerCase() }
@@ -1923,14 +2006,72 @@ export async function getCourierData(token, storeSlug) {
     paymentMethod: row.payment_method,
     estimatedFee: Number(row.estimated_fee) || 0,
     finalFee: row.final_fee == null ? null : Number(row.final_fee),
+    agreedFee: row.agreed_fee == null ? null : Number(row.agreed_fee),
     orderTotal: Number(row.order_total) || 0,
     address: row.address || '',
     customerLat: row.customer_lat == null ? null : Number(row.customer_lat),
     customerLng: row.customer_lng == null ? null : Number(row.customer_lng),
     zoneName: row.zone_name || '',
     status: row.status,
-    createdAt: row.created_at
+    createdAt: row.created_at,
+    deliveredAt: row.delivered_at || '',
+    settlementStatus: row.settlement_status || 'unsettled',
+    settledAt: row.settled_at || ''
   }));
+}
+
+export async function getCourierProfile(token, storeSlug) {
+  const rows = await supabaseRequest('rpc/get_courier_profile', {
+    method: 'POST',
+    token,
+    body: { p_store_slug: String(storeSlug || '').trim().toLowerCase() }
+  });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row?.courier_id) throw new Error('No se encontró el perfil activo de este domiciliario.');
+  return {
+    courierId: row.courier_id,
+    name: row.courier_name || '',
+    contactPhone: row.contact_phone || '',
+    vehicle: row.vehicle || '',
+    availabilityStatus: row.availability_status || 'disponible',
+    storeName: row.store_name || '',
+    storeWhatsapp: row.store_whatsapp || '',
+    pickupAddress: row.pickup_address || '',
+    pickupLat: row.pickup_lat == null ? null : Number(row.pickup_lat),
+    pickupLng: row.pickup_lng == null ? null : Number(row.pickup_lng)
+  };
+}
+
+export async function updateCourierProfile(token, storeSlug, profile) {
+  const rows = await supabaseRequest('rpc/update_courier_profile', {
+    method: 'POST',
+    token,
+    body: {
+      p_store_slug: String(storeSlug || '').trim().toLowerCase(),
+      p_contact_phone: String(profile.contactPhone || ''),
+      p_vehicle: String(profile.vehicle || ''),
+      p_availability_status: String(profile.availabilityStatus || '')
+    }
+  });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row) throw new Error('Supabase no confirmó el cambio del perfil.');
+  return row;
+}
+
+export async function getCourierEarnings(token, storeSlug) {
+  const rows = await supabaseRequest('rpc/get_courier_earnings_summary', {
+    method: 'POST',
+    token,
+    body: { p_store_slug: String(storeSlug || '').trim().toLowerCase() }
+  });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row) throw new Error('No se pudo consultar el resumen de liquidaciones.');
+  return {
+    today: Number(row.today_earnings) || 0,
+    month: Number(row.month_earnings) || 0,
+    pending: Number(row.pending_payment) || 0,
+    paid: Number(row.paid_payment) || 0
+  };
 }
 
 export async function updateCourierDelivery(token, storeSlug, deliveryId, status = null, location = null) {
@@ -1947,6 +2088,20 @@ export async function updateCourierDelivery(token, storeSlug, deliveryId, status
   });
   const row = Array.isArray(rows) ? rows[0] : rows;
   if (!row?.id) throw new Error('Supabase no confirmó la actualización del domiciliario.');
+  return row;
+}
+
+export async function stopCourierDeliveryLocation(token, storeSlug, deliveryId) {
+  const rows = await supabaseRequest('rpc/courier_stop_delivery_location', {
+    method: 'POST',
+    token,
+    body: {
+      p_store_slug: String(storeSlug || '').trim().toLowerCase(),
+      p_delivery_id: deliveryId
+    }
+  });
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row?.id) throw new Error('Supabase no confirmó la pausa de ubicación.');
   return row;
 }
 

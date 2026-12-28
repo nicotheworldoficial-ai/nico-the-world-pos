@@ -1026,6 +1026,17 @@ html[data-theme="oscuro"] .quote-total b { color: var(--brand-accent); }
 .courier-login form { display: grid; gap: 12px; }
 .courier-login label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
 .courier-login input { min-height: 42px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); color: var(--text); }
+.courier-app-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.courier-connectivity { margin: -8px 0 12px; color: var(--brand-primary-text); font-size: 10px; }
+.courier-connectivity.offline { color: var(--red); }
+.courier-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+.courier-profile-form { border-radius: var(--radius-md); }
+.courier-profile-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 10px; }
+.courier-profile-fields label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.courier-profile-fields input,
+.courier-profile-fields select { width: 100%; min-width: 0; min-height: 42px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); color: var(--text); }
+.courier-section-heading { margin: 20px 0 12px; }
+.courier-section-heading h2 { margin: 5px 0 0; font: 600 21px var(--display); }
 .courier-deliveries { display: grid; gap: 13px; }
 .courier-card { display: grid; gap: 13px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
 .courier-card-heading { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
@@ -1052,6 +1063,7 @@ html[data-theme="oscuro"] .quote-total b { color: var(--brand-accent); }
 .tracking-details p { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
 .tracking-details span { color: var(--muted); }
 .tracking-details b { text-align: right; }
+.tracking-map-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .cart-drawer { overflow-y: auto; overscroll-behavior: contain; }
 .cart-lines { flex: 1 1 24vh; min-height: 90px; }
 .cart-bottom { flex: 0 0 auto; }
@@ -2166,4 +2178,8 @@ html[data-season] body[data-side-mirror="false"]::after { transform: none; }
   .courier-page .courier-card { padding: 13px; }
   .courier-page .courier-card-heading { gap: 6px; }
   .courier-page .courier-payment { grid-template-columns: 1fr; }
+  .courier-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .courier-profile-fields { grid-template-columns: 1fr; }
+  .courier-app-actions { justify-content: flex-end; }
+  .courier-app-actions .button { min-height: 38px; padding-inline: 9px; }
 }

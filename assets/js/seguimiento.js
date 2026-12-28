@@ -52,12 +52,18 @@ function render(delivery) {
     : `Domicilio${delivery.zoneName ? ` · ${delivery.zoneName}` : ''}`;
   $('#tracking-details').innerHTML = `<p><span>Modalidad</span><b>${esc(fulfillment)}</b></p><p><span>Domiciliario</span><b>${esc(delivery.courierName || 'Aún sin asignar')}</b></p>`;
   const locationLink = $('#courier-location-link');
-  const hasLocation = delivery.courierLat != null && delivery.courierLng != null;
+  const isActive = !['entregado', 'cancelado', 'rechazado'].includes(delivery.status);
+  const hasLocation = isActive && delivery.courierLat != null && delivery.courierLng != null;
   locationLink.href = hasLocation ? `https://maps.google.com/?q=${delivery.courierLat},${delivery.courierLng}` : '#';
   locationLink.classList.toggle('hidden', !hasLocation);
+  const wazeLink = $('#courier-location-waze-link');
+  wazeLink.href = hasLocation
+    ? `https://waze.com/ul?ll=${encodeURIComponent(`${delivery.courierLat},${delivery.courierLng}`)}&navigate=yes`
+    : '#';
+  wazeLink.classList.toggle('hidden', !hasLocation);
   $('#tracking-updated').textContent = delivery.courierUpdatedAt
     ? `Última ubicación compartida: ${new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(delivery.courierUpdatedAt))}.`
-    : 'La ubicación solo se muestra mientras el domiciliario la comparte.';
+    : isActive ? 'La ubicación solo se muestra mientras el domiciliario la comparte durante una entrega activa.' : 'La ubicación deja de mostrarse cuando el pedido termina.';
 }
 async function load() {
   if (!trackingCode) {
@@ -84,7 +90,15 @@ function init() {
   $('#tracking-back-link').href = storeUrl.href;
   applySeasonalPresentation();
   Promise.all([getPublicData(storeSlug), getPublicPromotions(storeSlug)])
-    .then(([data, promotions]) => applySeasonalPresentation(data.config, promotions))
+    .then(([data, promotions]) => {
+      applySeasonalPresentation(data.config, promotions);
+      const phone = String(data.config.whatsapp || '').replace(/\D/g, '');
+      const storeWhatsapp = $('#tracking-store-whatsapp');
+      storeWhatsapp.classList.toggle('hidden', !phone);
+      storeWhatsapp.href = phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(`Hola, consulto por el pedido ${trackingCode}.`)}`
+        : '#';
+    })
     .catch(error => console.warn('No se pudo cargar la temporada pública.', error));
   load();
   window.setInterval(() => {

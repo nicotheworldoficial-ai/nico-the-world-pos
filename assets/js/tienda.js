@@ -327,21 +327,40 @@ function renderDeliveryZones() {
   const select = $('#delivery-zone');
   const selected = select.value;
   select.innerHTML = deliveryZones.length
-    ? '<option value="">Selecciona una zona</option>' + deliveryZones.map(zone => `<option value="${esc(zone.id)}">${esc(zone.name)} · ${money(zone.referencePrice)}</option>`).join('')
+    ? '<option value="">Selecciona una zona</option>' + deliveryZones.map(zone => `<option value="${esc(zone.id)}">${esc(zone.name)} · base ${money(zone.referencePrice)}${zone.distanceRatePerKm > 0 ? ` + ${money(zone.distanceRatePerKm)}/km` : ''}</option>`).join('')
     : '<option value="">No hay zonas activas configuradas</option>';
   if (deliveryZones.some(zone => zone.id === selected)) select.value = selected;
   updateDeliveryFields();
+}
+function estimateDeliveryFee(zone) {
+  if (!zone) return 0;
+  let fee = Number(zone.referencePrice) || 0;
+  if (!customerLocation || zone.pickupLat == null || zone.pickupLng == null || !zone.distanceRatePerKm) return fee;
+  const toRadians = degrees => degrees * Math.PI / 180;
+  const latitudeDelta = toRadians(customerLocation.lat - zone.pickupLat);
+  const longitudeDelta = toRadians(customerLocation.lng - zone.pickupLng);
+  const haversine = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(toRadians(zone.pickupLat))
+      * Math.cos(toRadians(customerLocation.lat))
+      * Math.sin(longitudeDelta / 2) ** 2;
+  const distanceKm = 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, haversine)));
+  const chargeableKm = Math.ceil(Math.max(0, distanceKm - (Number(zone.includedDistanceKm) || 0)));
+  return fee + chargeableKm * Number(zone.distanceRatePerKm);
 }
 function updateDeliveryFields() {
   const isDelivery = $('#fulfillment-type').value === 'delivery';
   $('#delivery-fields').classList.toggle('hidden', !isDelivery);
   const zone = deliveryZones.find(item => item.id === $('#delivery-zone').value);
-  $('#delivery-fee').textContent = money(isDelivery ? zone?.referencePrice || 0 : 0);
-  $('#delivery-zone-note').textContent = zone?.description
-    ? `${zone.description} Sujeto a confirmación con el domiciliario.`
+  const estimatedFee = estimateDeliveryFee(zone);
+  $('#delivery-fee').textContent = money(isDelivery ? estimatedFee : 0);
+  const distanceNote = zone?.distanceRatePerKm
+    ? ` Incluye ${Number(zone.includedDistanceKm) || 0} km; luego ${money(zone.distanceRatePerKm)} por km iniciado.`
+    : '';
+  $('#delivery-zone-note').textContent = zone
+    ? `${zone.description ? `${zone.description} ` : ''}Tarifa estimada según zona${customerLocation ? ' y distancia GPS aproximada en línea recta' : ''}.${distanceNote} Sujeta a confirmación con el domiciliario.`
     : 'Tarifa de referencia sujeta a confirmación con el domiciliario.';
   if (isDelivery && !deliveryZones.length) $('#delivery-checkout-note').textContent = 'La tienda aún no tiene zonas de domicilio activas. Puedes escoger recoger en tienda.';
-  else $('#delivery-checkout-note').textContent = 'Tarifas sugeridas; sujetas a confirmación con el domiciliario.';
+  else $('#delivery-checkout-note').textContent = 'La ubicación GPS es opcional; se comparte solo para este pedido. Tarifa estimada y sujeta a confirmación.';
 }
 function requestCustomerLocation() {
   if (!navigator.geolocation) return toast('Este navegador no ofrece geolocalización.');
@@ -349,6 +368,7 @@ function requestCustomerLocation() {
   navigator.geolocation.getCurrentPosition(position => {
     customerLocation = { lat: position.coords.latitude, lng: position.coords.longitude };
     $('#delivery-location-note').textContent = `Ubicación agregada: ${customerLocation.lat.toFixed(5)}, ${customerLocation.lng.toFixed(5)}.`;
+    updateDeliveryFields();
   }, error => {
     $('#delivery-location-note').textContent = '';
     const messages = {
