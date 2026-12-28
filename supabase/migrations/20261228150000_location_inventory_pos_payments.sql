@@ -90,6 +90,9 @@ alter table public.sales
   add column if not exists fulfillment_location_id uuid,
   add column if not exists fulfillment_status text not null default 'completado';
 
+-- Historical sessions need a location too; the runtime guard intentionally freezes closed sessions.
+alter table public.cash_sessions disable trigger cash_sessions_guard_update;
+
 update public.cash_sessions cash
 set location_id = (
   select pickup.id from public.store_pickup_points pickup
@@ -97,6 +100,8 @@ set location_id = (
   order by pickup.is_default desc, pickup.created_at, pickup.id limit 1
 )
 where cash.location_id is null;
+
+alter table public.cash_sessions enable trigger cash_sessions_guard_update;
 
 update public.sales sale
 set location_id = cash.location_id,
