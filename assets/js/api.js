@@ -2024,7 +2024,11 @@ export async function updateCourierPassword(token, password) {
 }
 
 export async function sendCourierInvitationEmail(token, payload) {
-  if (!token) throw new Error('Inicia sesión para enviar la invitación.');
+  if (!token) {
+    const error = new Error('Inicia sesión para enviar la invitación.');
+    error.category = 'authentication';
+    throw error;
+  }
   let response;
   try {
     response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/send-courier-invitation`, {
@@ -2037,10 +2041,50 @@ export async function sendCourierInvitationEmail(token, payload) {
       body: JSON.stringify(payload)
     });
   } catch {
-    throw new Error('No se pudo conectar con el servicio de correo.');
+    const error = new Error('No se pudo conectar con la Edge Function de invitaciones.');
+    error.category = 'edge_connection';
+    throw error;
   }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'No se pudo enviar el correo de invitación.');
+  const parsedData = await response.json().catch(() => ({}));
+  const data = parsedData && typeof parsedData === 'object' ? parsedData : {};
+  if (!response.ok) {
+    const categories = new Set([
+      'authentication',
+      'authorization',
+      'database_validation',
+      'edge_connection',
+      'email_configuration',
+      'email_delivery',
+      'internal_configuration',
+      'invitation_validation'
+    ]);
+    const queryNames = new Set([
+      'stores',
+      'couriers',
+      'store_members',
+      'courier_invitations',
+      'get_courier_email_settings'
+    ]);
+    const safeIdentifier = value =>
+      typeof value === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(value) ? value : undefined;
+    const diagnostics = Array.isArray(data.diagnostics)
+      ? data.diagnostics.flatMap(item => {
+        if (!item || !queryNames.has(item.query)) return [];
+        const code = safeIdentifier(item.code);
+        const name = safeIdentifier(item.name);
+        return [{
+          query: item.query,
+          ...(code ? { code } : {}),
+          ...(name ? { name } : {})
+        }];
+      })
+      : [];
+    const error = new Error(typeof data.error === 'string' ? data.error : 'No se pudo enviar el correo de invitación.');
+    error.category = categories.has(data.category) ? data.category : 'unknown';
+    error.status = response.status;
+    error.diagnostics = diagnostics;
+    throw error;
+  }
   return data;
 }
 

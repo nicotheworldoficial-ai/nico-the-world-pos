@@ -2002,7 +2002,26 @@ function init() {
         status.textContent = `Correo de activación enviado a ${fields.email.trim()}.`;
         toast(status.textContent);
       } catch (error) {
-        status.textContent = `${error.message} Revisa el despliegue de la Edge Function y configura Resend o Apps Script en los secretos de Supabase. El link quedó generado y puedes copiarlo.`;
+        const errorCategory = error?.category || 'unknown';
+        const diagnosticDetails = Array.isArray(error?.diagnostics) && error.diagnostics.length
+          ? `Diagnóstico: ${error.diagnostics.map(item => {
+            const identifiers = [item.code, item.name].filter(Boolean).join('/');
+            return `${item.query}${identifiers ? ` (${identifiers})` : ''}`;
+          }).join(', ')}.`
+          : '';
+        const guidance = {
+          authorization: ' Verifica que tu usuario sea dueño o administrador de esta tienda.',
+          database_validation: ' Revisa los registros de la Edge Function; el diagnóstico no incluye datos personales.',
+          edge_connection: ' Verifica la conectividad al servicio de invitaciones.',
+          email_configuration: ' Revisa la configuración del proveedor de correo de esta tienda.',
+          email_delivery: ' Revisa la disponibilidad del proveedor de correo.',
+          invitation_validation: ' Verifica la vigencia y los datos del enlace de invitación.'
+        }[errorCategory] || '';
+        const message = error instanceof Error ? error.message : 'No se pudo completar el envío de la invitación.';
+        const httpStatus = Number.isInteger(error?.status) ? `(HTTP ${error.status})` : '';
+        status.textContent = [message, httpStatus, diagnosticDetails, guidance.trim(), 'El enlace quedó generado y puedes copiarlo.']
+          .filter(Boolean)
+          .join(' ');
         toast(status.textContent);
       }
       await refreshData();

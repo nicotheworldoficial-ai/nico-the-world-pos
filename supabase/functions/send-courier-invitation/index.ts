@@ -12,6 +12,19 @@ const jsonResponse = (body: Record<string, unknown>, status = 200) =>
     headers: { ...corsHeaders, 'Content-Type': 'application/json' }
   });
 
+type QueryDiagnostic = { query: string; code?: string; name?: string };
+
+const safeDiagnosticIdentifier = (value: unknown) =>
+  typeof value === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(value) ? value : undefined;
+
+const logQueryError = (query: string, error: { code?: string; name?: string }): QueryDiagnostic => {
+  const code = safeDiagnosticIdentifier(error.code);
+  const name = safeDiagnosticIdentifier(error.name);
+  const diagnostic = { query, ...(code ? { code } : {}), ...(name ? { name } : {}) };
+  console.error(JSON.stringify({ event: 'courier_invitation_query_error', ...diagnostic }));
+  return diagnostic;
+};
+
 const htmlEntities: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -34,18 +47,18 @@ Deno.serve(async request => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   const serviceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
   if (!supabaseUrl || !serviceRole) {
-    return jsonResponse({ error: 'Falta configuración interna de Supabase.' }, 500);
+    return jsonResponse({ error: 'Falta configuración interna de Supabase.', category: 'internal_configuration' }, 500);
   }
 
   const authorization = request.headers.get('Authorization') || '';
   const token = authorization.replace(/^Bearer\s+/i, '');
-  if (!token || token === authorization) return jsonResponse({ error: 'Sesión no válida.' }, 401);
+  if (!token || token === authorization) return jsonResponse({ error: 'Sesión no válida.', category: 'authentication' }, 401);
 
   let payload: Record<string, unknown>;
   try {
     payload = await request.json();
   } catch {
-    return jsonResponse({ error: 'Solicitud JSON no válida.' }, 400);
+    return jsonResponse({ error: 'Solicitud JSON no válida.', category: 'invitation_validation' }, 400);
   }
 
   const storeId = String(payload.store_id || '').trim();
@@ -53,30 +66,42 @@ Deno.serve(async request => {
   const email = String(payload.email || '').trim().toLowerCase();
   const activationUrl = String(payload.activation_url || '').trim();
   if (!storeId || !courierId || !email || !activationUrl) {
-    return jsonResponse({ error: 'Datos de invitación incompletos.' }, 400);
+    return jsonResponse({ error: 'Datos de invitación incompletos.', category: 'invitation_validation' }, 400);
   }
 
   const supabase = createClient(supabaseUrl, serviceRole);
   const { data: caller, error: authError } = await supabase.auth.getUser(token);
-  if (authError || !caller?.user) return jsonResponse({ error: 'Sesión no válida.' }, 401);
+  if (authError || !caller?.user) return jsonResponse({ error: 'Sesión no válida.', category: 'authentication' }, 401);
 
   const [{ data: store, error: storeError }, { data: courier, error: courierError }, { data: membership, error: membershipError }] = await Promise.all([
     supabase.from('stores').select('id,slug,name,logo_url').eq('id', storeId).maybeSingle(),
     supabase.from('couriers').select('id,name,store_id').eq('id', courierId).eq('store_id', storeId).maybeSingle(),
     supabase.from('store_members').select('role').eq('store_id', storeId).eq('user_id', caller.user.id).in('role', ['owner', 'admin']).maybeSingle()
   ]);
-  if (storeError || courierError || membershipError) {
-    return jsonResponse({ error: 'No se pudo validar la tienda, el domiciliario y el acceso administrativo.' }, 500);
+  const validationDiagnostics = [
+    storeError ? logQueryError('stores', storeError) : null,
+    courierError ? logQueryError('couriers', courierError) : null,
+    membershipError ? logQueryError('store_members', membershipError) : null
+  ].filter((diagnostic): diagnostic is QueryDiagnostic => diagnostic !== null);
+  if (validationDiagnostics.length) {
+    return jsonResponse({
+      error: 'No se pudo consultar la información necesaria para validar la tienda y el acceso administrativo.',
+      category: 'database_validation',
+      diagnostics: validationDiagnostics
+    }, 500);
   }
   if (!store || !courier || !membership) {
-    return jsonResponse({ error: 'Solo el dueño o administrador de la tienda puede enviar esta invitación.' }, 403);
+    return jsonResponse({
+      error: 'Solo el dueño o administrador de la tienda puede enviar esta invitación.',
+      category: 'authorization'
+    }, 403);
   }
 
   let invitationUrl: URL;
   try {
     invitationUrl = new URL(activationUrl);
   } catch {
-    return jsonResponse({ error: 'El enlace de activación no es válido.' }, 400);
+    return jsonResponse({ error: 'El enlace de activación no es válido.', category: 'invitation_validation' }, 400);
   }
   const requestOrigin = request.headers.get('Origin');
   let parsedOrigin: URL | null = null;
@@ -94,7 +119,10 @@ Deno.serve(async request => {
     invitationUrl.searchParams.get('tienda') !== store.slug ||
     !inviteToken
   ) {
-    return jsonResponse({ error: 'El enlace debe apuntar al acceso de domiciliarios de esta tienda.' }, 400);
+    return jsonResponse({
+      error: 'El enlace debe apuntar al acceso de domiciliarios de esta tienda.',
+      category: 'invitation_validation'
+    }, 400);
   }
 
   const { data: invitation, error: invitationError } = await supabase
@@ -107,8 +135,20 @@ Deno.serve(async request => {
     .gt('expires_at', new Date().toISOString())
     .is('consumed_at', null)
     .maybeSingle();
-  if (invitationError) return jsonResponse({ error: 'No se pudo validar la vigencia de la invitación.' }, 500);
-  if (!invitation) return jsonResponse({ error: 'La invitación no existe, expiró, ya se usó o no corresponde a ese correo.' }, 403);
+  if (invitationError) {
+    const diagnostic = logQueryError('courier_invitations', invitationError);
+    return jsonResponse({
+      error: 'No se pudo consultar la vigencia de la invitación.',
+      category: 'database_validation',
+      diagnostics: [diagnostic]
+    }, 500);
+  }
+  if (!invitation) {
+    return jsonResponse({
+      error: 'La invitación no existe, expiró, ya se usó o no corresponde a ese correo.',
+      category: 'invitation_validation'
+    }, 403);
+  }
 
   let logoUrl = '';
   try {
@@ -149,7 +189,12 @@ Deno.serve(async request => {
   );
   const missingOptionalSettingsFunction = privateSettingsError?.code === 'PGRST202' || privateSettingsError?.code === '42883';
   if (privateSettingsError && !missingOptionalSettingsFunction) {
-    return jsonResponse({ error: 'No se pudo consultar la configuración privada de correo de la tienda.' }, 500);
+    const diagnostic = logQueryError('get_courier_email_settings', privateSettingsError);
+    return jsonResponse({
+      error: 'No se pudo consultar la configuración privada de correo de la tienda.',
+      category: 'email_configuration',
+      diagnostics: [diagnostic]
+    }, 500);
   }
   const privateSettings = Array.isArray(privateSettingsRows)
     ? privateSettingsRows[0] as Record<string, unknown> | undefined
@@ -164,22 +209,34 @@ Deno.serve(async request => {
       appsScriptUrl = String(privateSettings.apps_script_webhook_url || '').trim();
       appsScriptToken = String(privateSettings.apps_script_token || '').trim();
       if (!appsScriptUrl || !appsScriptToken) {
-        return jsonResponse({ error: 'La configuración privada de Apps Script para esta tienda está incompleta.' }, 503);
+        return jsonResponse({
+          error: 'La configuración privada de Apps Script para esta tienda está incompleta.',
+          category: 'email_configuration'
+        }, 503);
       }
     } else if (privateProvider === 'resend') {
       resendKey = String(privateSettings.resend_api_key || '').trim();
       resendFrom = String(privateSettings.resend_from || '').trim();
       if (!resendKey || !resendFrom) {
-        return jsonResponse({ error: 'La configuración privada de Resend para esta tienda está incompleta.' }, 503);
+        return jsonResponse({
+          error: 'La configuración privada de Resend para esta tienda está incompleta.',
+          category: 'email_configuration'
+        }, 503);
       }
     } else {
-      return jsonResponse({ error: 'El proveedor privado de correo de esta tienda no es válido.' }, 500);
+      return jsonResponse({
+        error: 'El proveedor privado de correo de esta tienda no es válido.',
+        category: 'email_configuration'
+      }, 500);
     }
   } else if (globalAppsScriptUrl || globalAppsScriptToken) {
     appsScriptUrl = globalAppsScriptUrl;
     appsScriptToken = globalAppsScriptToken;
     if (!appsScriptUrl || !appsScriptToken) {
-      return jsonResponse({ error: 'Completa APPS_SCRIPT_WEBHOOK_URL y APPS_SCRIPT_TOKEN en los secretos de Supabase.' }, 503);
+      return jsonResponse({
+        error: 'Completa APPS_SCRIPT_WEBHOOK_URL y APPS_SCRIPT_TOKEN en los secretos de Supabase.',
+        category: 'email_configuration'
+      }, 503);
     }
   } else {
     resendKey = globalResendKey;
@@ -193,9 +250,11 @@ Deno.serve(async request => {
     try {
       webhook = new URL(appsScriptUrl);
     } catch {
-      return jsonResponse({ error: 'APPS_SCRIPT_WEBHOOK_URL no contiene una URL válida.' }, 500);
+      return jsonResponse({ error: 'APPS_SCRIPT_WEBHOOK_URL no contiene una URL válida.', category: 'email_configuration' }, 500);
     }
-    if (webhook.protocol !== 'https:') return jsonResponse({ error: 'El webhook de Apps Script debe usar HTTPS.' }, 500);
+    if (webhook.protocol !== 'https:') {
+      return jsonResponse({ error: 'El webhook de Apps Script debe usar HTTPS.', category: 'email_configuration' }, 500);
+    }
 
     try {
       const response = await fetch(webhook, {
@@ -212,17 +271,24 @@ Deno.serve(async request => {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.sent !== true) {
-        return jsonResponse({ error: 'El proveedor de correo de la tienda rechazó el envío. Revisa su configuración y disponibilidad.' }, 502);
+        return jsonResponse({
+          error: 'El proveedor de correo de la tienda rechazó el envío. Revisa su configuración y disponibilidad.',
+          category: 'email_delivery'
+        }, 502);
       }
       return jsonResponse({ sent: true, provider: 'apps_script' });
     } catch {
-      return jsonResponse({ error: 'No se pudo conectar con el proveedor de correo de la tienda. Revisa la URL y el despliegue del webhook.' }, 502);
+      return jsonResponse({
+        error: 'No se pudo conectar con el proveedor de correo de la tienda. Revisa la URL y el despliegue del webhook.',
+        category: 'email_delivery'
+      }, 502);
     }
   }
 
   if (!resendKey || !resendFrom) {
     return jsonResponse({
-      error: 'No hay proveedor de correo configurado para esta tienda. Configura su proveedor privado o los secretos globales de Apps Script o Resend.'
+      error: 'No hay proveedor de correo configurado para esta tienda. Configura su proveedor privado o los secretos globales de Apps Script o Resend.',
+      category: 'email_configuration'
     }, 503);
   }
   try {
@@ -235,9 +301,17 @@ Deno.serve(async request => {
       body: JSON.stringify({ from: resendFrom, to: [email], subject, html, text })
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) return jsonResponse({ error: 'El proveedor Resend rechazó el envío. Revisa la cuenta, el remitente y la disponibilidad del servicio.' }, 502);
+    if (!response.ok) {
+      return jsonResponse({
+        error: 'El proveedor Resend rechazó el envío. Revisa la cuenta, el remitente y la disponibilidad del servicio.',
+        category: 'email_delivery'
+      }, 502);
+    }
     return jsonResponse({ sent: true, provider: 'resend', id: result.id || null });
   } catch {
-    return jsonResponse({ error: 'No se pudo conectar con Resend. Revisa su disponibilidad y configuración.' }, 502);
+    return jsonResponse({
+      error: 'No se pudo conectar con Resend. Revisa su disponibilidad y configuración.',
+      category: 'email_delivery'
+    }, 502);
   }
 });
