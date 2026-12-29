@@ -422,14 +422,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .admin-skeleton-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:18px; }
 .admin-skeleton-grid span { height:74px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(90deg,var(--panel2),color-mix(in srgb,var(--panel2) 60%,var(--brand-accent) 10%),var(--panel2)); background-size:200% 100%; animation:admin-skeleton-pulse 1.2s linear infinite; }
 @keyframes admin-skeleton-pulse { to { background-position:-200% 0; } }
-.admin-page #seasonal-ribbon {
-  min-height:27px!important;height:27px;padding-block:0;
-  background:var(--panel2)!important;color:var(--muted)!important;
-  font:700 8px var(--mono)!important;text-align:center;pointer-events:none;
-}
-.admin-page #seasonal-ribbon span { font:700 8px var(--mono)!important;text-shadow:none!important;letter-spacing:.08em; }
 html body.admin-page::before,
 html body.admin-page::after { display:none!important;content:none!important;background-image:none!important; }
+.admin-page { scroll-padding-top:88px; }
+.admin-page .age-banner { position:relative!important; top:auto!important; z-index:2; }
+.admin-page .site-header { position:sticky; top:0; z-index:50; }
+.admin-page .admin-sidebar { top:96px; max-height:calc(100dvh - 112px); overflow-y:auto; }
+.admin-page .admin-main { scroll-margin-top:88px; }
+.admin-page .admin-section,
+.admin-page .panel-card,
+.admin-page .settings-form { scroll-margin-top:88px; }
 .admin-tab-loading { position:absolute; inset:0; z-index:30; display:grid; place-content:center; justify-items:center; gap:9px; background:color-mix(in srgb,var(--panel) 82%,transparent); backdrop-filter:blur(8px); }
 .admin-tab-loading.hidden { display:none; }
 .admin-tab-loading span { width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--brand-accent);border-radius:50%;animation:admin-spin .75s linear infinite; }
@@ -2562,6 +2564,17 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
   .catalog-products-meta { justify-content: flex-start; }
 }
 
+html { scroll-padding-top:88px; }
+.entry-page,
+.catalog-page,
+.storefront-page,
+.domicilios-page,
+.seguimiento-page { scroll-padding-top:88px; }
+.entry-page *,
+.catalog-page *,
+.storefront-page *,
+.domicilios-page *,
+.seguimiento-page * { scroll-margin-top:88px; }
 .entry-page {
   min-height: 100vh;
   background:

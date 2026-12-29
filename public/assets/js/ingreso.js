@@ -1,5 +1,5 @@
-import { initAudienceUI } from './audience.js?v=20261229r13';
-import { loadStoreTheme } from './store-theme.js?v=20261229r13';
+import { initAudienceUI } from './audience.js?v=20261229r14';
+import { loadStoreTheme } from './store-theme.js?v=20261229r14';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
@@ -77,6 +77,22 @@ function setupBenefitGallery(track) {
   });
 
   function show(nextIndex) {
+    index = (nextIndex + slides.length) % slides.length;
+    const target = slides[index];
+    const targetImage = target?.querySelector('.entry-benefit-image');
+    const background = targetImage ? getComputedStyle(targetImage).backgroundImage : '';
+    const matches = background.match(/url\(["']?(.*?)["']?\)/);
+    if (matches?.[1]) {
+      const image = new Image();
+      image.onload = () => commit(index);
+      image.onerror = () => commit(index);
+      image.src = matches[1];
+      return;
+    }
+    commit(index);
+  }
+
+  function commit(nextIndex) {
     index = (nextIndex + slides.length) % slides.length;
     slides.forEach((slide, slideIndex) => {
       slide.classList.toggle('active', slideIndex === index);

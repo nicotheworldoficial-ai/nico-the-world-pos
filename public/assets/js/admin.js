@@ -184,45 +184,6 @@ function activeTab(name) {
   if (loading) loading.classList.remove('hidden');
   clearTimeout(activeTab.transitionTimer);
   activeTab.transitionTimer = setTimeout(() => {
-  $('#purchase-relationship-list').addEventListener('click', async event => {
-    const button = event.target.closest('[data-relationship-status]');
-    if (!button) return;
-    await withBusy(button, async () => {
-      await mutate({
-        action: 'setPurchaseRelationshipStatus',
-        relationshipId: button.dataset.relationshipId,
-        status: button.dataset.relationshipStatus
-      });
-      await refreshData();
-      toast('Vínculo mayorista actualizado.');
-    });
-  });
-  $('#ecosystem-notification-list').addEventListener('click', async event => {
-    const button = event.target.closest('[data-mark-notification-read]');
-    if (!button) return;
-    await withBusy(button, async () => {
-      await mutate({ action: 'markEcosystemNotificationRead', id: button.dataset.markNotificationRead });
-      await refreshData();
-    });
-  });
-  $('#ecosystem-store-list').addEventListener('click', async event => {
-    const button = event.target.closest('[data-ecosystem-status]');
-    if (!button) return;
-    const store = (currentData().ecosystems || []).find(item => item.storeId === button.dataset.ecosystemStore);
-    if (!store) return;
-    const status = button.dataset.ecosystemStatus;
-    if (status === 'deleted' && prompt(`Escribe ELIMINAR ${store.slug} para desactivar reversiblemente:`) !== `ELIMINAR ${store.slug}`) return;
-    await withBusy(button, async () => {
-      await mutate({
-        action: 'setEcosystemStatus',
-        storeId: store.storeId,
-        status,
-        reason: status === 'deleted' ? 'Desactivación solicitada desde el panel del ecosistema.' : ''
-      });
-      await refreshData();
-      toast('Estado del negocio actualizado.');
-    });
-  });
   document.querySelectorAll('.admin-section').forEach(section => section.classList.toggle('active', section.id === `tab-${name}`));
   if (name === 'pos') renderPosProducts();
   if (name === 'deliveries') renderDeliveryView();
@@ -2478,12 +2439,26 @@ function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   loadStoreTheme(storeSlug).catch(() => {});
-  applySeasonalPresentation({ bannerUrl:'', sideUrl:'', sideMirror:true, bannerFixed:false });
-  delete document.documentElement.dataset.season;
-  delete document.body.dataset.motif;
+  getPublicData(storeSlug).then(data => {
+    const config = data?.config || {};
+    const presentation = normalizeSeasonalPresentation(config.seasonalPresentation);
+    applySeasonalPresentation({
+      bannerUrl: presentation.bannerUrl,
+      sideUrl: '',
+      sideMirror: true,
+      bannerFixed: false
+    });
+  }).catch(() => {
+    applySeasonalPresentation({ bannerUrl:'', sideUrl:'', sideMirror:true, bannerFixed:false });
+  });
+  const experience = getSeasonalExperience(normalizeSeasonalMode('automatic'), []);
+  if (experience.id) document.documentElement.dataset.season = experience.id;
+  else delete document.documentElement.dataset.season;
+  if (experience.motif) document.body.dataset.motif = experience.motif;
+  else delete document.body.dataset.motif;
   document.body.classList.remove('has-custom-side', 'brand-texture-enabled');
   const ribbonText = $('#seasonal-ribbon-text');
-  ribbonText.textContent = ribbonText.dataset.ribbonDefault || 'NTW POS · SISTEMA PRIVADO';
+  ribbonText.textContent = experience.title || ribbonText.dataset.ribbonDefault || 'NTW POS · SISTEMA PRIVADO';
   $('#demo-login-note').classList.add('hidden');
   const recoveryParams = new URLSearchParams(location.hash.slice(1));
   const queryParams = new URLSearchParams(location.search);
@@ -2494,6 +2469,36 @@ function init() {
   }
   document.querySelectorAll('.admin-tab').forEach(button => button.addEventListener('click', () => activeTab(button.dataset.tab)));
   document.querySelectorAll('[data-open-tab]').forEach(button => button.addEventListener('click', () => activeTab(button.dataset.openTab)));
+  $('#purchase-relationship-list')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-relationship-status]');
+    if (!button) return;
+    await withBusy(button, async () => {
+      await mutate({ action:'setPurchaseRelationshipStatus', relationshipId:button.dataset.relationshipId, status:button.dataset.relationshipStatus });
+      await refreshData();
+      toast('Vínculo mayorista actualizado.');
+    });
+  });
+  $('#ecosystem-notification-list')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-mark-notification-read]');
+    if (!button) return;
+    await withBusy(button, async () => {
+      await mutate({ action:'markEcosystemNotificationRead', id:button.dataset.markNotificationRead });
+      await refreshData();
+    });
+  });
+  $('#ecosystem-store-list')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-ecosystem-status]');
+    if (!button) return;
+    const store = (currentData().ecosystems || []).find(item => item.storeId === button.dataset.ecosystemStore);
+    if (!store) return;
+    const status = button.dataset.ecosystemStatus;
+    if (status === 'deleted' && prompt(`Escribe ELIMINAR ${store.slug} para desactivar reversiblemente:`) !== `ELIMINAR ${store.slug}`) return;
+    await withBusy(button, async () => {
+      await mutate({ action:'setEcosystemStatus', storeId:store.storeId, status, reason:status === 'deleted' ? 'Desactivación solicitada desde el panel del ecosistema.' : '' });
+      await refreshData();
+      toast('Estado del negocio actualizado.');
+    });
+  });
   $('#login-form').addEventListener('submit', async event => {
     event.preventDefault();
     $('#login-note').textContent = 'Validando…';
