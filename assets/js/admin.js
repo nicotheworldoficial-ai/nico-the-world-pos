@@ -1041,6 +1041,7 @@ function renderSettings() {
   renderSuppliers();
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
   showBrandLogo(document.querySelector('.site-header .brand-mark'), config.logo, config.initials, config.storeName);
+  document.querySelectorAll('[data-admin-login-mark]').forEach(mark => showBrandLogo(mark, config.logo, config.initials, config.storeName));
   document.documentElement.dataset.theme = config.theme || 'minimal';
   document.documentElement.style.setProperty('--brand-primary', config.primaryColor || '#334155');
   document.documentElement.style.setProperty('--brand-accent', config.accentColor || '#C8F169');
