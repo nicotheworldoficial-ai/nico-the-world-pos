@@ -1,4 +1,4 @@
-import { postAction } from './api.js?v=20261228r1';
+import { postAction } from './api.js?v=20261228r10';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -137,6 +137,26 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       const next = new URLSearchParams(location.search).get('next');
       const params = new URLSearchParams({ registro: 'negocio', ecosistema: storeSlug });
       if (next) params.set('next', next);
+      const form = $('#account-auth-form');
+      const plan = form.elements.requestedPlan?.value || 'standard';
+      const businessName = form.elements.businessName?.value.trim() || '';
+      const taxIdType = form.elements.taxIdType?.value || 'nit';
+      const taxId = form.elements.taxId?.value.trim() || '';
+      const businessPhone = form.elements.businessPhone?.value.trim() || '';
+      const businessAddress = form.elements.businessAddress?.value.trim() || '';
+      const email = form.elements.email?.value.trim() || '';
+      params.set('plan', plan);
+      if (businessName) params.set('negocio', businessName);
+      if (taxIdType) params.set('tipo_documento', taxIdType);
+      if (taxId) params.set('documento', taxId);
+      if (businessPhone) params.set('whatsapp', businessPhone);
+      if (businessAddress) params.set('direccion', businessAddress);
+      if (email) params.set('email', email);
+      if (!businessName || !taxId || !businessPhone || !businessAddress) {
+        const note = $('#account-auth-note');
+        if (note) note.textContent = 'Completa nombre del negocio, identificación, WhatsApp y dirección de sede.';
+        return;
+      }
       location.assign(`${adminHref}?${params}`);
     };
     $('#register-business-continue')?.addEventListener('click', continueBusinessRegistration);
@@ -202,6 +222,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           storeSlug,
           name: accountForm.elements.name.value.trim(),
           phone: accountForm.elements.phone.value.trim(),
+          address: accountForm.elements.address?.value.trim() || '',
           consentAccepted: accountForm.elements.consentAccepted.checked,
           email: accountForm.elements.email.value.trim(),
           password: accountForm.elements.password.value

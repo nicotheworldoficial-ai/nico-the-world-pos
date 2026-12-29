@@ -2373,6 +2373,17 @@ function showOnboarding() {
   $('#logout').classList.add('hidden');
   $('#admin-main-nav').classList.add('hidden');
   $('#admin-guest-actions').classList.remove('hidden');
+  const params = new URLSearchParams(location.search);
+  const form = $('#onboarding-form');
+  if (form) {
+    if (params.get('negocio')) form.elements.storeName.value = params.get('negocio');
+    if (params.get('plan')) form.elements.requestedPlan.value = params.get('plan');
+    if (params.get('tipo_documento')) form.elements.taxIdType.value = params.get('tipo_documento');
+    if (params.get('documento')) form.elements.taxId.value = params.get('documento');
+    if (params.get('whatsapp')) form.elements.whatsapp.value = params.get('whatsapp');
+    if (params.get('direccion')) form.elements.mainAddress.value = params.get('direccion');
+    if (params.get('email')) form.elements.adminEmail.value = params.get('email');
+  }
 }
 function showAdmin() {
   $('#auth-loading').classList.add('hidden');
@@ -2495,6 +2506,10 @@ function init() {
       const config = {
         storeName: fields.storeName.trim(), initials: fields.initials.trim(), adminEmail: fields.adminEmail.trim(),
         password: fields.password, whatsapp: fields.whatsapp.trim(), currency: fields.currency,
+        requestedPlan: fields.requestedPlan,
+        taxIdType: fields.taxIdType,
+        taxId: fields.taxId.trim(),
+        mainAddress: fields.mainAddress.trim(),
         parentStoreSlug: new URLSearchParams(location.search).get('ecosistema') || '',
         instagramUrl: form.elements.instagramEnabled.checked ? normalizePublicLink(fields.instagramUrl || '') : null,
         facebookUrl: form.elements.facebookEnabled.checked ? normalizePublicLink(fields.facebookUrl || '') : null,

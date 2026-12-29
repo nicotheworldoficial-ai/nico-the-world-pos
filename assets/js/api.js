@@ -1621,6 +1621,7 @@ async function supabasePostAction(payload) {
     const name = String(payload.name || '').trim();
     const phone = String(payload.phone || '').trim();
     const storeSlug = String(payload.storeSlug || publicTenantSlug()).trim().toLowerCase();
+    const address = String(payload.address || '').trim();
     if (!email.includes('@') || password.length < 12 || !name) {
       throw new Error('Ingresa nombre, correo válido y contraseña de al menos 12 caracteres.');
     }
@@ -1639,6 +1640,7 @@ async function supabasePostAction(payload) {
           store_slug: storeSlug,
           full_name: name,
           phone,
+          address,
           ...consent
         }
       });
@@ -1649,11 +1651,21 @@ async function supabasePostAction(payload) {
       throw error;
     }
     if (!session.access_token) return { confirmationRequired: true };
-    const rows = await supabaseRequest('rpc/register_customer_account', {
-      method: 'POST',
-      token: session.access_token,
-      body: { p_store_slug: storeSlug, p_name: name, p_phone: phone }
-    });
+    let rows;
+    try {
+      rows = await supabaseRequest('rpc/register_customer_account', {
+        method: 'POST',
+        token: session.access_token,
+        body: { p_store_slug: storeSlug, p_name: name, p_phone: phone, p_address: address }
+      });
+    } catch (error) {
+      if (!isMissingFunctionError(error, 'register_customer_account')) throw error;
+      rows = await supabaseRequest('rpc/register_customer_account', {
+        method: 'POST',
+        token: session.access_token,
+        body: { p_store_slug: storeSlug, p_name: name, p_phone: phone }
+      });
+    }
     const profile = Array.isArray(rows) ? rows[0] : rows;
     if (!profile?.display_name) throw new Error('La cuenta se creó, pero no se confirmó el perfil de cliente.');
     return { token: session.access_token, profile: { name: profile.display_name, phone: profile.phone || '' } };
@@ -1717,6 +1729,10 @@ async function supabasePostAction(payload) {
           store_name: config.storeName || 'Mi tienda',
           full_name: config.storeName || 'Mi tienda',
           whatsapp: String(config.whatsapp || '').replace(/\D/g, ''),
+          tax_id_type: String(config.taxIdType || ''),
+          tax_id: String(config.taxId || '').trim(),
+          main_address: String(config.mainAddress || '').trim(),
+          requested_plan: String(config.requestedPlan || 'standard'),
           parent_store_slug: parentStoreSlug,
           ...consent
         }
@@ -1735,14 +1751,14 @@ async function supabasePostAction(payload) {
     const logoUrl = config.logoImage
       ? (await supabaseUploadImage(session.access_token, context.store.id, config.logoImage)).imageUrl
       : (normalizePublicImageUrl(config.logo) || null);
-    const updatedStores = await supabaseRequest(`stores?id=eq.${context.store.id}&select=id`, {
-      method: 'PATCH',
-      token: session.access_token,
-      headersExtra: { Prefer: 'return=representation' },
-      body: {
+    const businessStoreBody = {
         name: isMasterAccount ? context.store.name : config.storeName || 'Mi tienda',
         brand_initials: config.initials || 'NTW',
         whatsapp: String(config.whatsapp || '').replace(/\D/g, ''),
+        tax_id_type: String(config.taxIdType || ''),
+        tax_id: String(config.taxId || '').trim(),
+        main_address: String(config.mainAddress || '').trim(),
+        requested_plan: ['standard','pro'].includes(config.requestedPlan) ? config.requestedPlan : 'standard',
         currency: config.currency || 'COP',
         logo_url: logoUrl,
         theme: serializeStoreTheme(config.theme, config.seasonalMode, config.seasonalPresentation),
@@ -1768,8 +1784,31 @@ async function supabasePostAction(payload) {
           receipt_whatsapp: config.paymentReceiptWhatsapp !== false
         },
         onboarding_complete: true
-      }
-    });
+      };
+    let updatedStores;
+    try {
+      updatedStores = await supabaseRequest(`stores?id=eq.${context.store.id}&select=id`, {
+        method: 'PATCH',
+        token: session.access_token,
+        headersExtra: { Prefer: 'return=representation' },
+        body: businessStoreBody
+      });
+    } catch (error) {
+      if (!isMissingColumnError(error, 'tax_id_type')
+        && !isMissingColumnError(error, 'tax_id')
+        && !isMissingColumnError(error, 'main_address')
+        && !isMissingColumnError(error, 'requested_plan')) throw error;
+      delete businessStoreBody.tax_id_type;
+      delete businessStoreBody.tax_id;
+      delete businessStoreBody.main_address;
+      delete businessStoreBody.requested_plan;
+      updatedStores = await supabaseRequest(`stores?id=eq.${context.store.id}&select=id`, {
+        method: 'PATCH',
+        token: session.access_token,
+        headersExtra: { Prefer: 'return=representation' },
+        body: businessStoreBody
+      });
+    }
     if (updatedStores?.length !== 1) {
       throw new Error('La cuenta se creó, pero Supabase no confirmó la configuración. Revisa el rol de propietario y las migraciones aplicadas.');
     }
