@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F5F7FA">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Panel de domiciliario | Nico the World</title>
+  <link rel="icon" type="image/x-icon" href="../icon.ico">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <script>
+    (() => {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(new Date());
+      const values = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
+      let title = 'NTW · OPERACIÓN DE ENTREGAS';
+      let motif = '';
+      if (values.month === 12) {
+        title = values.day >= 25 ? `Feliz Fin de Año ${values.year}` : 'Navidad';
+        motif = values.day >= 25 ? 'year-end' : 'christmas';
+      } else if (values.month === 1) {
+        title = `Año Nuevo ${values.year}`;
+        motif = 'new-year';
+      } else if (values.month === 8) {
+        title = 'Día de las Cometas';
+        motif = 'kites';
+      } else if (values.month === 10) {
+        title = 'Halloween';
+        motif = 'halloween';
+      }
+      document.addEventListener('DOMContentLoaded', () => {
+        const ribbon = document.getElementById('seasonal-ribbon');
+        const text = document.getElementById('seasonal-ribbon-text');
+        if (title !== 'NTW · OPERACIÓN DE ENTREGAS') {
+          document.documentElement.dataset.season = motif;
+          document.body.dataset.motif = motif;
+          ribbon?.setAttribute('data-season', motif);
+          if (text) text.textContent = title;
+        }
+      });
+    })();
+  </script>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/pwa.js"></script>
+  <script type="module" src="../assets/js/domicilios.js"></script>
+</head>
+<body class="courier-page">
+  <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW · OPERACIÓN DE ENTREGAS">NTW · OPERACIÓN DE ENTREGAS</span></div>
+  <header class="site-header">
+    <a class="brand" href="../"><img class="brand-logo hidden" id="courier-header-logo" alt=""><span><b>DOMICILIOS</b><small id="courier-store-slug">TIENDA</small></span></a>
+    <button class="small-action hidden" id="courier-logout" type="button">Cerrar sesión</button>
+  </header>
+  <main class="courier-main">
+    <section class="courier-login panel-card" id="courier-login-panel">
+      <div class="courier-store-context">
+        <img class="hidden" id="courier-auth-logo" alt="">
+        <div><strong id="courier-auth-store-name">Tienda</strong><small>Acceso de domiciliario</small></div>
+      </div>
+      <div class="eyebrow">ACCESO DE DOMICILIARIO</div>
+      <h1>Mis entregas<span class="lime-period">.</span></h1>
+      <p>Inicia sesión con la cuenta vinculada a tu perfil de domiciliario.</p>
+      <div class="courier-auth-tabs" role="tablist" aria-label="Acceso de domiciliario">
+        <button type="button" class="selected" data-courier-auth-tab="activate" aria-selected="true">Activar cuenta</button>
+        <button type="button" data-courier-auth-tab="login" aria-selected="false">Ya tengo cuenta</button>
+        <button type="button" data-courier-auth-tab="recover" aria-selected="false">Recuperar</button>
+      </div>
+      <form id="courier-activate-form" class="hidden" data-courier-auth-panel="activate">
+        <label>Correo<input name="email" type="email" autocomplete="email" required></label>
+        <label>Crear contraseña<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
+        <label>Confirmar contraseña<input name="confirmation" type="password" minlength="12" autocomplete="new-password" required></label>
+        <button type="submit" class="button button-lime full-button">Crear cuenta y activar vínculo</button>
+      </form>
+      <form id="courier-login-form" data-courier-auth-panel="login">
+        <label>Correo<input name="email" type="email" autocomplete="username" required></label>
+        <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="button button-lime full-button">Ingresar</button>
+      </form>
+      <form id="courier-recover-form" class="hidden" data-courier-auth-panel="recover">
+        <label>Correo<input name="email" type="email" autocomplete="email" required></label>
+        <button type="submit" class="button button-outline full-button">Enviar enlace de recuperación</button>
+      </form>
+      <form id="courier-reset-form" class="hidden" data-courier-auth-panel="reset">
+        <label>Nueva contraseña<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
+        <label>Confirmar nueva contraseña<input name="confirmation" type="password" minlength="12" autocomplete="new-password" required></label>
+        <button type="submit" class="button button-lime full-button">Guardar contraseña nueva</button>
+      </form>
+      <p class="login-note" id="courier-login-note" role="status"></p>
+      <small class="form-note">Si recibiste un enlace de invitación, crea tu cuenta con ese correo. Si ya tienes cuenta, inicia sesión con el correo vinculado; no necesitas UUID ni códigos.</small>
+    </section>
+    <section class="hidden" id="courier-app">
+      <div class="section-heading"><div><div class="eyebrow">OPERACIÓN Y LIQUIDACIONES</div><h1>Mi jornada<span class="lime-period">.</span></h1></div><div class="courier-app-actions"><a class="small-action hidden" id="courier-store-whatsapp" target="_blank" rel="noopener">WhatsApp tienda ↗</a><button class="button button-outline" id="courier-refresh" type="button">Actualizar ↻</button></div></div>
+      <p class="courier-connectivity" id="courier-connectivity" role="status" aria-live="polite">Conectando…</p>
+      <section class="panel-card courier-live-panel" aria-label="Mapa y estado del GPS">
+        <div class="courier-live-heading">
+          <div>
+            <div class="eyebrow">UBICACIÓN DE TU JORNADA</div>
+            <h2>Mapa operativo</h2>
+          </div>
+          <div class="courier-gps-controls">
+            <span class="courier-mode-status" id="courier-operational-status">Disponible</span>
+            <span class="courier-gps-status paused" id="courier-gps-status" role="status" aria-live="polite"><i></i>Pausado</span>
+            <button class="button button-lime" id="courier-gps-toggle" type="button">Activar GPS</button>
+          </div>
+        </div>
+        <div class="courier-map" id="courier-map" role="application" aria-label="Mapa de recogida, dispositivo y destino"></div>
+        <p class="form-note" id="courier-map-note">La ubicación solo se comparte con la tienda mientras tu estado sea Disponible o En ruta. El cliente solo la ve durante su entrega en camino.</p>
+        <div class="courier-map-actions">
+          <a class="small-action hidden" id="courier-map-pickup-google" target="_blank" rel="noopener">Google Maps · recogida ↗</a>
+          <a class="small-action hidden" id="courier-map-pickup-waze" target="_blank" rel="noopener">Waze · recogida ↗</a>
+          <a class="small-action hidden" id="courier-map-destination-google" target="_blank" rel="noopener">Google Maps · destino ↗</a>
+          <a class="small-action hidden" id="courier-map-destination-waze" target="_blank" rel="noopener">Waze · destino ↗</a>
+        </div>
+      </section>
+      <div class="courier-metrics" aria-label="Resumen de ganancias">
+        <article class="metric-card"><span>Ganancias de hoy</span><strong id="courier-today-earnings">$0</strong></article>
+        <article class="metric-card"><span>Ganancias del mes</span><strong id="courier-month-earnings">$0</strong></article>
+        <article class="metric-card"><span>En espera de pago</span><strong id="courier-pending-payment">$0</strong></article>
+        <article class="metric-card"><span>Pagado</span><strong id="courier-paid-payment">$0</strong></article>
+      </div>
+      <form class="panel-card courier-profile-form" id="courier-profile-form">
+        <div class="panel-title"><div><div class="eyebrow">MI PERFIL</div><h2>Contacto y disponibilidad</h2></div></div>
+        <div class="courier-profile-fields">
+          <label>WhatsApp de contacto<input name="contactPhone" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="Opcional"></label>
+          <label>Vehículo<input name="vehicle" maxlength="100" placeholder="Moto, bicicleta…"></label>
+          <label>Estado<select name="availabilityStatus"><option value="disponible">Disponible</option><option value="en_ruta">En ruta</option><option value="no_disponible">No disponible</option></select></label>
+          <button class="button button-lime" type="submit">Guardar perfil</button>
+        </div>
+        <p class="form-note" id="courier-profile-note" role="status"></p>
+      </form>
+      <div class="section-heading courier-section-heading"><div><div class="eyebrow">ENTREGAS ASIGNADAS Y RECIENTES</div><h2>Mis pedidos</h2></div></div>
+      <div class="courier-deliveries" id="courier-deliveries" aria-live="polite"></div>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

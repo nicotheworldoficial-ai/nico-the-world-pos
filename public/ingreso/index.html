@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101110">
+  <title>Ingreso | Nico the World</title>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/ingreso.js?v=20261228r11"></script>
+</head>
+<body class="entry-page">
+  <header class="entry-header">
+    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b>Nico the World</b><small>TIENDA · POS · MAYORISTAS</small></span></a>
+    <a class="button button-outline" href="../">Volver a la tienda →</a>
+  </header>
+  <main class="entry-shell">
+    <section class="entry-intro">
+      <div class="eyebrow">UNA CUENTA · DOS CAMINOS</div>
+      <h1>Empieza desde el acceso correcto<span class="lime-period">.</span></h1>
+      <p>Compra como cliente o administra tu negocio como empresa. Cada contexto conserva sus permisos y datos separados.</p>
+      <div class="entry-benefits">
+        <article><span>01</span><h2>Cliente</h2><p>Explora la tienda, guarda tus datos, recibe pedidos y consulta tus compras.</p></article>
+        <article><span>02</span><h2>Negocio / Empresa</h2><p>Elige Estándar o Pro y configura POS, inventario, domicilios y facturación.</p></article>
+      </div>
+    </section>
+    <section class="entry-access">
+      <dialog class="app-dialog account-dialog entry-account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
+        <form id="account-auth-form">
+          <div class="account-seasonal-ribbon hidden" id="account-seasonal-ribbon" aria-live="polite"></div>
+          <div class="dialog-heading"><div><div class="eyebrow">CUENTA · <span>Nico the World</span></div><h2 id="account-dialog-title">Inicia sesión</h2></div></div>
+          <div class="auth-mode-switch" role="group" aria-label="Acceso a la cuenta">
+            <button type="button" class="selected" data-auth-mode="login">Iniciar sesión</button>
+            <button type="button" data-auth-mode="register">Registrarse</button>
+          </div>
+          <div class="register-type-switch hidden" data-account-register-only role="group" aria-label="Tipo de cuenta">
+            <button type="button" class="selected" data-register-type="person" aria-pressed="true"><strong>Cliente</strong><small>Explora y compra en la tienda</small></button>
+            <button type="button" data-register-type="business" aria-pressed="false"><strong>Negocio / Empresa</strong><small>Elige Estándar o Pro y opera tu propio POS</small></button>
+          </div>
+          <label data-register-person-only class="hidden">Nombre completo<input name="name" maxlength="100" autocomplete="name"></label>
+          <label data-register-person-only class="hidden">WhatsApp (opcional)<input name="phone" type="tel" inputmode="tel" maxlength="24" autocomplete="tel"></label>
+          <label data-register-person-only class="hidden">Dirección (opcional)<input name="address" maxlength="500" autocomplete="street-address" placeholder="Ciudad, barrio y dirección"></label>
+          <div data-register-person-only data-account-consent class="form-note hidden"><label><input name="consentAccepted" type="checkbox" value="true"> Acepto los términos y el aviso de privacidad.</label></div>
+          <div class="register-business-note hidden" data-register-business-only>
+            <fieldset class="business-plan-picker">
+              <legend>Plan inicial</legend>
+              <label><input type="radio" name="requestedPlan" value="standard" checked><strong>Estándar</strong><small>POS, inventario básico, caja, tienda pública y factura simple.</small></label>
+              <label><input type="radio" name="requestedPlan" value="pro"><strong>Pro</strong><small>Multi-sede, equipo, domicilios por franjas, reportes y garantías avanzadas.</small></label>
+            </fieldset>
+            <fieldset class="business-billing-picker">
+              <legend>Facturación Pro</legend>
+              <label><input type="radio" name="billingCycle" value="monthly" checked><strong id="monthly-plan-price">$49.000 / mes</strong></label>
+              <label><input type="radio" name="billingCycle" value="annual"><strong id="annual-plan-price">$490.000 / año</strong></label>
+              <small id="trial-plan-note">Incluye 14 días de prueba al vincular un medio de pago.</small>
+            </fieldset>
+            <div class="business-registration-fields">
+              <label>Nombre del negocio<input name="businessName" maxlength="100"></label>
+              <label>Identificación fiscal<select name="taxIdType"><option value="nit">NIT</option><option value="cedula">Cédula</option></select></label>
+              <label>NIT / Cédula<input name="taxId" maxlength="30"></label>
+              <label>WhatsApp del negocio<input name="businessPhone" maxlength="24" inputmode="tel"></label>
+              <label>Dirección de sede principal<input name="businessAddress" maxlength="300"></label>
+            </div>
+            <button class="button button-outline full-button" type="button" id="register-business-continue">Continuar como Negocio →</button>
+          </div>
+          <section class="business-payment-stage hidden" id="business-payment-stage" aria-labelledby="business-payment-title">
+            <div class="eyebrow">PASO 3 · ACTIVACIÓN PRO</div>
+            <h3 id="business-payment-title">Completa el pago seguro</h3>
+            <p id="business-payment-summary">La pasarela aún no está conectada. No se cobrará ni se activará Pro hasta confirmar el proveedor de pagos.</p>
+            <button class="button button-lime full-button" type="button" id="business-payment-continue" disabled>Continuar con pasarela segura</button>
+            <button class="text-button full-button" type="button" id="business-payment-standard">Continuar en Estándar sin pagar</button>
+          </section>
+          <label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label>
+          <label>Contraseña<input name="password" type="password" minlength="12" autocomplete="current-password" required><small>Mínimo 12 caracteres.</small></label>
+          <div class="dialog-actions"><button class="button button-lime" id="account-submit">Iniciar sesión</button></div>
+          <button class="text-button full-button" id="account-cancel" type="button">Cancelar</button>
+          <button class="text-button full-button" id="account-reset" type="button">Olvidé mi contraseña</button>
+          <p class="form-note" id="account-auth-note" role="status" aria-live="polite"></p>
+        </form>
+        <div class="account-session hidden" id="account-session-status"><p>Sesión activa como <b id="account-session-name"></b>.</p><button class="button button-outline full-button" id="account-logout" type="button">Cerrar sesión</button></div>
+      </dialog>
+    </section>
+  </main>
+  <section class="entry-about">
+    <div class="eyebrow">QUIÉNES SOMOS</div>
+    <h2>Nico the World</h2>
+    <p>Distribuidores de vapers y tecnología al por mayor y al detal. Operamos con catálogo actualizado, ventas, inventario, domicilios y seguimiento en un solo ecosistema.</p>
+  </section>
+  <section class="entry-carousel" aria-label="Beneficios del programa" aria-live="polite">
+    <div class="entry-carousel-heading"><div><div class="eyebrow">CONOCE EL SISTEMA</div><h2>Beneficios por plan<span class="lime-period">.</span></h2></div><div class="entry-carousel-controls"><button type="button" id="entry-carousel-prev" aria-label="Beneficio anterior">←</button><button type="button" id="entry-carousel-next" aria-label="Beneficio siguiente">→</button></div></div>
+    <div class="entry-carousel-track" id="entry-carousel-track">
+      <article class="entry-carousel-card active"><span>01 · ESTÁNDAR</span><h3>POS y caja</h3><p>Vende al detal o por mayor, abre caja y registra cobros desde una sola terminal.</p></article>
+      <article class="entry-carousel-card"><span>02 · ESTÁNDAR</span><h3>Inventario básico</h3><p>Controla stock por sede, mínimos, recepción por cajas/unidades y movimientos de kardex.</p></article>
+      <article class="entry-carousel-card"><span>03 · PRO</span><h3>Domicilios inteligentes</h3><p>Franjas por distancia, corredores, zonas rojas y ajuste acordado con el domiciliario.</p></article>
+      <article class="entry-carousel-card"><span>04 · PRO</span><h3>Equipo y reportes</h3><p>Usuarios con permisos, sedes, contabilidad, garantías y trazabilidad completa.</p></article>
+    </div>
+  </section>
+</body>
+</html>
