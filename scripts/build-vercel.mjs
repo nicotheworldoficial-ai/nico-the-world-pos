@@ -14,6 +14,7 @@ const excludedDirs = new Set([
   'api',
   'docs',
   'hardware-bridge',
+  'scripts',
   'node_modules',
   'public',
   'supabase',
