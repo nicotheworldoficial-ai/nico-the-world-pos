@@ -2173,14 +2173,23 @@ async function supabasePostAction(payload) {
       return { point: row, neighborhoodSaved };
     }
     case 'deletePickupPoint': {
-      const rows = await supabaseRequest('rpc/delete_store_pickup_point', {
-        method: 'POST',
-        token: payload.token,
-        body: {
-          p_store_slug: context.store.slug,
-          p_id: String(payload.pointId || '')
+      let rows;
+      try {
+        rows = await supabaseRequest('rpc/delete_store_pickup_point', {
+          method: 'POST',
+          token: payload.token,
+          body: {
+            p_store_slug: context.store.slug,
+            p_id: String(payload.pointId || '')
+          }
+        });
+      } catch (error) {
+        const message = String(error?.message || error);
+        if (/23503|violates foreign key constraint|still referenced/i.test(message)) {
+          throw new Error('La sede tiene movimientos o ventas históricas. Se conservará como sede cerrada para no borrar la trazabilidad.');
         }
-      });
+        throw error;
+      }
       const deleted = Array.isArray(rows) ? rows[0] : rows;
       if (deleted !== true && deleted?.deleted !== true) throw new Error('Supabase no confirmó la eliminación de la sede.');
       return { deleted: true };

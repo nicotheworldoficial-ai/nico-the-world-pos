@@ -3719,7 +3719,7 @@ function init() {
       });
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (remove) {
-      if (!confirm(`¿Eliminar la sede "${point.label}"? Esta acción no se puede deshacer.`)) return;
+      if (!confirm(`¿Eliminar o cerrar la sede "${point.label}"? Si tiene movimientos históricos se conservará cerrada para no perder trazabilidad.`)) return;
       await withBusy(remove, async () => {
         await mutate({ action: 'deletePickupPoint', pointId: point.id });
         await refreshData();
