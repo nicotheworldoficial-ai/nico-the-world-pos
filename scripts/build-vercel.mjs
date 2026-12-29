@@ -53,11 +53,14 @@ for (const entry of fs.readdirSync(root)) {
 }
 
 const showcaseSource = path.join(root, 'assets', 'img', 'showcase');
+const showcaseRootDest = path.join(root, 'img', 'showcase');
 const showcasePublicDest = path.join(output, 'img', 'showcase');
 if (fs.existsSync(showcaseSource)) {
+  fs.mkdirSync(showcaseRootDest, { recursive: true });
   fs.mkdirSync(showcasePublicDest, { recursive: true });
   for (const entry of fs.readdirSync(showcaseSource)) {
     if (/\.(png|jpe?g|webp|svg)$/i.test(entry)) {
+      fs.copyFileSync(path.join(showcaseSource, entry), path.join(showcaseRootDest, entry));
       fs.copyFileSync(path.join(showcaseSource, entry), path.join(showcasePublicDest, entry));
     }
   }
