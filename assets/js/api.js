@@ -612,7 +612,8 @@ async function supabasePublicData(tenantSlug) {
       description: media.description,
       video: media.videoUrl,
       stock: Number(row.stock) || 0,
-      minStock: Number(row.min_stock) || 0,
+      minStock: Number(row.stock_minimo ?? row.min_stock) || 0,
+      availabilityMode: row.availability_mode || (row.status === 'Descontinuado' ? 'descontinuado' : 'en_sede'),
       image: row.image_url || '',
       puffs: Number(row.puffs) || null,
       abvOrVolume: row.abv_or_volume || '',
@@ -729,6 +730,18 @@ async function supabasePublicDeliveryZones(tenantSlug) {
 async function supabaseAdminData(token) {
   const context = await supabaseStoreContext(token);
   const storeId = context.store.id;
+  let staffProfile = null;
+  try {
+    const profiles = await supabaseRequest(
+      `store_staff_profiles?select=role_key,permissions,active&store_id=eq.${storeId}&user_id=eq.${context.user.id}`,
+      { token }
+    );
+    staffProfile = Array.isArray(profiles) ? profiles[0] || null : profiles;
+  } catch (error) {
+    if (!isMissingColumnError(error, 'store_staff_profiles') && !/42P01|PGRST205|does not exist|schema cache/i.test(String(error?.message || error))) {
+      throw error;
+    }
+  }
   const canManageSuppliers = ['owner', 'admin'].includes(context.membership.role);
   const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
   const canManageFinance = ['owner', 'admin'].includes(context.membership.role);
@@ -875,7 +888,8 @@ async function supabaseAdminData(token) {
       description: media.description,
       video: media.videoUrl,
       stock: Number(row.stock) || 0,
-      minStock: Number(row.min_stock) || 0,
+      minStock: Number(row.stock_minimo ?? row.min_stock) || 0,
+      availabilityMode: row.availability_mode || (row.status === 'Descontinuado' ? 'descontinuado' : 'en_sede'),
       image: row.image_url || '',
       barcode: row.barcode || '',
       puffs: Number(row.puffs) || null,
@@ -1108,8 +1122,8 @@ async function supabaseAdminData(token) {
       label: row.label,
       neighborhood: row.neighborhood || '',
       address: row.address || '',
-      latitude: row.latitude == null ? null : Number(row.latitude),
-      longitude: row.longitude == null ? null : Number(row.longitude),
+      latitude: (row.latitude ?? row.lat) == null ? null : Number(row.latitude ?? row.lat),
+      longitude: (row.longitude ?? row.lng) == null ? null : Number(row.longitude ?? row.lng),
       contactPhone: row.contact_phone || '',
       isDefault: row.is_default === true,
       active: row.active === true,
@@ -1279,6 +1293,10 @@ async function supabaseAdminData(token) {
     })),
     config,
     role: context.membership.role,
+    operationalRole: staffProfile?.active === false
+      ? ''
+      : (staffProfile?.role_key || (['owner', 'admin'].includes(context.membership.role) ? 'admin' : 'cajero')),
+    permissions: Array.isArray(staffProfile?.permissions) ? staffProfile.permissions : [],
     demo: false
   };
 }
@@ -1935,6 +1953,28 @@ async function supabasePostAction(payload) {
       if (!row?.id) throw new Error('Supabase no confirmó el registro de la compra.');
       return { purchase: row };
     }
+    case 'recordStorePurchaseBatch': {
+      const receipt = payload.receipt || {};
+      const row = await supabaseRequest('rpc/record_store_purchase_batch', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_location_id: receipt.locationId,
+          p_items: Array.isArray(receipt.items) ? receipt.items : [],
+          p_supplier: String(receipt.supplier || '').trim(),
+          p_payment_method: String(receipt.paymentMethod || 'Transferencia'),
+          p_affect_stock: receipt.affectStock !== false,
+          p_record_expense: receipt.recordExpense === true,
+          p_cash_outflow: receipt.cashOutflow === true,
+          p_cash_session_id: receipt.cashSessionId || null,
+          p_idempotency_key: String(receipt.idempotencyKey || '').trim()
+        }
+      });
+      const result = Array.isArray(row) ? row[0] : row;
+      if (!result?.receipt_id) throw new Error('Supabase no confirmó la recepción por lote.');
+      return { receipt: result };
+    }
     case 'deletePromotion': {
       await supabaseRequest(`store_promotions?store_id=eq.${storeId}&id=eq.${encodeURIComponent(payload.id)}`, {
         method: 'DELETE', token: payload.token,
@@ -2506,6 +2546,7 @@ async function supabasePostAction(payload) {
       return {
         saleId: data.sale_number || data.sale_id,
         id: data.sale_number || data.sale_id,
+        saleUuid: data.sale_id || '',
         customer: payload.customer || 'Venta mostrador',
         phone: payload.phone || '',
         products: payload.items,
@@ -2604,8 +2645,8 @@ export async function getPublicPickupPoints(tenantSlug) {
     label: row.label || 'Punto de recogida',
     neighborhood: row.neighborhood || '',
     address: row.address || '',
-    latitude: row.latitude == null ? null : Number(row.latitude),
-    longitude: row.longitude == null ? null : Number(row.longitude),
+    latitude: (row.latitude ?? row.lat) == null ? null : Number(row.latitude ?? row.lat),
+    longitude: (row.longitude ?? row.lng) == null ? null : Number(row.longitude ?? row.lng),
     contactPhone: row.contact_phone || ''
   }));
 }
@@ -3052,4 +3093,60 @@ export async function sendCourierInvitationEmail(token, payload) {
 
 export async function postAction(payload) {
   return supabasePostAction(payload);
+}
+
+export async function uploadPrivatePaymentVoucher({ token, storeId, intentId, saleId = null, file, reference = '' }) {
+  if (!SUPABASE_CONFIG.url || !SUPABASE_CONFIG.anonKey) throw new Error('Supabase no está configurado.');
+  if (!storeId || !(saleId || intentId) || !file) throw new Error('Faltan datos del comprobante.');
+  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+  if (!allowed.has(file.type)) throw new Error('El comprobante debe ser JPG, PNG, WebP o PDF.');
+  if (file.size > 10 * 1024 * 1024) throw new Error('El comprobante supera 10 MiB.');
+  const extension = file.name.includes('.') ? file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') : 'bin';
+  const path = `${storeId}/${saleId || intentId}/${crypto.randomUUID()}.${extension || 'bin'}`;
+  const uploadResponse = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/payment-vouchers/${path}`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_CONFIG.anonKey,
+      Authorization: `Bearer ${token}`,
+      'x-upsert': 'false',
+      'Content-Type': file.type
+    },
+    body: file
+  });
+  if (!uploadResponse.ok) {
+    const detail = await uploadResponse.text();
+    throw new Error(detail || 'No se pudo guardar el comprobante privado.');
+  }
+  let uploadedBy = null;
+  try {
+    const segment = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    uploadedBy = JSON.parse(atob(segment.padEnd(segment.length + (4 - segment.length % 4) % 4, '='))).sub || null;
+  } catch {
+    uploadedBy = null;
+  }
+  const vouchers = await supabaseRequest(`payment_vouchers?select=id`, {
+    method: 'POST',
+    token,
+    headersExtra: { Prefer: 'return=representation' },
+    body: {
+      store_id: storeId,
+      sale_id: saleId,
+      storage_path: path,
+      original_name: file.name.slice(0, 180),
+      mime_type: file.type,
+      reference: String(reference).slice(0, 160),
+      uploaded_by: uploadedBy
+    }
+  });
+  const voucher = Array.isArray(vouchers) ? vouchers[0] : vouchers;
+  return { id: voucher?.id || '', path };
+}
+
+export async function bindPrivatePaymentVoucher({ token, voucherId, saleId }) {
+  if (!voucherId || !saleId) throw new Error('Faltan datos para vincular el comprobante.');
+  return supabaseRequest(`payment_vouchers?id=eq.${encodeURIComponent(voucherId)}&sale_id=is.null`, {
+    method: 'PATCH',
+    token,
+    body: { sale_id: saleId }
+  });
 }

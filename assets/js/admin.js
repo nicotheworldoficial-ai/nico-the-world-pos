@@ -1,11 +1,11 @@
-import { applyBrandContrast, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail } from './api.js';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], posCategory: 'all', receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map() };
+const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], posCategory: 'all', receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
@@ -617,6 +617,81 @@ function renderInventory() {
     return `<tr><td><div class="product-cell">${product.image ? `<img class="thumb" src="${esc(product.image)}" alt="">` : '<span class="thumb">NTW</span>'}<span><b>${esc(product.name)}</b><small>${esc(product.sku)} · ${esc(product.brand)}</small></span></div></td><td><span class="stock-pill ${stockClass(product)}">${Number(product.stock)} / mín. ${Number(product.minStock)}</span></td><td>${byLocation || '—'}</td><td>${money(product.cost)}</td><td>${money(product.wholesale)}</td><td>${money(profit)}</td><td>${margin}%</td><td><span class="status-pill ${product.status === 'Agotado' ? 'sold' : product.status === 'Oculto' ? 'hidden-status' : ''}">${esc(product.status)}</span></td><td><div class="row-actions"><button class="small-action" data-edit-product="${esc(product.sku)}">Editar</button><button class="small-action" data-status-product="${esc(product.sku)}" data-next-status="${product.status === 'Activo' ? 'Agotado' : 'Activo'}">${product.status === 'Activo' ? 'Agotar' : 'Activar'}</button><button class="small-action" data-hide-product="${esc(product.sku)}" data-next-status="${product.status === 'Oculto' ? 'Activo' : 'Oculto'}">${product.status === 'Oculto' ? 'Mostrar' : 'Ocultar'}</button><button class="small-action" data-delete-product="${esc(product.sku)}">Borrar</button></div></td></tr>`;
   }).join('') || '<tr><td colspan="9">No hay productos que coincidan.</td></tr>';
 }
+
+function receptionProductQuery() {
+  const query = $('#reception-sku').value.trim().toLocaleLowerCase('es');
+  return currentData().products.find(product =>
+    product.sku === query
+    || product.barcode === query
+    || product.name.toLocaleLowerCase('es').includes(query)
+  );
+}
+
+function renderReceptionOptions() {
+  const products = currentData().products || [];
+  $('#reception-product-options').innerHTML = products.map(product =>
+    `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.barcode || product.sku)}</option>`
+  ).join('');
+  const locations = (currentData().locations || []).filter(location => location.active);
+  const selected = $('#reception-location').value;
+  $('#reception-location').innerHTML = locations.map(location =>
+    `<option value="${esc(location.id)}">${esc(location.label)}</option>`
+  ).join('');
+  if (locations.some(location => location.id === selected)) $('#reception-location').value = selected;
+  else if (locations.some(location => location.id === state.selectedLocationId)) {
+    $('#reception-location').value = state.selectedLocationId;
+  }
+}
+
+function renderReceptionCart() {
+  $('#reception-cart-rows').innerHTML = state.receptionCart.map((item, index) => {
+    const units = item.packCount * item.unitsPerPack;
+    const serialCount = item.serials.length;
+    return `<tr><td><b>${esc(item.name)}</b><small>${esc(item.sku)}</small></td><td>${item.unitsPerPack === 1 ? 'Unidad' : `Caja × ${item.unitsPerPack}`} × ${item.packCount}</td><td>${units}</td><td>${money(item.purchaseTotal)}</td><td>${esc(item.lotCode || 'Sin lote')}${serialCount ? `<br><small>${serialCount} serial(es)</small>` : ''}</td><td><button class="small-action" type="button" data-remove-reception="${index}">Quitar</button></td></tr>`;
+  }).join('') || '<tr><td colspan="6">El carrito de recepción está vacío.</td></tr>';
+  $('#reception-confirm').disabled = state.receptionCart.length === 0;
+}
+
+function addReceptionItem() {
+  const product = receptionProductQuery();
+  if (!product) {
+    toast('Busca primero un SKU existente. Para alta rápida usa el formulario completo de producto.');
+    return;
+  }
+  const packCount = Number($('#reception-pack-count').value);
+  const unitsPerPack = Number($('#reception-units-per-pack').value);
+  const purchaseTotal = Number($('#reception-total-cost').value);
+  const serials = $('#reception-serials').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+  if (!Number.isInteger(packCount) || packCount < 1 || ![1,10,15,100].includes(unitsPerPack)) {
+    toast('Ingresa una presentación y cantidad válidas.');
+    return;
+  }
+  if (!Number.isFinite(purchaseTotal) || purchaseTotal < 0) {
+    toast('Ingresa un costo total válido.');
+    return;
+  }
+  const duplicateSerial = serials.find(serial => state.receptionCart.some(item => item.serials.includes(serial)));
+  if (duplicateSerial) {
+    toast(`El serial ${duplicateSerial} ya está en este carrito.`);
+    return;
+  }
+  state.receptionCart.push({
+    sku: product.sku,
+    name: product.name,
+    packCount,
+    unitsPerPack,
+    purchaseTotal,
+    lotCode: $('#reception-lot').value.trim(),
+    serials
+  });
+  $('#reception-sku').value = '';
+  $('#reception-pack-count').value = '1';
+  $('#reception-units-per-pack').value = '1';
+  $('#reception-total-cost').value = '0';
+  $('#reception-lot').value = '';
+  $('#reception-serials').value = '';
+  renderReceptionCart();
+}
 function renderCredit() {
   const data = currentData();
   const clients = data.clients;
@@ -711,7 +786,9 @@ function renderCreditSelect() {
 }
 function renderPosProducts() {
   const locationInventory = currentData().locationInventory?.[state.fulfillmentLocationId] || {};
-  const products = currentData().products.filter(product => product.status === 'Activo');
+  const products = currentData().products.filter(product =>
+    product.status === 'Activo' && product.availabilityMode !== 'descontinuado'
+  );
   const categories = [...new Set(products.map(product => String(product.category || '').trim() || 'Sin categoría'))]
     .sort((first, second) => first.localeCompare(second, 'es'));
   if (state.posCategory !== 'all' && !categories.includes(state.posCategory)) state.posCategory = 'all';
@@ -730,20 +807,38 @@ function renderPosProducts() {
     ? `${visibleProducts.length} ${visibleProducts.length === 1 ? 'resultado' : 'resultados'}`
     : `${visibleProducts.length} productos · Lector USB: Enter`;
   const old = $('#pos-product').value;
-  const availableProducts = products.filter(product => Number(locationInventory[product.sku]) > 0);
+  const availableProducts = products.filter(product =>
+    product.availabilityMode === 'bajo_pedido' || Number(locationInventory[product.sku]) > 0
+  );
   $('#pos-product').innerHTML = '<option value="">Selecciona un producto</option>' + availableProducts.map(product => `<option value="${esc(product.sku)}">${esc(product.name)} · ${esc(product.sku)} · stock ${locationInventory[product.sku]}</option>`).join('');
   if (availableProducts.some(product => product.sku === old)) $('#pos-product').value = old;
   $('#pos-product-grid').innerHTML = visibleProducts.length ? visibleProducts.map(product => {
     const stock = Number(locationInventory[product.sku]) || 0;
+    const stockMinimum = Number(product.minStock) || 0;
+    const availabilityMode = product.availabilityMode || 'en_sede';
+    const stockState = availabilityMode === 'bajo_pedido'
+      ? 'on-order'
+      : stock < 1
+        ? 'out'
+        : stockMinimum > 0 && stock <= stockMinimum
+          ? 'low'
+          : 'available';
     const price = Number($('#pos-type').value === 'Mayorista' ? product.wholesale : product.retail) || 0;
     const image = product.image
       ? `<img src="${esc(product.image)}" alt="" loading="lazy">`
       : `<span aria-hidden="true">${esc(String(product.name || product.sku).slice(0, 2).toLocaleUpperCase('es'))}</span>`;
     const details = [product.brand, product.puffs ? `${product.puffs} puffs` : '', product.abvOrVolume].filter(Boolean).join(' · ');
-    return `<article class="pos-product-card ${stock < 1 ? 'out-of-stock' : ''}">
-      <div class="pos-product-photo">${image}<span class="pos-product-stock ${stock < 1 ? 'out' : stock <= 3 ? 'low' : ''}">${stock < 1 ? 'Agotado' : `${stock} en sede`}</span></div>
+    const stockLabel = stockState === 'on-order'
+      ? 'Bajo pedido'
+      : stockState === 'out'
+        ? 'Agotado'
+        : stockState === 'low'
+          ? `Stock bajo · ${stock} en sede`
+          : `${stock} en sede`;
+    return `<article class="pos-product-card ${stockState === 'out' ? 'out-of-stock' : ''}">
+      <div class="pos-product-photo">${image}<span class="pos-product-stock ${stockState}">${stockLabel}</span></div>
       <div class="pos-product-copy"><h3>${esc(product.name)}</h3><p>${esc(details || product.category || 'Producto')}</p>
-        <div class="pos-product-buy"><strong>${money(price)}</strong><button type="button" data-pos-add-product="${esc(product.sku)}" aria-label="Agregar ${esc(product.name)}" ${stock < 1 ? 'disabled' : ''}>+</button></div>
+        <div class="pos-product-buy"><strong>${money(price)}</strong><button type="button" data-pos-add-product="${esc(product.sku)}" aria-label="Agregar ${esc(product.name)}" ${stockState === 'out' ? 'disabled' : ''}>+</button></div>
       </div>
     </article>`;
   }).join('') : `<div class="pos-empty-results"><strong>${query ? 'Sin coincidencias' : 'No hay productos para vender'}</strong><span>${query ? 'Prueba con otro nombre, SKU o categoría.' : 'Revisa la sede de despacho o el estado del inventario.'}</span></div>`;
@@ -753,14 +848,18 @@ function variantsFor(product) {
   return String(product.variants || '').split(',').map(value => value.trim()).filter(Boolean);
 }
 function addPosProduct(sku) {
-  const product = currentData().products.find(item => item.sku === sku && item.status === 'Activo');
+  const product = currentData().products.find(item =>
+    item.sku === sku && item.status === 'Activo' && item.availabilityMode !== 'descontinuado'
+  );
   if (!product) return toast('Selecciona un producto activo.');
   const available = Number(currentData().locationInventory?.[state.fulfillmentLocationId]?.[product.sku]) || 0;
-  if (available < 1) return toast('Este producto no tiene existencias en la sede de despacho seleccionada.');
+  if (available < 1 && product.availabilityMode !== 'bajo_pedido') {
+    return toast('Este producto no tiene existencias en la sede de despacho seleccionada.');
+  }
   const variant = variantsFor(product)[0] || 'Estándar';
   const existing = state.posItems.find(item => item.sku === product.sku && item.variant === variant);
   if (existing) {
-    if (existing.quantity >= available) return toast('No hay suficiente stock en la sede de despacho.');
+    if (product.availabilityMode !== 'bajo_pedido' && existing.quantity >= available) return toast('No hay suficiente stock en la sede de despacho.');
     existing.quantity++;
   } else state.posItems.push({ sku: product.sku, variant, quantity: 1 });
   $('#pos-sku-entry').value = '';
@@ -1931,6 +2030,8 @@ function shareChannel(kind) {
 async function refreshData() {
   state.data = await getAdminData(state.token);
   state.demo = Boolean(state.data.demo);
+  renderReceptionOptions();
+  renderReceptionCart();
   $('#demo-alert').classList.toggle('hidden', !state.demo);
   if (!['owner', 'admin'].includes(state.data.role) && $('#tab-finances').classList.contains('active')) {
     activeTab('dashboard');
@@ -2198,8 +2299,27 @@ function showAdmin() {
   $('#onboarding-panel').classList.add('hidden');
   $('#admin-layout').classList.remove('hidden');
   $('#logout').classList.remove('hidden');
-  $('#admin-main-nav').classList.remove('hidden');
+  const operationalRole = state.data?.operationalRole || (['owner', 'admin'].includes(state.data?.role) ? 'admin' : 'cajero');
+  const isAdministrator = operationalRole === 'admin' || ['owner', 'admin'].includes(state.data?.role);
+  $('#admin-main-nav').classList.toggle('hidden', !isAdministrator);
   $('#admin-guest-actions').classList.add('hidden');
+  const allowedTabs = operationalRole === 'inventario'
+    ? new Set(['inventory'])
+    : operationalRole === 'contabilidad'
+      ? new Set(['finances'])
+      : operationalRole === 'cajero'
+        ? new Set(['pos', 'cash'])
+        : null;
+  if (allowedTabs) {
+    document.querySelectorAll('.admin-tab[data-tab]').forEach(tab => {
+      tab.closest('button')?.classList.toggle('hidden', !allowedTabs.has(tab.dataset.tab));
+    });
+    const defaultTab = operationalRole === 'inventario' ? 'inventory'
+      : operationalRole === 'contabilidad' ? 'finances'
+        : operationalRole === 'cajero' ? 'pos'
+          : 'dashboard';
+    activeTab(defaultTab);
+  }
 }
 async function loadPublicConfig(businessRegistrationRequested = false) {
   const data = await getPublicData();
@@ -2766,6 +2886,58 @@ function init() {
   $('#export-store-csv').addEventListener('click', () => exportStore('csv'));
   $('#export-store-xlsx').addEventListener('click', () => exportStore('xlsx'));
   $('#inventory-search').addEventListener('input', renderInventory);
+  $('#reception-add').addEventListener('click', addReceptionItem);
+  $('#reception-sku').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addReceptionItem();
+    }
+  });
+  $('#reception-cart-rows').addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove-reception]');
+    if (!remove) return;
+    state.receptionCart.splice(Number(remove.dataset.removeReception), 1);
+    renderReceptionCart();
+  });
+  $('#reception-clear').addEventListener('click', () => {
+    state.receptionCart = [];
+    renderReceptionCart();
+  });
+  $('#reception-confirm').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    await withBusy(button, async () => {
+      if (!state.receptionCart.length) throw new Error('Agrega productos al carrito de recepción.');
+      const locationId = $('#reception-location').value;
+      if (!locationId) throw new Error('Selecciona una sede activa.');
+      const idempotencyKey = crypto.randomUUID();
+      const receipt = await mutate({
+        action: 'recordStorePurchaseBatch',
+        receipt: {
+          locationId,
+          items: state.receptionCart.map(item => ({
+            sku: item.sku,
+            pack_count: item.packCount,
+            units_per_pack: item.unitsPerPack,
+            purchase_total: item.purchaseTotal,
+            lot_code: item.lotCode,
+            serials: item.serials
+          })),
+          supplier: $('#reception-supplier').value,
+          paymentMethod: $('#reception-payment-method').value,
+          affectStock: true,
+          recordExpense: false,
+          cashOutflow: false,
+          idempotencyKey
+        }
+      });
+      if (receipt.duplicate) throw new Error('Esta recepción ya fue registrada.');
+      state.receptionCart = [];
+      renderReceptionCart();
+      $('#reception-status').textContent = 'Recepción registrada y existencias actualizadas.';
+      await refreshData();
+      toast('Recepción registrada.');
+    });
+  });
   $('#print-barcode-labels').addEventListener('click', () => {
     state.barcodeLabelCategory = 'all';
     state.barcodeLabelQuery = '';
@@ -3066,6 +3238,23 @@ function init() {
     await withBusy(button, async () => {
       if (!state.posItems.length) throw new Error('Agrega por lo menos un producto.');
       const paymentMethod = $('#pos-method').value;
+      const manualReview = ['Tarjeta POS', 'QR', 'Transferencia', 'Nequi', 'Bancolombia'].includes(paymentMethod);
+      const voucherFile = $('#payment-voucher').files?.[0] || null;
+      const paymentReference = $('#payment-reference').value.trim();
+      if (manualReview && !paymentReference) throw new Error('Ingresa la referencia o autorización del pago.');
+      if (manualReview && !voucherFile) throw new Error('Adjunta el comprobante de pago.');
+      const storeId = currentData().config?.storeId || '';
+      const intentId = manualReview ? crypto.randomUUID() : '';
+      let voucherUpload = null;
+      if (manualReview) {
+        voucherUpload = await uploadPrivatePaymentVoucher({
+          token: state.token,
+          storeId,
+          intentId,
+          file: voucherFile,
+          reference: paymentReference
+        });
+      }
       const request = {
         action: 'sale', saleType: $('#pos-type').value, paymentMethod,
         customer: $('#pos-customer').value.trim() || 'Venta mostrador', phone: $('#pos-phone').value.trim(),
@@ -3074,12 +3263,15 @@ function init() {
         cashSessionId: state.cashSessionId,
         locationId: state.selectedLocationId,
         fulfillmentLocationId: state.fulfillmentLocationId,
-        paymentReference: $('#payment-reference').value,
+        paymentReference,
         providerProfile: $('#payment-provider-profile').value,
-        voucherUrl: $('#payment-voucher').value
+        voucherUrl: voucherUpload ? `https://private.local/payment-vouchers/${encodeURIComponent(voucherUpload.path)}` : ''
       };
       if (!state.cashSessionId) throw new Error('Abre la caja antes de registrar una venta.');
       const sale = await mutate(request);
+      if (voucherUpload?.id && sale.saleUuid) {
+        await bindPrivatePaymentVoucher({ token: state.token, voucherId: voucherUpload.id, saleId: sale.saleUuid });
+      }
       const receiptItems = request.items.map(item => {
         const product = currentData().products.find(row => row.sku === item.sku);
         const unitPrice = Number(request.saleType === 'Mayorista' ? product?.wholesale : product?.retail) || 0;

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101110">
+  <title>Mi perfil | Nico the World</title>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/perfil.js"></script>
+</head>
+<body class="profile-page">
+  <header class="entry-header">
+    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b>Nico the World</b><small>MI PERFIL</small></span></a>
+    <a class="button button-outline" href="../">Volver a la tienda →</a>
+  </header>
+  <main class="profile-shell">
+    <section class="profile-heading">
+      <div class="eyebrow">CUENTA DE CLIENTE</div>
+      <h1>Mis pedidos y datos<span class="lime-period">.</span></h1>
+      <p id="profile-status" role="status">Verificando sesión…</p>
+    </section>
+    <section class="panel-card profile-card">
+      <h2>Datos de cuenta</h2>
+      <dl><div><dt>Nombre</dt><dd id="profile-name">—</dd></div><div><dt>Correo</dt><dd id="profile-email">—</dd></div><div><dt>WhatsApp</dt><dd id="profile-phone">—</dd></div></dl>
+      <button class="button button-outline" id="profile-password-reset" type="button">Enviar enlace para cambiar contraseña</button>
+      <button class="button button-outline" id="profile-logout" type="button">Cerrar sesión</button>
+    </section>
+    <section class="panel-card profile-orders">
+      <div class="panel-title"><div><div class="eyebrow">HISTORIAL</div><h2>Mis pedidos</h2></div><button class="small-action" id="profile-refresh" type="button">Actualizar</button></div>
+      <div id="profile-orders" class="customer-orders-list"></div>
+    </section>
+  </main>
+</body>
+</html>

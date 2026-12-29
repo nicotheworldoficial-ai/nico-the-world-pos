@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101110">
+  <title>Ingreso | Nico the World</title>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/ingreso.js"></script>
+</head>
+<body class="entry-page">
+  <header class="entry-header">
+    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b>Nico the World</b><small>TIENDA · POS · MAYORISTAS</small></span></a>
+    <a class="button button-outline" href="../">Volver a la tienda →</a>
+  </header>
+  <main class="entry-shell">
+    <section class="entry-intro">
+      <div class="eyebrow">UNA CUENTA · DOS CAMINOS</div>
+      <h1>Empieza desde el acceso correcto<span class="lime-period">.</span></h1>
+      <p>Compra como cliente o administra tu negocio como empresa/cuenta hija. Cada contexto conserva sus permisos y datos separados.</p>
+      <div class="entry-benefits">
+        <article><span>01</span><h2>Cliente</h2><p>Explora la tienda, guarda tus datos, recibe pedidos y consulta tus compras.</p></article>
+        <article><span>02</span><h2>Empresa / Cuenta hija</h2><p>Accede a tu POS, equipo, inventario y catálogo mayorista autorizado.</p></article>
+      </div>
+    </section>
+    <section class="entry-access">
+      <div class="auth-mode-switch" role="group" aria-label="Acceso a la cuenta">
+        <button type="button" class="selected" data-auth-mode="login">Iniciar sesión</button>
+        <button type="button" data-auth-mode="register">Registrarse</button>
+      </div>
+      <dialog class="app-dialog account-dialog entry-account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
+        <form id="account-auth-form">
+          <div class="account-seasonal-ribbon hidden" id="account-seasonal-ribbon" aria-live="polite"></div>
+          <div class="dialog-heading"><div><div class="eyebrow">CUENTA · <span>Nico the World</span></div><h2 id="account-dialog-title">Inicia sesión</h2></div></div>
+          <div class="register-type-switch hidden" data-account-register-only role="group" aria-label="Tipo de cuenta">
+            <button type="button" class="selected" data-register-type="person" aria-pressed="true"><strong>Cliente</strong><small>Explora y compra en la tienda</small></button>
+            <button type="button" data-register-type="business" aria-pressed="false"><strong>Negocio / Cuenta hija</strong><small>Opera tu propia tienda y recibe invitaciones</small></button>
+          </div>
+          <label data-register-person-only class="hidden">Nombre completo<input name="name" maxlength="100" autocomplete="name"></label>
+          <label data-register-person-only class="hidden">WhatsApp (opcional)<input name="phone" type="tel" inputmode="tel" maxlength="24" autocomplete="tel"></label>
+          <div data-register-person-only data-account-consent class="form-note hidden"><label><input name="consentAccepted" type="checkbox" value="true"> Acepto los términos y el aviso de privacidad.</label></div>
+          <div class="register-business-note hidden" data-register-business-only>
+            <p><b>Negocio / Cuenta hija</b> puede operar su POS y solicitar vínculo con una tienda proveedora.</p>
+            <button class="button button-outline full-button" type="button" id="register-business-continue">Continuar como Negocio →</button>
+          </div>
+          <label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label>
+          <label>Contraseña<input name="password" type="password" minlength="12" autocomplete="current-password" required><small>Mínimo 12 caracteres.</small></label>
+          <div class="dialog-actions"><button class="button button-lime" id="account-submit">Iniciar sesión</button></div>
+          <button class="text-button full-button" id="account-reset" type="button">Olvidé mi contraseña</button>
+          <p class="form-note" id="account-auth-note" role="status" aria-live="polite"></p>
+        </form>
+        <div class="account-session hidden" id="account-session-status"><p>Sesión activa como <b id="account-session-name"></b>.</p><button class="button button-outline full-button" id="account-logout" type="button">Cerrar sesión</button></div>
+      </dialog>
+    </section>
+  </main>
+  <section class="entry-about">
+    <div class="eyebrow">QUIÉNES SOMOS</div>
+    <h2>Nico the World</h2>
+    <p>Distribuidores de vapers y tecnología al por mayor y al detal. Operamos con catálogo actualizado, ventas, inventario, domicilios y seguimiento en un solo ecosistema.</p>
+  </section>
+</body>
+</html>

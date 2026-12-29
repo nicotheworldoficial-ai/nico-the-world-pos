@@ -166,6 +166,29 @@
           <div class="inventory-view active" id="inventory-items-view">
           <div class="inventory-tools"><input id="inventory-search" placeholder="Buscar por nombre, SKU, barcode o marca"><button class="button button-outline" data-open-scanner="inventory-search" type="button">Escanear ↗</button><button class="button button-outline" id="print-barcode-labels" type="button">Imprimir etiquetas EAN-13</button><button class="button button-outline" id="toggle-import">Importar CSV / Excel</button><button class="button button-outline" id="export-store-csv">Exportar CSV</button><button class="button button-outline" id="export-store-xlsx">Exportar XLSX</button></div>
           <div class="import-panel hidden" id="import-panel"><h3>Importación por lote</h3><p>Sube .csv/.xlsx o pega filas CSV. Columnas base: SKU, Nombre, Marca, Categoria, Variantes, Stock, Stock_Minimo, Imagen_URL, Precio_Proveedor, Precio_Mayorista, Precio_Detal, Precio_Sugerido_Reventa, Estado. Opcionales al final: Codigo_Barras, Puffs, ABV_Volumen, Garantia_Meses, Notas_Garantia, Serial_IMEI_Interno, Lote_Interno.</p><input type="file" id="import-file" accept=".csv,.xlsx,.xls"><textarea id="import-text" rows="4" placeholder="SKU,Nombre,Marca,Categoria,Sabores,Stock,Stock_Minimo,Imagen_URL,Costo,Mayorista,Detal,Sugerido,Estado"></textarea><button class="button button-lime" id="import-submit">Importar a Supabase</button><span id="import-status"></span></div>
+          <section class="panel-card rapid-reception" aria-labelledby="rapid-reception-title">
+            <div class="panel-title"><div><div class="eyebrow">INGRESO AMIGO · ESCÁNER / SKU</div><h2 id="rapid-reception-title">Recepción rápida por sede</h2></div><span class="form-note">Una operación confirma todo el carrito.</span></div>
+            <div class="rapid-reception-tools">
+              <label>Buscar SKU / código / nombre<input id="reception-sku" list="reception-product-options" autocomplete="off" placeholder="Escanea o escribe"></label>
+              <datalist id="reception-product-options"></datalist>
+              <button class="button button-outline" type="button" data-open-scanner="reception-sku">Escanear ↗</button>
+              <label>Sede<select id="reception-location" required></select></label>
+              <label>Presentación<select id="reception-units-per-pack"><option value="1">Unidad</option><option value="10">Caja × 10</option><option value="15">Caja × 15</option><option value="100">Caja × 100</option></select></label>
+              <label>Cantidad<input id="reception-pack-count" type="number" min="1" step="1" value="1"></label>
+              <label>Costo total del lote<input id="reception-total-cost" type="number" min="0" step="1" value="0"></label>
+              <label>Lote opcional<input id="reception-lot" maxlength="120" autocomplete="off"></label>
+              <label>Seriales / IMEI (uno por línea)<textarea id="reception-serials" rows="2" placeholder="Uno por línea"></textarea></label>
+              <button class="button button-lime" id="reception-add" type="button">Agregar al carrito</button>
+            </div>
+            <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Producto</th><th>Presentación</th><th>Unidades</th><th>Costo</th><th>Lote / seriales</th><th>Acciones</th></tr></thead><tbody id="reception-cart-rows"></tbody></table></div>
+            <div class="rapid-reception-actions">
+              <label>Proveedor<input id="reception-supplier" maxlength="120"></label>
+              <label>Forma de pago<select id="reception-payment-method"><option>Efectivo</option><option>Nequi</option><option>Bancolombia</option><option selected>Transferencia</option></select></label>
+              <button class="button button-outline" id="reception-clear" type="button">Vaciar</button>
+              <button class="button button-lime" id="reception-confirm" type="button" disabled>Confirmar recepción</button>
+            </div>
+            <p class="form-note" id="reception-status" role="status" aria-live="polite"></p>
+          </section>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Producto / SKU</th><th>Stock total</th><th>Existencias por sede</th><th>Proveedor</th><th>Mayorista</th><th>Ganancia</th><th>Margen</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="inventory-rows"></tbody></table></div>
           </div>
           <div class="inventory-view" id="inventory-stock-view">
@@ -206,7 +229,7 @@
                 <label class="pos-payment-method">Método de pago<select id="pos-method"><option value="Efectivo">Efectivo</option><option value="Tarjeta POS">Datáfono / tarjeta POS</option><option value="QR">QR</option><option value="Transferencia">Transferencia</option><option value="Nequi">Nequi</option><option value="Bancolombia">Bancolombia</option><option value="Crédito">Crédito</option></select></label>
                 <label id="payment-provider-wrap" class="hidden">Perfil del datáfono (referencia manual)<input id="payment-provider-profile" maxlength="80" placeholder="Bold · terminal tienda"></label>
                 <label id="payment-reference-wrap" class="hidden">Referencia / autorización<input id="payment-reference" maxlength="160"></label>
-                <label id="payment-voucher-wrap" class="hidden">Voucher HTTPS (opcional)<input id="payment-voucher" type="url" maxlength="1000" placeholder="https://..."></label>
+                <label id="payment-voucher-wrap" class="hidden">Comprobante privado (obligatorio para QR/transferencia)<input id="payment-voucher" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><small>Se guarda en almacenamiento privado y solo contabilidad/administración puede consultarlo.</small></label>
                 <p class="form-note" id="payment-review-note" role="status"></p>
                 <label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label>
                 <div class="pos-total"><span>Total a cobrar</span><strong id="pos-total">$0</strong></div>

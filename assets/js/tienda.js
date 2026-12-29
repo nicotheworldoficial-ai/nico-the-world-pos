@@ -148,7 +148,7 @@ function renderPurchaseAccess() {
   });
   $('#send-order').disabled = !orderAuthorization.allowed || !cartRows().length;
   $('#open-cart').classList.toggle('hidden', !orderAuthorization.authenticated || isRoot);
-  $('#welcome-dashboard').classList.toggle('hidden', orderAuthorization.authenticated);
+  $('#welcome-dashboard')?.classList.toggle('hidden', orderAuthorization.authenticated);
   renderCustomerProfile();
 }
 async function refreshOrderAccess() {
@@ -215,7 +215,8 @@ function renderProducts() {
     ? seasonal.activePromotions.map(promotion => promotion.productSku).filter(Boolean)
     : []);
   $('#products').dataset.storeLayout = config.storeLayout || 'cards';
-  $('#welcome-product-count').textContent = String(products.length);
+  const welcomeProductCount = $('#welcome-product-count');
+  if (welcomeProductCount) welcomeProductCount.textContent = String(products.length);
   const previousChoices = new Map([...$('#products').querySelectorAll('.product-card')].map(card => [
     card.dataset.sku,
     {
@@ -512,6 +513,7 @@ function initCustomerMap() {
   }
 }
 function renderPublicProfile() {
+  if (!$('#about-store')) return;
   $('#about-store-name').textContent = config.storeName || 'Nuestra tienda';
   $('#about-store-description').textContent = config.businessDescription || '';
   $('#about-store-description').classList.toggle('hidden', !config.businessDescription);
@@ -602,6 +604,7 @@ function renderCustomerOrders(orders) {
 }
 async function loadCustomerOrders() {
   const section = $('#customer-orders-section');
+  if (!section) return;
   const token = orderToken();
   if (!token) {
     section.classList.add('hidden');
@@ -1137,9 +1140,12 @@ function applyStoreBrand() {
     } catch { /* An unset or invalid hero URL keeps the default illustration. */ }
   }
   const homeContent = normalizePublicHomeContent(config.publicHomeContent);
-  $('#public-home-features').innerHTML = homeContent.features.map((feature, index) =>
-    `<article class="platform-feature-card"><span aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><h3>${esc(feature.title)}</h3><p>${esc(feature.description)}</p></article>`
-  ).join('');
+  const publicHomeFeatures = $('#public-home-features');
+  if (publicHomeFeatures) {
+    publicHomeFeatures.innerHTML = homeContent.features.map((feature, index) =>
+      `<article class="platform-feature-card"><span aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><h3>${esc(feature.title)}</h3><p>${esc(feature.description)}</p></article>`
+    ).join('');
+  }
   const homeCta = $('#store-hero-cta');
   homeCta.textContent = homeContent.ctaLabel;
   homeCta.dataset.action = homeContent.ctaAction;
@@ -1231,8 +1237,8 @@ function init() {
   );
   $('#order-payment-method').addEventListener('change', renderPayment);
   $('#use-location').addEventListener('click', requestCustomerLocation);
-  $('#refresh-customer-orders').addEventListener('click', loadCustomerOrders);
-  $('#customer-orders-list').addEventListener('click', event => {
+  $('#refresh-customer-orders')?.addEventListener('click', loadCustomerOrders);
+  $('#customer-orders-list')?.addEventListener('click', event => {
     const button = event.target.closest('[data-stop-customer-location]');
     if (button) void stopCustomerLocationSharing(button.dataset.stopCustomerLocation, orderToken());
   });
