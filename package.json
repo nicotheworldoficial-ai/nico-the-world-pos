@@ -1,0 +1,7 @@
+{
+  "name": "nico-the-world-pos",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}
