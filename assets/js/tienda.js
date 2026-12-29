@@ -191,21 +191,11 @@ function filteredProducts() {
   const query = $('#search').value.trim().toLocaleLowerCase('es');
   return products.filter(product => {
     const text = `${product.name} ${product.brand} ${product.category} ${product.variants} ${product.sku}`.toLocaleLowerCase('es');
-    return text.includes(query) && (!$('#category').value || product.category === $('#category').value) && (!$('#brand').value || product.brand === $('#brand').value);
+    return text.includes(query);
   });
 }
 function renderFilters() {
-  const selectedCategory = $('#category').value;
-  const selectedBrand = $('#brand').value;
-  const categories = [...new Set(products.map(product => product.category).filter(Boolean))].sort();
-  const brands = [...new Set(products.map(product => product.brand).filter(Boolean))].sort();
-  $('#category').innerHTML = '<option value="">Todas</option>' + categories.map(value => `<option>${esc(value)}</option>`).join('');
-  $('#brand').innerHTML = '<option value="">Todas</option>' + brands.map(value => `<option>${esc(value)}</option>`).join('');
-  $('#category').value = categories.includes(selectedCategory) ? selectedCategory : '';
-  $('#brand').value = brands.includes(selectedBrand) ? selectedBrand : '';
-  $('#category-pills').innerHTML = [['', 'Todas'], ...categories.map(value => [value, value])].map(([value, label]) =>
-    `<button class="category-pill ${value === $('#category').value ? 'selected' : ''}" type="button" data-category="${esc(value)}" aria-pressed="${value === $('#category').value}">${esc(label)}</button>`
-  ).join('');
+  // Search is intentionally the only storefront filter.
 }
 function renderProducts() {
   const matches = filteredProducts();
@@ -1186,26 +1176,26 @@ function init() {
   });
   window.addEventListener('ntw:customer-logout', () => {
     stopAllCustomerLocationSharing('');
-    $('#customer-orders-section').classList.add('hidden');
+    $('#customer-orders-section')?.classList.add('hidden');
     refreshOrderAccess();
   });
   $('#search').addEventListener('input', renderProducts);
-  $('#category').addEventListener('change', renderProducts);
-  $('#brand').addEventListener('change', renderProducts);
-  $('#category-pills').addEventListener('click', event => {
-    const button = event.target.closest('[data-category]');
-    if (!button) return;
-    $('#category').value = button.dataset.category;
-    document.querySelectorAll('[data-category]').forEach(item => {
-      const selected = item === button;
-      item.classList.toggle('selected', selected);
-      item.setAttribute('aria-pressed', String(selected));
-    });
-    renderProducts();
-  });
-  $('#store-price-modes').addEventListener('click', event => {
-    const button = event.target.closest('[data-price-mode]');
-    if (button) setSaleType(button.dataset.priceMode);
+  const catalogToolbar = $('#catalog-toolbar');
+  const searchToggle = $('#catalog-search-toggle');
+  const collapsedKey = 'ntw-catalog-search-collapsed';
+  let searchCollapsed = false;
+  try { searchCollapsed = localStorage.getItem(collapsedKey) === 'true'; } catch {}
+  const applySearchCollapsed = () => {
+    catalogToolbar.classList.toggle('is-collapsed', searchCollapsed);
+    searchToggle.setAttribute('aria-expanded', String(!searchCollapsed));
+    searchToggle.setAttribute('aria-label', searchCollapsed ? 'Mostrar buscador' : 'Ocultar buscador');
+    searchToggle.textContent = searchCollapsed ? '▾' : '▴';
+  };
+  applySearchCollapsed();
+  searchToggle.addEventListener('click', () => {
+    searchCollapsed = !searchCollapsed;
+    try { localStorage.setItem(collapsedKey, String(searchCollapsed)); } catch {}
+    applySearchCollapsed();
   });
   $('#store-hero-cta').addEventListener('click', event => {
     if (event.currentTarget.dataset.action !== 'login') return;

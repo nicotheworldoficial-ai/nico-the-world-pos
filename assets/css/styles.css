@@ -2349,10 +2349,11 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
 .catalog-toolbar {
   position: relative;
   z-index: 3;
-  min-height: 58px;
-  padding: 10px max(20px, calc((100% - 1320px) / 2));
+  min-height: 50px;
+  padding: 8px max(20px, calc((100% - 1320px) / 2));
   display: grid;
-  grid-template-columns: minmax(260px,1fr) minmax(150px,.55fr) minmax(150px,.55fr) auto;
+  grid-template-columns: minmax(220px,360px) auto;
+  justify-content: end;
   gap: 9px;
   align-items: center;
   border-bottom: 1px solid var(--line);
@@ -2386,6 +2387,22 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
   color: var(--text);
   font: 11px var(--sans);
 }
+.catalog-search-toggle {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--brand-accent);
+  font: 16px var(--sans);
+  transition: transform .18s, background .18s;
+}
+.catalog-toolbar.is-collapsed .catalog-search { display: none; }
+.catalog-toolbar.is-collapsed { grid-template-columns: auto; }
+.catalog-toolbar.is-collapsed .catalog-search-toggle { transform: rotate(180deg); }
+.catalog-search-toggle:hover { background: color-mix(in srgb, var(--panel2) 92%, transparent); }
 .catalog-select select {
   cursor: pointer;
   color-scheme: dark;
@@ -2413,9 +2430,9 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
   background: var(--brand-accent);
   color: #111;
 }
-.catalog-products-section { padding-top: 34px; }
-.catalog-products-heading { margin-bottom: 12px; }
-.catalog-products-heading h2 { margin-top: 4px; }
+.catalog-products-section { padding-top: 18px; }
+.catalog-products-meta { min-height: 18px; margin: 0 0 10px; display: flex; justify-content: flex-end; }
+.catalog-products-meta p { margin: 0; color: var(--muted); font: 9px var(--mono); letter-spacing: .06em; }
 .purchase-access-note {
   min-height: 34px;
   margin: 0 0 14px;
@@ -2433,14 +2450,10 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
 @media(max-width:760px){
   .catalog-toolbar {
     padding: 9px 4%;
-    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    grid-template-columns: minmax(0,1fr) auto;
   }
-  .catalog-search { grid-column: 1 / -1; }
-  .catalog-toolbar-prices { justify-self: stretch; justify-content: center; }
-  .catalog-toolbar-prices button { flex: 1; }
   .catalog-products-section { padding-top: 24px; }
-  .catalog-products-heading { align-items: end; }
-  .purchase-access-note { align-items: flex-start; flex-direction: column; }
+  .catalog-products-meta { justify-content: flex-start; }
 }
 
 .entry-page {

@@ -25,15 +25,9 @@
     </div>
     <button class="cart-button hidden" id="open-cart" aria-label="Abrir carrito de compras">Carrito de compras <span class="hidden" id="cart-count">0</span> <b>↗</b></button>
   </header>
-  <section class="catalog-toolbar" aria-label="Buscar y filtrar productos">
-    <label class="catalog-search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Busca producto, marca o sabor…" autocomplete="off" aria-label="Buscar producto, marca o sabor"></label>
-    <label class="catalog-select">Marca<select id="brand"><option value="">Todas</option></select></label>
-    <label class="catalog-select">Categorías<select id="category"><option value="">Todas</option></select></label>
-    <div class="catalog-toolbar-prices" id="store-price-modes" role="group" aria-label="Mostrar precios">
-      <button class="selected" type="button" data-price-mode="Detal" aria-pressed="true">Al detal</button>
-      <button type="button" data-price-mode="Mayorista" aria-pressed="false">Mayorista</button>
-    </div>
-    <div class="category-pills visually-hidden" id="category-pills" role="group" aria-label="Filtrar por categoría"></div>
+  <section class="catalog-toolbar" id="catalog-toolbar" aria-label="Buscar productos">
+    <label class="catalog-search" id="catalog-search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Busca producto, marca o sabor…" autocomplete="off" aria-label="Buscar producto, marca o sabor"></label>
+    <button class="catalog-search-toggle" id="catalog-search-toggle" type="button" aria-controls="catalog-search-wrap" aria-expanded="true" aria-label="Ocultar buscador">▴</button>
   </section>
   <main>
     <section class="hero">
@@ -55,8 +49,7 @@
       <div class="promotion-grid" id="store-promotions"></div>
     </section>
     <section class="section-shell catalog-products-section" id="productos">
-      <div class="section-heading catalog-products-heading"><div><div class="eyebrow" id="store-products-label">SELECCIÓN NTW</div><h2>Explora productos<span class="lime-period">.</span></h2></div><p id="product-count">Cargando catálogo…</p></div>
-      <div class="purchase-access-note hidden" id="purchase-access-note" role="status"><span id="purchase-access-message"></span><button class="small-action" id="purchase-access-action" type="button">Iniciar sesión</button></div>
+      <div class="catalog-products-meta"><p id="product-count">Cargando catálogo…</p></div>
       <div class="product-grid" id="products"></div>
       <div class="empty-state hidden" id="empty"><b>◌</b><h3>No hay productos para mostrar</h3><p>Prueba otra búsqueda o vuelve más tarde.</p></div>
     </section>
