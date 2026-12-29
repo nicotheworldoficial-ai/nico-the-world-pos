@@ -1,4 +1,4 @@
-import { postAction } from './api.js?v=20261228r10';
+import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261228r10';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -104,6 +104,21 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     dialog.querySelector('[name="email"]').focus();
   }
 
+  getPlatformSubscriptionSettings().then(settings => {
+    window.__ntwSubscriptionSettings = settings;
+    const money = value => new Intl.NumberFormat('es-CO', {
+      style: 'currency',
+      currency: settings.currency || 'COP',
+      maximumFractionDigits: 0
+    }).format(Number(value) || 0);
+    const monthly = $('#monthly-plan-price');
+    const annual = $('#annual-plan-price');
+    const trial = $('#trial-plan-note');
+    if (monthly) monthly.textContent = `${money(settings.monthlyPrice)} / mes`;
+    if (annual) annual.textContent = `${money(settings.annualPrice)} / año`;
+    if (trial) trial.textContent = `Incluye ${settings.trialDays} días de prueba al vincular un medio de pago.`;
+  }).catch(() => {});
+
   const accountForm = $('#account-auth-form');
   if (accountForm) {
     document.querySelectorAll('[data-account-action]').forEach(button => {
@@ -145,7 +160,9 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       const businessPhone = form.elements.businessPhone?.value.trim() || '';
       const businessAddress = form.elements.businessAddress?.value.trim() || '';
       const email = form.elements.email?.value.trim() || '';
+      const billingCycle = form.elements.billingCycle?.value || 'monthly';
       params.set('plan', plan);
+      params.set('billing', billingCycle);
       if (businessName) params.set('negocio', businessName);
       if (taxIdType) params.set('tipo_documento', taxIdType);
       if (taxId) params.set('documento', taxId);
@@ -157,9 +174,28 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         if (note) note.textContent = 'Completa nombre del negocio, identificación, WhatsApp y dirección de sede.';
         return;
       }
+      if (plan === 'pro') {
+        document.querySelector('#register-business-continue')?.classList.add('hidden');
+        const stage = document.querySelector('#business-payment-stage');
+        if (stage) stage.classList.remove('hidden');
+        const summary = document.querySelector('#business-payment-summary');
+        if (summary) {
+          const settings = window.__ntwSubscriptionSettings || { monthlyPrice: 49000, annualPrice: 490000, trialDays: 14 };
+          const price = billingCycle === 'annual' ? settings.annualPrice : settings.monthlyPrice;
+          const money = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(price);
+          summary.textContent = `${billingCycle === 'annual' ? 'Plan anual' : 'Plan mensual'} Pro · ${money}. Se activa después de confirmar el proveedor de pagos y mantener ${settings.trialDays} días de prueba vinculados.`;
+        }
+        return;
+      }
       location.assign(`${adminHref}?${params}`);
     };
     $('#register-business-continue')?.addEventListener('click', continueBusinessRegistration);
+    $('#business-payment-standard')?.addEventListener('click', () => {
+      const next = new URLSearchParams(location.search).get('next');
+      const params = new URLSearchParams({ registro: 'negocio', ecosistema: storeSlug, plan: 'standard' });
+      if (next) params.set('next', next);
+      location.assign(`${adminHref}?${params}`);
+    });
     document.querySelectorAll('[data-auth-mode]').forEach(button => {
       button.addEventListener('click', () => setAuthMode(button.dataset.authMode));
     });

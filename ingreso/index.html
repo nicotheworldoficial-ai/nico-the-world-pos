@@ -46,6 +46,12 @@
               <label><input type="radio" name="requestedPlan" value="standard" checked><strong>Estándar</strong><small>POS, inventario básico, caja, tienda pública y factura simple.</small></label>
               <label><input type="radio" name="requestedPlan" value="pro"><strong>Pro</strong><small>Multi-sede, equipo, domicilios por franjas, reportes y garantías avanzadas.</small></label>
             </fieldset>
+            <fieldset class="business-billing-picker">
+              <legend>Facturación Pro</legend>
+              <label><input type="radio" name="billingCycle" value="monthly" checked><strong id="monthly-plan-price">$49.000 / mes</strong></label>
+              <label><input type="radio" name="billingCycle" value="annual"><strong id="annual-plan-price">$490.000 / año</strong></label>
+              <small id="trial-plan-note">Incluye 14 días de prueba al vincular un medio de pago.</small>
+            </fieldset>
             <div class="business-registration-fields">
               <label>Nombre del negocio<input name="businessName" maxlength="100"></label>
               <label>Identificación fiscal<select name="taxIdType"><option value="nit">NIT</option><option value="cedula">Cédula</option></select></label>
@@ -55,6 +61,13 @@
             </div>
             <button class="button button-outline full-button" type="button" id="register-business-continue">Continuar como Negocio →</button>
           </div>
+          <section class="business-payment-stage hidden" id="business-payment-stage" aria-labelledby="business-payment-title">
+            <div class="eyebrow">PASO 3 · ACTIVACIÓN PRO</div>
+            <h3 id="business-payment-title">Completa el pago seguro</h3>
+            <p id="business-payment-summary">La pasarela aún no está conectada. No se cobrará ni se activará Pro hasta confirmar el proveedor de pagos.</p>
+            <button class="button button-lime full-button" type="button" id="business-payment-continue" disabled>Continuar con pasarela segura</button>
+            <button class="text-button full-button" type="button" id="business-payment-standard">Continuar en Estándar sin pagar</button>
+          </section>
           <label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label>
           <label>Contraseña<input name="password" type="password" minlength="12" autocomplete="current-password" required><small>Mínimo 12 caracteres.</small></label>
           <div class="dialog-actions"><button class="button button-lime" id="account-submit">Iniciar sesión</button></div>

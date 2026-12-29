@@ -1,8 +1,8 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r8';
-import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r8';
-import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r8';
-import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r8';
-import { loadStoreTheme } from './store-theme.js?v=20261228r8';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r12';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
+import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
+import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
+import { loadStoreTheme } from './store-theme.js?v=20261228r12';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -523,6 +523,34 @@ function renderDashboard() {
       node.dataset.originalValue = node.dataset.originalValue || node.textContent;
       node.textContent = '••••••';
     });
+  }
+}
+async function renderSubscriptionStatus() {
+  const panel = $('#subscription-status-panel');
+  if (!panel) return;
+  const data = currentData();
+  const isMaster = data.masterAccount === true;
+  panel.classList.toggle('hidden', !isMaster);
+  if (!isMaster) return;
+  try {
+    const settings = await getPlatformSubscriptionSettings();
+    $('#subscription-plan-name').textContent = data.plan === 'pro' ? 'Pro permanente' : 'Estándar';
+    $('#subscription-billing-cycle').textContent = data.billingCycle === 'annual'
+      ? `Anual · ${money(settings.annualPrice)}`
+      : data.billingCycle === 'monthly'
+        ? `Mensual · ${money(settings.monthlyPrice)}`
+        : 'No configurado';
+    $('#subscription-period-end').textContent = data.currentPeriodEnd
+      ? fmtDate(data.currentPeriodEnd)
+      : data.planExpiresAt ? fmtDate(data.planExpiresAt) : 'Sin vencimiento';
+    $('#subscription-trial-grace').textContent = data.trialEndsAt
+      ? `Prueba hasta ${fmtDate(data.trialEndsAt)}`
+      : data.graceUntil ? `Gracia hasta ${fmtDate(data.graceUntil)}`
+        : `${settings.trialDays} días prueba · ${settings.graceDays} días gracia`;
+    $('#subscription-plan-status').textContent = data.planStatus || 'active';
+    $('#subscription-status-note').textContent = 'Los cobros reales se activan solo con un proveedor externo conectado, webhook firmado e idempotencia.';
+  } catch (error) {
+    $('#subscription-status-note').textContent = `No se pudo cargar el estado de suscripción: ${error.message}`;
   }
 }
 function stockClass(product) {
@@ -2119,6 +2147,7 @@ async function refreshData() {
     activeTab('dashboard');
   }
   renderDashboard();
+  void renderSubscriptionStatus();
   const config = state.data.config || {};
   const posType = $('#pos-type');
   if (posType) {
@@ -2314,10 +2343,16 @@ function receiptMarkup(sale) {
   const logo = config.logo
     ? `<img src="${esc(config.logo)}" alt="">`
     : `<span class="brand-mark">${esc(config.initials || 'NTW')}</span>`;
-  return `<div class="receipt-brand">${logo}<div><b>${esc(config.storeName || 'Nico the World')}</b><small>${esc(config.whatsapp || '')}</small></div></div>
-    <h3>Venta registrada ✓</h3><p><b>${esc(sale.saleId || sale.id)}</b> · ${esc(sale.customer || 'Venta mostrador')}</p>
+  const taxLabel = sale.taxIdTypeSnapshot === 'cedula' || config.taxIdType === 'cedula' ? 'Cédula' : 'NIT';
+  const taxId = sale.taxIdSnapshot || config.taxId || 'No registrado';
+  const address = sale.addressSnapshot || config.mainAddress || config.pickupAddress || '';
+  const voucherSupport = sale.paymentReferenceSnapshot
+    ? `Soporte: ${esc(sale.paymentReferenceSnapshot)} · ${esc(sale.voucherStatusSnapshot || 'sin_soporte')}`
+    : `Pago: ${esc(sale.method || '')} · ${esc(sale.paymentStatus || '')}`;
+  return `<div class="receipt-brand">${logo}<div><b>${esc(config.storeName || 'Nico the World')}</b><small>${taxLabel}: ${esc(taxId)} · ${esc(address)}</small><small>${esc(config.whatsapp || '')}</small></div></div>
+    <h3>Venta registrada ✓</h3><p><b>Factura ${esc(sale.invoiceNumber || sale.saleId || sale.id)}</b> · ${esc(sale.customer || 'Venta mostrador')}</p>
     ${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} · ${esc(item.packLabel || 'Unidad')}${item.promoTag ? ` · ${esc(item.promoTag)}` : ''} × ${item.quantity} = ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}${item.warrantyMonthsSnapshot ? ` · Garantía ${Number(item.warrantyMonthsSnapshot)} meses` : ' · Sin garantía'}${item.warrantyNotesSnapshot ? ` (${esc(item.warrantyNotesSnapshot)})` : ''}</p>`).join('')}
-    <p><b>Total ${money(sale.total)}</b></p><p class="receipt-internal">Ganancia interna: ${money(sale.profit)}</p>
+    <p><b>Total ${money(sale.total)}</b></p><p>${voucherSupport}</p><p class="receipt-internal">Ganancia interna: ${money(sale.profit)}</p>
     <div class="receipt-actions"><button class="button button-outline" id="receipt-print">Imprimir recibo</button><button class="button button-outline" id="receipt-bridge-print">Imprimir en térmica ↗</button><button class="button button-outline" id="receipt-open-drawer">Abrir cajón ↗</button><button class="button button-outline" id="receipt-whatsapp">Enviar recibo por WhatsApp ↗</button></div>`;
 }
 function sendReceipt(sale) {

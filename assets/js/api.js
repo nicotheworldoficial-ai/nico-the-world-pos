@@ -107,7 +107,7 @@ async function supabaseStoreContext(token) {
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
-  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings', 'allow_retail_sales', 'allow_wholesale_boxes', 'show_wholesale_in_storefront'];
+  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings', 'allow_retail_sales', 'allow_wholesale_boxes', 'show_wholesale_in_storefront', 'plan_status', 'billing_cycle', 'trial_ends_at', 'current_period_end', 'grace_until', 'payment_provider_ref', 'subscription_updated_at', 'tax_id_type', 'tax_id', 'main_address'];
   const missingStoreFields = new Set();
   let stores;
   while (true) {
@@ -961,7 +961,14 @@ async function supabaseAdminData(token) {
     total: Number(row.total) || 0,
     cost: Number(row.supplier_cost_total) || 0,
     profit: Number(row.gross_profit) || 0,
-    paymentStatus: row.payment_status
+    paymentStatus: row.payment_status,
+    invoiceNumber: row.invoice_number || row.sale_number || '',
+    taxIdTypeSnapshot: row.store_tax_id_type_snapshot || '',
+    taxIdSnapshot: row.store_tax_id_snapshot || '',
+    addressSnapshot: row.store_address_snapshot || '',
+    voucherStatusSnapshot: row.voucher_status_snapshot || 'sin_soporte',
+    paymentReferenceSnapshot: row.payment_reference_snapshot || '',
+    voucherUrlSnapshot: row.voucher_url_snapshot || ''
   }));
 
   const mappedCustomers = (customers || []).map(row => ({
@@ -1020,6 +1027,9 @@ async function supabaseAdminData(token) {
     pickupLocationAvailable: context.pickupLocationAvailable,
     businessDescription: store.business_description || '',
     businessAddress: store.business_address || '',
+    taxIdType: store.tax_id_type || '',
+    taxId: store.tax_id || '',
+    mainAddress: store.main_address || '',
     businessProfileAvailable: context.businessProfileAvailable,
     currency: store.currency || 'COP',
     footer: store.footer || '',
@@ -1061,6 +1071,13 @@ async function supabaseAdminData(token) {
       : {},
     plan: isMasterAccount ? 'pro' : store.plan === 'pro' && new Date(store.plan_expires_at) > new Date() ? 'pro' : 'standard',
     planExpiresAt: store.plan_expires_at || '',
+    planStatus: isMasterAccount ? 'active' : (store.plan_status || 'standard'),
+    billingCycle: store.billing_cycle || '',
+    trialEndsAt: store.trial_ends_at || '',
+    currentPeriodEnd: store.current_period_end || '',
+    graceUntil: store.grace_until || '',
+    paymentProviderRef: store.payment_provider_ref || '',
+    subscriptionUpdatedAt: store.subscription_updated_at || '',
     masterAccount: isMasterAccount
   };
 
@@ -2716,6 +2733,25 @@ async function supabasePostAction(payload) {
 
 export async function getPublicData(tenantSlug) {
   return supabasePublicData(tenantSlug);
+}
+
+export async function getPlatformSubscriptionSettings() {
+  try {
+    const rows = await supabaseRequest('rpc/get_platform_subscription_settings', { method: 'POST', body: {} });
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    return {
+      currency: row?.currency || 'COP',
+      monthlyPrice: Number(row?.monthly_price) || 49000,
+      annualPrice: Number(row?.annual_price) || 490000,
+      trialDays: Number(row?.trial_days) || 14,
+      graceDays: Number(row?.grace_days) || 2
+    };
+  } catch (error) {
+    if (isMissingFunctionError(error, 'get_platform_subscription_settings')) {
+      return { currency: 'COP', monthlyPrice: 49000, annualPrice: 490000, trialDays: 14, graceDays: 2 };
+    }
+    throw error;
+  }
 }
 
 export async function getPublicPromotions(tenantSlug) {
