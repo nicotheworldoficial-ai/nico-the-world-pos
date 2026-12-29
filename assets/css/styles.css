@@ -2352,7 +2352,7 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
   min-height: 50px;
   padding: 8px max(20px, calc((100% - 1320px) / 2));
   display: grid;
-  grid-template-columns: minmax(220px,360px) auto;
+  grid-template-columns: minmax(220px,1fr) minmax(150px,.55fr) minmax(150px,.55fr) auto;
   justify-content: end;
   gap: 9px;
   align-items: center;
@@ -2450,8 +2450,9 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
 @media(max-width:760px){
   .catalog-toolbar {
     padding: 9px 4%;
-    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;
   }
+  .catalog-search { grid-column: 1 / -1; }
   .catalog-products-section { padding-top: 24px; }
   .catalog-products-meta { justify-content: flex-start; }
 }

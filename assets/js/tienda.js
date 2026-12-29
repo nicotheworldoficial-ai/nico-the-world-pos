@@ -1,6 +1,6 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r3';
-import { initAudienceUI } from './audience.js?v=20261228r3';
-import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r3';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r4';
+import { initAudienceUI } from './audience.js?v=20261228r4';
+import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r4';
 
 const $ = selector => document.querySelector(selector);
 let cart = {};
@@ -193,11 +193,20 @@ function filteredProducts() {
   const query = $('#search').value.trim().toLocaleLowerCase('es');
   return products.filter(product => {
     const text = `${product.name} ${product.brand} ${product.category} ${product.variants} ${product.sku}`.toLocaleLowerCase('es');
-    return text.includes(query);
+    return text.includes(query)
+      && (!$('#category').value || product.category === $('#category').value)
+      && (!$('#brand').value || product.brand === $('#brand').value);
   });
 }
 function renderFilters() {
-  // Search is intentionally the only storefront filter.
+  const selectedCategory = $('#category').value;
+  const selectedBrand = $('#brand').value;
+  const categories = [...new Set(products.map(product => product.category).filter(Boolean))].sort();
+  const brands = [...new Set(products.map(product => product.brand).filter(Boolean))].sort();
+  $('#category').innerHTML = '<option value="">Todas</option>' + categories.map(value => `<option>${esc(value)}</option>`).join('');
+  $('#brand').innerHTML = '<option value="">Todas</option>' + brands.map(value => `<option>${esc(value)}</option>`).join('');
+  $('#category').value = categories.includes(selectedCategory) ? selectedCategory : '';
+  $('#brand').value = brands.includes(selectedBrand) ? selectedBrand : '';
 }
 function renderProducts() {
   const matches = filteredProducts();
@@ -217,8 +226,10 @@ function renderProducts() {
       unitsPerPack: Number($('.pack-choice', card)?.value) || 1
     }
   ]));
-  $('#product-count').textContent = `${matches.length} PRODUCTO${matches.length === 1 ? '' : 'S'} DISPONIBLE${matches.length === 1 ? '' : 'S'}`;
-  $('#empty').classList.toggle('hidden', matches.length > 0);
+  const productCount = $('#product-count');
+  if (productCount) productCount.textContent = `${matches.length} PRODUCTO${matches.length === 1 ? '' : 'S'} DISPONIBLE${matches.length === 1 ? '' : 'S'}`;
+  const emptyState = $('#empty');
+  if (emptyState) emptyState.classList.toggle('hidden', matches.length > 0);
   $('#products').innerHTML = matches.map(product => {
     const stockState = product.stock <= 0 ? 'out' : product.stock <= product.minStock ? 'low' : '';
     const stockText = product.stock <= 0 ? 'Agotado' : `${product.stock} disponibles`;
@@ -1183,6 +1194,8 @@ function init() {
     refreshOrderAccess();
   });
   $('#search')?.addEventListener('input', renderProducts);
+  $('#brand')?.addEventListener('change', renderProducts);
+  $('#category')?.addEventListener('change', renderProducts);
   const catalogToolbar = $('#catalog-toolbar');
   const searchToggle = $('#catalog-search-toggle');
   const collapsedKey = 'ntw-catalog-search-collapsed';
@@ -1398,10 +1411,14 @@ function init() {
       if (orderToken()) loadCustomerOrders();
     });
   }).catch(error => {
-    $('#product-count').textContent = 'CATÁLOGO NO DISPONIBLE';
-    $('#empty').classList.remove('hidden');
-    $('#empty h3').textContent = 'No se pudo cargar el inventario';
-    $('#empty p').textContent = error.message;
+    const productCount = $('#product-count');
+    if (productCount) productCount.textContent = 'CATÁLOGO NO DISPONIBLE';
+    const emptyState = $('#empty');
+    if (emptyState) emptyState.classList.remove('hidden');
+    const emptyTitle = $('#empty h3');
+    if (emptyTitle) emptyTitle.textContent = 'No se pudo cargar el inventario';
+    const emptyText = $('#empty p');
+    if (emptyText) emptyText.textContent = error.message;
     toast(error.message);
   });
   window.setInterval(async () => {
