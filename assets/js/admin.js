@@ -1,8 +1,8 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r7';
-import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r7';
-import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r7';
-import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r7';
-import { loadStoreTheme } from './store-theme.js?v=20261228r7';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r8';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r8';
+import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r8';
+import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r8';
+import { loadStoreTheme } from './store-theme.js?v=20261228r8';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -1531,6 +1531,39 @@ function setPickupMapPin(latitude, longitude, pan = true) {
   } else pickupMapMarker.setLatLng(coordinates);
   if (pan) pickupMap.setView(coordinates, Math.max(pickupMap.getZoom(), 14));
 }
+function renderDeliveryCoverageLayer(L) {
+  if (!pickupMap) return;
+  if (pickupMap.coverageLayer) pickupMap.removeLayer(pickupMap.coverageLayer);
+  const zones = currentData().deliveryZones || [];
+  const form = $('#pickup-point-form');
+  const fallbackLat = Number(form?.elements.latitude?.value);
+  const fallbackLng = Number(form?.elements.longitude?.value);
+  const layers = [];
+  zones.filter(zone => zone.active).forEach(zone => {
+    const color = /^#[0-9a-f]{6}$/i.test(zone.color || '') ? zone.color : (zone.excluded ? '#ef4444' : '#22c55e');
+    if (zone.polygonGeoJson) {
+      try {
+        const polygon = L.geoJSON(zone.polygonGeoJson, {
+          style: { color, weight: 2, fillColor: color, fillOpacity: zone.excluded ? 0.28 : 0.14 }
+        }).bindTooltip(`${zone.name} · ${money(zone.referencePrice)}${zone.excluded ? ' · Sin cobertura' : ''}`);
+        layers.push(polygon);
+      } catch {}
+      return;
+    }
+    const lat = zone.centerLat == null ? (Number.isFinite(fallbackLat) ? fallbackLat : null) : zone.centerLat;
+    const lng = zone.centerLng == null ? (Number.isFinite(fallbackLng) ? fallbackLng : null) : zone.centerLng;
+    if (lat == null || lng == null || Number(zone.radiusKm) <= 0) return;
+    const circle = L.circle([lat, lng], {
+      radius: Number(zone.radiusKm) * 1000,
+      color,
+      weight: 2,
+      fillColor: color,
+      fillOpacity: zone.excluded ? 0.28 : 0.12
+    }).bindTooltip(`${zone.name} · ${money(zone.referencePrice)}${zone.excluded ? ' · Sin cobertura' : ''}`);
+    layers.push(circle);
+  });
+  if (layers.length) pickupMap.coverageLayer = L.featureGroup(layers).addTo(pickupMap);
+}
 async function setupPickupMap() {
   const status = $('#pickup-map-status');
   try {
@@ -1552,6 +1585,7 @@ async function setupPickupMap() {
     if (form.elements.latitude.value && form.elements.longitude.value) {
       setPickupMapPin(form.elements.latitude.value, form.elements.longitude.value);
     }
+    renderDeliveryCoverageLayer(L);
     window.setTimeout(() => pickupMap?.invalidateSize(), 50);
     status.textContent = 'Toca el mapa para ubicar la sede o arrastra el pin para ajustar.';
   } catch (error) {
@@ -1632,7 +1666,7 @@ function openPromotion(promotion) {
 }
 function renderDeliveryZones() {
   $('#zone-rows').innerHTML = (currentData().deliveryZones || []).map(zone =>
-    `<tr><td><b>${esc(zone.name)}</b></td><td>${money(zone.referencePrice)}</td><td>${Number(zone.distanceRatePerKm) > 0 ? `${money(zone.distanceRatePerKm)} / km · ${Number(zone.includedDistanceKm) || 0} km incluidos` : 'Sin recargo por distancia'}</td><td>${esc(zone.description || 'Sujeto a confirmación')}</td><td><span class="status-pill ${zone.active ? '' : 'hidden-status'}">${zone.active ? 'Activa' : 'Pausada'}</span></td><td><div class="row-actions"><button class="small-action" data-edit-zone="${esc(zone.id)}">Editar</button><button class="small-action" data-toggle-zone="${esc(zone.id)}">${zone.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
+    `<tr><td><b>${esc(zone.name)}</b><small>${zone.coverageType === 'excluded' ? 'Sin cobertura' : zone.coverageType === 'corridor' ? 'Corredor / congestión' : 'Franja por distancia'}</small></td><td><span class="coverage-color-dot" style="--coverage-color:${esc(zone.color || '#22c55e')}"></span><b>${money(zone.referencePrice)}</b></td><td>${Number(zone.distanceRatePerKm) > 0 ? `${money(zone.distanceRatePerKm)} / km · ${Number(zone.includedDistanceKm) || 0} km incluidos` : 'Sin recargo por distancia'}<small>Radio ${Number(zone.radiusKm) || 0} km · ajuste ${money(zone.courierAdjustment || 0)}</small></td><td>${esc(zone.description || 'Sujeto a confirmación')}</td><td><span class="status-pill ${zone.active ? '' : 'hidden-status'}">${zone.active ? 'Activa' : 'Pausada'}</span>${zone.excluded ? '<small>Zona roja · excluida</small>' : ''}</td><td><div class="row-actions"><button class="small-action" data-edit-zone="${esc(zone.id)}">Editar</button><button class="small-action" data-toggle-zone="${esc(zone.id)}">${zone.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
   ).join('') || '<tr><td colspan="6">No hay zonas configuradas.</td></tr>';
 }
 function renderCouriers() {
@@ -3735,6 +3769,35 @@ function init() {
       });
     }
   });
+  $('#apply-coverage-presets').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    await withBusy(button, async () => {
+      const point = (currentData().pickupPoints || []).find(item => item.isDefault) || (currentData().pickupPoints || []).find(item => item.active);
+      const centerLat = point?.latitude ?? '';
+      const centerLng = point?.longitude ?? '';
+      const presets = [
+        { name:'Zona restringida', referencePrice:0, coverageType:'excluded', priority:1, radiusKm:0, color:'#ef4444', excluded:true, description:'Sin cobertura. Definir polígonos o corredores excluidos por seguridad.' },
+        { name:'Cobertura cercana', referencePrice:8000, coverageType:'distance', priority:400, radiusKm:3, color:'#22c55e', excluded:false, description:'Cobertura rápida desde la sede principal.' },
+        { name:'Cobertura media', referencePrice:12000, coverageType:'distance', priority:300, radiusKm:8, color:'#38bdf8', excluded:false, description:'Corredores intermedios y cobertura estándar.' },
+        { name:'Centro de Cali / alta congestión', referencePrice:15000, coverageType:'corridor', priority:200, radiusKm:4, color:'#f59e0b', excluded:false, description:'Tarifa fija por congestión, peatonalización y horas pico.' },
+        { name:'Afueras / municipios', referencePrice:20000, coverageType:'distance', priority:100, radiusKm:25, color:'#fb7185', excluded:false, description:'Jamundí, Palmira, oeste y sectores intermunicipales.' }
+      ];
+      for (const preset of presets) {
+        await mutate({ action:'saveDeliveryZone', zone:{
+          ...preset,
+          includedDistanceKm:0,
+          distanceRatePerKm:0,
+          centerLat,
+          centerLng,
+          courierAdjustment:0,
+          polygonGeoJson:null,
+          active:true
+        } });
+      }
+      await refreshData();
+      toast('Tarifas estándar de cobertura aplicadas.');
+    });
+  });
   $('#zone-form').addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -3746,6 +3809,17 @@ function init() {
         referencePrice: Number(fields.referencePrice),
         includedDistanceKm: Number(fields.includedDistanceKm) || 0,
         distanceRatePerKm: Number(fields.distanceRatePerKm) || 0,
+        coverageType: fields.coverageType,
+        priority: Number(fields.priority) || 100,
+        radiusKm: Number(fields.radiusKm) || 0,
+        centerLat: fields.centerLat,
+        centerLng: fields.centerLng,
+        polygonGeoJson: fields.polygonGeoJson.trim() ? (() => {
+          try { return JSON.parse(fields.polygonGeoJson); } catch { throw new Error('El polígono GeoJSON no tiene formato JSON válido.'); }
+        })() : null,
+        color: fields.color || '#22c55e',
+        excluded: form.elements.excluded.checked,
+        courierAdjustment: Number(fields.courierAdjustment) || 0,
         description: fields.description.trim(),
         active: form.elements.active.checked
       } });
@@ -3770,6 +3844,15 @@ function init() {
       form.elements.referencePrice.value = zone.referencePrice;
       form.elements.includedDistanceKm.value = zone.includedDistanceKm || 0;
       form.elements.distanceRatePerKm.value = zone.distanceRatePerKm || 0;
+      form.elements.coverageType.value = zone.coverageType || 'distance';
+      form.elements.priority.value = zone.priority || 100;
+      form.elements.radiusKm.value = zone.radiusKm || 0;
+      form.elements.centerLat.value = zone.centerLat ?? '';
+      form.elements.centerLng.value = zone.centerLng ?? '';
+      form.elements.color.value = /^#[0-9a-f]{6}$/i.test(zone.color || '') ? zone.color : '#22c55e';
+      form.elements.courierAdjustment.value = zone.courierAdjustment || 0;
+      form.elements.polygonGeoJson.value = zone.polygonGeoJson ? JSON.stringify(zone.polygonGeoJson) : '';
+      form.elements.excluded.checked = zone.excluded === true;
       form.elements.description.value = zone.description;
       form.elements.active.checked = zone.active;
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });

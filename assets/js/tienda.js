@@ -1,6 +1,6 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r4';
-import { initAudienceUI } from './audience.js?v=20261228r4';
-import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r4';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r8';
+import { initAudienceUI } from './audience.js?v=20261228r8';
+import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r8';
 
 const $ = selector => document.querySelector(selector);
 let cart = {};
@@ -431,6 +431,44 @@ function renderPickupPoints() {
   else select.value = activePoints.find(point => point.isDefault)?.id || activePoints[0]?.id || '';
   updateDeliveryFields();
 }
+function haversineKm(originLat, originLng, targetLat, targetLng) {
+  const toRadians = degrees => degrees * Math.PI / 180;
+  const latitudeDelta = toRadians(targetLat - originLat);
+  const longitudeDelta = toRadians(targetLng - originLng);
+  const haversine = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(toRadians(originLat))
+      * Math.cos(toRadians(targetLat))
+      * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, haversine)));
+}
+function pointInGeoJsonPolygon(lat, lng, polygon) {
+  if (!polygon || polygon.type !== 'Polygon' || !Array.isArray(polygon.coordinates?.[0])) return false;
+  const ring = polygon.coordinates[0];
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1];
+    const xj = ring[j][0], yj = ring[j][1];
+    const intersects = ((yi > lat) !== (yj > lat))
+      && (lng < (xj - xi) * (lat - yi) / ((yj - yi) || Number.EPSILON) + xi);
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+function coverageMatchForLocation(lat, lng) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const zones = (deliveryZones || []).filter(zone => zone.active);
+  const matches = zones.filter(zone => {
+    if (zone.polygonGeoJson) return pointInGeoJsonPolygon(lat, lng, zone.polygonGeoJson);
+    if (zone.centerLat != null && zone.centerLng != null && Number(zone.radiusKm) > 0) {
+      return haversineKm(zone.centerLat, zone.centerLng, lat, lng) <= Number(zone.radiusKm);
+    }
+    return false;
+  });
+  return matches.sort((a, b) => {
+    if (a.excluded !== b.excluded) return a.excluded ? -1 : 1;
+    return (Number(a.priority) || 100) - (Number(b.priority) || 100);
+  })[0] || null;
+}
 function estimateDeliveryFee(zone) {
   if (!zone) return 0;
   let fee = Number(zone.referencePrice) || 0;
@@ -438,32 +476,40 @@ function estimateDeliveryFee(zone) {
   const originLat = point?.latitude ?? zone.pickupLat;
   const originLng = point?.longitude ?? zone.pickupLng;
   if (!customerLocation || originLat == null || originLng == null || !zone.distanceRatePerKm) return fee;
-  const toRadians = degrees => degrees * Math.PI / 180;
-  const latitudeDelta = toRadians(customerLocation.lat - originLat);
-  const longitudeDelta = toRadians(customerLocation.lng - originLng);
-  const haversine = Math.sin(latitudeDelta / 2) ** 2
-    + Math.cos(toRadians(originLat))
-      * Math.cos(toRadians(customerLocation.lat))
-      * Math.sin(longitudeDelta / 2) ** 2;
-  const distanceKm = 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, haversine)));
+  const distanceKm = haversineKm(originLat, originLng, customerLocation.lat, customerLocation.lng);
   const chargeableKm = Math.ceil(Math.max(0, distanceKm - (Number(zone.includedDistanceKm) || 0)));
   return fee + chargeableKm * Number(zone.distanceRatePerKm);
 }
 function updateDeliveryFields() {
   const isDelivery = $('#fulfillment-type').value === 'delivery';
   $('#delivery-fields').classList.toggle('hidden', !isDelivery);
-  const zone = deliveryZones.find(item => item.id === $('#delivery-zone').value);
-  const estimatedFee = estimateDeliveryFee(zone);
+  let zone = deliveryZones.find(item => item.id === $('#delivery-zone').value);
+  const coverageZone = customerLocation
+    ? coverageMatchForLocation(customerLocation.lat, customerLocation.lng)
+    : null;
+  if (coverageZone) zone = coverageZone;
+  const excluded = isDelivery && coverageZone?.excluded === true;
+  const estimatedFee = excluded ? 0 : estimateDeliveryFee(zone);
   $('#delivery-fee').textContent = money(isDelivery ? estimatedFee : 0);
   const distanceNote = zone?.distanceRatePerKm
     ? ` Incluye ${Number(zone.includedDistanceKm) || 0} km; luego ${money(zone.distanceRatePerKm)} por km iniciado.`
     : '';
   const pickup = selectedPickupPoint();
-  $('#delivery-zone-note').textContent = zone
-    ? `${zone.description ? `${zone.description} ` : ''}Tarifa estimada desde ${pickup?.label || 'el punto de recogida predeterminado'}${customerLocation ? ' y distancia GPS aproximada en línea recta' : ''}.${distanceNote} Sujeta a confirmación con el domiciliario.`
-    : 'Tarifa de referencia sujeta a confirmación con el domiciliario.';
-  if (isDelivery && !deliveryZones.length) $('#delivery-checkout-note').textContent = 'La tienda aún no tiene zonas de domicilio activas. Puedes escoger recoger en tienda.';
-  else $('#delivery-checkout-note').textContent = 'Elige una modalidad de ubicación. El GPS en vivo requiere tu consentimiento y se limita a este pedido activo.';
+  if (excluded) {
+    $('#delivery-zone-note').textContent = `Sin cobertura de domicilio en esta ubicación: ${zone.description || zone.name}.`;
+    $('#delivery-checkout-note').textContent = 'Sin cobertura en este sector. Elige recogida en sede o consulta por WhatsApp.';
+  } else {
+    $('#delivery-zone-note').textContent = zone
+      ? `${zone.description ? `${zone.description} ` : ''}Tarifa estimada desde ${pickup?.label || 'el punto de recogida predeterminado'}${customerLocation ? ' y distancia GPS aproximada en línea recta' : ''}.${distanceNote}${Number(zone.courierAdjustment) > 0 ? ` Ajuste domiciliario adicional: ${money(zone.courierAdjustment)}.` : ''} Sujeta a confirmación con el domiciliario.`
+      : 'Tarifa de referencia sujeta a confirmación con el domiciliario.';
+  }
+  if (isDelivery && !deliveryZones.length) {
+    $('#delivery-checkout-note').textContent = 'La tienda aún no tiene zonas de domicilio activas. Puedes escoger recoger en tienda.';
+  } else if (!excluded) {
+    $('#delivery-checkout-note').textContent = 'Elige una modalidad de ubicación. El GPS en vivo requiere tu consentimiento y se limita a este pedido activo.';
+  }
+  const sendOrder = $('#send-order');
+  if (sendOrder) sendOrder.disabled = excluded || (!cartRows().length);
   updateCustomerLocationMode();
 }
 function locationMode() {
@@ -502,10 +548,31 @@ function initCustomerMap() {
   const pickup = selectedPickupPoint();
   const latitude = customerLocation?.lat ?? pickup?.latitude ?? config.pickupLat ?? 3.4516;
   const longitude = customerLocation?.lng ?? pickup?.longitude ?? config.pickupLng ?? -76.532;
-  customerMap = leaflet.map('customer-location-map', { scrollWheelZoom: false }).setView([latitude, longitude], 14);
+  customerMap = leaflet.map('customer-location-map', { scrollWheelZoom: true }).setView([latitude, longitude], 14);
   leaflet.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; OpenStreetMap'
   }).addTo(customerMap);
+  deliveryZones.filter(zone => zone.active).forEach(zone => {
+    const color = /^#[0-9a-f]{6}$/i.test(zone.color || '') ? zone.color : (zone.excluded ? '#ef4444' : '#22c55e');
+    if (zone.polygonGeoJson) {
+      try {
+        leaflet.geoJSON(zone.polygonGeoJson, {
+          style: { color, weight: 2, fillColor: color, fillOpacity: zone.excluded ? 0.28 : 0.12 }
+        }).bindTooltip(`${zone.name} · ${money(zone.referencePrice)}${zone.excluded ? ' · Sin cobertura' : ''}`).addTo(customerMap);
+      } catch {}
+      return;
+    }
+    const lat = zone.centerLat == null ? latitude : zone.centerLat;
+    const lng = zone.centerLng == null ? longitude : zone.centerLng;
+    if (Number(zone.radiusKm) <= 0) return;
+    leaflet.circle([lat, lng], {
+      radius: Number(zone.radiusKm) * 1000,
+      color,
+      weight: 2,
+      fillColor: color,
+      fillOpacity: zone.excluded ? 0.28 : 0.12
+    }).bindTooltip(`${zone.name} · ${money(zone.referencePrice)}${zone.excluded ? ' · Sin cobertura' : ''}`).addTo(customerMap);
+  });
   customerMap.on('click', event => setCustomerLocation(event.latlng.lat, event.latlng.lng, 'Pin ajustado'));
   if (customerLocation) {
     customerLocationMarker = leaflet.marker([customerLocation.lat, customerLocation.lng], { draggable: true }).addTo(customerMap);
