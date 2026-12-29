@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ntw-static-v5';
+const CACHE_NAME = 'ntw-static-v6';
 const APP_ROOT = new URL('./', self.location).pathname;
 const STATIC_FILE = /\.(?:css|js|webmanifest|ico|png|jpe?g|webp|svg)$/i;
 
@@ -35,7 +35,7 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(request);
-    const update = fetch(request).then(response => {
+    const update = fetch(request, { cache: 'no-cache' }).then(response => {
       if (response.ok && response.type === 'basic') cache.put(request, response.clone());
       return response;
     });
