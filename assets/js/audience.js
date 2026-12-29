@@ -40,9 +40,12 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         : 'Iniciar sesión';
       node.setAttribute('aria-label', session ? `Cuenta ${session.accountType}` : 'Iniciar sesión');
       if (node instanceof HTMLAnchorElement) {
+        const entryBase = homeHref.endsWith('ingreso/')
+          ? new URL(homeHref, location.href)
+          : new URL('ingreso/', new URL(homeHref, location.href));
         node.href = session?.accountType === 'business'
           ? adminHref
-          : `${homeHref}?acceso=login&tienda=${encodeURIComponent(storeSlug)}`;
+          : `${entryBase.href}?acceso=login&tienda=${encodeURIComponent(storeSlug)}`;
       }
     });
     setAudience(session?.accountType === 'business' ? 'negocios' : 'personas');
@@ -111,11 +114,15 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           return;
         }
         if (accountSession?.accountType === 'person' && button.dataset.accountAction === 'login') {
-          location.assign(new URL('perfil/', location.href).href);
+          const profileBase = new URL(homeHref, location.href);
+          location.assign(new URL('perfil/', profileBase).href);
           return;
         }
         const mode = button.dataset.accountAction === 'register' ? 'registro' : 'login';
-        const entry = new URL('ingreso/', location.href);
+        const entryBase = homeHref.endsWith('ingreso/')
+          ? new URL(homeHref, location.href)
+          : new URL('ingreso/', new URL(homeHref, location.href));
+        const entry = new URL(entryBase);
         entry.searchParams.set('acceso', mode);
         entry.searchParams.set('tienda', storeSlug);
         location.assign(entry.href);

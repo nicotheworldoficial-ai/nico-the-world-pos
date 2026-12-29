@@ -404,11 +404,11 @@ function init() {
   const audienceUI = initAudienceUI({
     storeSlug,
     adminHref: '../admin/',
-    homeHref: '../',
+    homeHref: '../ingreso/',
     defaultAudience: 'personas'
   });
   const nextPath = `${location.pathname}${location.search}`;
-  const loginUrl = new URL('../', location.href);
+  const loginUrl = new URL('../ingreso/', location.href);
   loginUrl.searchParams.set('acceso', 'login');
   loginUrl.searchParams.set('tienda', storeSlug);
   loginUrl.searchParams.set('next', nextPath);
