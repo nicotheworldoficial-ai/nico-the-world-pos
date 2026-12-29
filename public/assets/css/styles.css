@@ -2647,6 +2647,21 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
 .entry-benefit-delivery { background:#171816 url('../img/showcase/deliveries.png') center/cover no-repeat; }
 .entry-benefit-accounting { background:#141716 url('../img/showcase/admin.png') center/cover no-repeat; }
 .entry-benefit-warranty { background:#171717 url('../img/showcase/tracking.png') center/cover no-repeat; }
+.entry-benefit-dashboard { background:#171717 url('../img/showcase/dashboard.png') center/cover no-repeat; }
+.entry-benefit-pos { background:#171717 url('../img/showcase/pos.png') center/cover no-repeat; }
+.entry-benefit-stock { background:#151816 url('../img/showcase/inventory.png') center/cover no-repeat; }
+.entry-benefit-suppliers { background:#151816 url('../img/showcase/suppliers.png') center/cover no-repeat; }
+.entry-benefit-crm { background:#151816 url('../img/showcase/crm.png') center/cover no-repeat; }
+.entry-benefit-promotions { background:#151816 url('../img/showcase/promotions.png') center/cover no-repeat; }
+.entry-benefit-store { background:#171817 url('../img/showcase/storefront.png') center/cover no-repeat; }
+.entry-benefit-invoice { background:#161817 url('../img/showcase/catalog-public.png') center/cover no-repeat; }
+.entry-benefit-cash { background:#151816 url('../img/showcase/cash.png') center/cover no-repeat; }
+.entry-benefit-finances { background:#151816 url('../img/showcase/finances.png') center/cover no-repeat; }
+.entry-benefit-team { background:#171917 url('../img/showcase/team.png') center/cover no-repeat; }
+.entry-benefit-delivery { background:#171816 url('../img/showcase/deliveries-public.png') center/cover no-repeat; }
+.entry-benefit-profile { background:#171816 url('../img/showcase/profile.png') center/cover no-repeat; }
+.entry-benefit-settings { background:#171816 url('../img/showcase/settings.png') center/cover no-repeat; }
+.entry-benefit-warranty { background:#171717 url('../img/showcase/tracking-public.png') center/cover no-repeat; }
 .entry-benefit-image>div { display:none; }
 .entry-benefit-image::after { content:''; position:absolute; inset:0; background:linear-gradient(180deg,rgba(8,10,9,.04),rgba(8,10,9,.38)); }
 .entry-benefit-copy { display:flex; flex-direction:column; justify-content:center; min-height:280px; padding:18px 20px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(135deg,color-mix(in srgb,var(--brand-accent) 8%,var(--panel)),var(--panel)); }
