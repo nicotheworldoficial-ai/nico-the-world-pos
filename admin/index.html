@@ -50,6 +50,10 @@
       <form id="onboarding-form" class="settings-form">
         <label>Nombre del negocio<input name="storeName" value="Mi negocio" maxlength="100" required></label>
         <label>Siglas<input name="initials" value="NTW" maxlength="12" required></label>
+        <label>Plan inicial<select name="requestedPlan"><option value="standard">Estándar</option><option value="pro">Pro</option></select></label>
+        <label>Tipo de identificación<select name="taxIdType"><option value="nit">NIT</option><option value="cedula">Cédula</option></select></label>
+        <label>NIT / Cédula<input name="taxId" maxlength="30" required placeholder="Número fiscal o de identificación"></label>
+        <label>Dirección de sede principal<input name="mainAddress" maxlength="300" required placeholder="Dirección física del negocio"></label>
         <label>Correo administrador autorizado<input name="adminEmail" type="email" autocomplete="username" required></label>
         <label>Contraseña (mínimo 12 caracteres)<input name="password" type="password" minlength="12" autocomplete="new-password" required></label>
         <label>WhatsApp (obligatorio · código país + número)<input name="whatsapp" inputmode="tel" placeholder="57 + número" required></label>
