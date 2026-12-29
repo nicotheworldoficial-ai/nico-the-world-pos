@@ -30,6 +30,8 @@ set search_path = pg_catalog, public, auth, pg_temp
 as $$
 declare
   v_store public.stores%rowtype;
+  v_old_plan text;
+  v_old_status text;
 begin
   if not public.is_ntw_master() then
     raise exception 'Solo la cuenta maestra puede aprobar registros';
@@ -43,6 +45,8 @@ begin
 
   select * into v_store from public.stores where id=p_store_id for update;
   if v_store.id is null then raise exception 'Negocio no encontrado'; end if;
+  v_old_plan := v_store.plan;
+  v_old_status := v_store.plan_status;
 
   update public.stores
   set ecosystem_status='active',
@@ -68,8 +72,8 @@ begin
   insert into public.store_subscription_events (
     store_id,event_type,previous_plan,new_plan,previous_status,new_status,billing_cycle,payment_provider_ref,payload,created_by
   ) values (
-    p_store_id,'business_registration_approved',v_store.requested_plan,p_plan,
-    'pending_approval','active',case when p_plan='pro' then p_billing_cycle else null end,'',
+    p_store_id,'business_registration_approved',v_old_plan,p_plan,
+    v_old_status,'active',case when p_plan='pro' then p_billing_cycle else null end,'',
     jsonb_build_object('approved_by',auth.uid()),auth.uid()
   );
 
@@ -79,5 +83,50 @@ $$;
 
 revoke all on function public.approve_business_registration(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.approve_business_registration(uuid,text,text) to authenticated;
+
+create or replace function public.mark_business_payment_pending_approval(
+  p_store_id uuid,
+  p_payment_reference text default '',
+  p_payload jsonb default '{}'::jsonb
+)
+returns table (store_id uuid, plan_status text, payment_provider_ref text)
+language plpgsql
+security definer
+set search_path = pg_catalog, public, auth, pg_temp
+as $$
+declare
+  v_store public.stores%rowtype;
+begin
+  if not public.is_ntw_master() then
+    raise exception 'Solo la cuenta maestra puede conciliar pagos';
+  end if;
+  select * into v_store from public.stores where id=p_store_id for update;
+  if v_store.id is null then raise exception 'Negocio no encontrado'; end if;
+  if v_store.requested_plan is distinct from 'pro' then
+    raise exception 'La tienda no tiene solicitud Pro';
+  end if;
+
+  update public.stores
+  set plan_status='pending_approval',
+      payment_provider_ref=left(trim(coalesce(p_payment_reference,'')),255),
+      subscription_updated_at=now()
+  where id=p_store_id
+  returning * into v_store;
+
+  insert into public.store_subscription_events (
+    store_id,event_type,previous_plan,new_plan,previous_status,new_status,billing_cycle,
+    payment_provider_ref,payload,created_by
+  ) values (
+    p_store_id,'payment_confirmed_pending_admin_approval','pro','pro',
+    'pending_payment','pending_approval',v_store.billing_cycle,
+    v_store.payment_provider_ref,coalesce(p_payload,'{}'::jsonb),auth.uid()
+  );
+
+  return query select v_store.id,v_store.plan_status,v_store.payment_provider_ref;
+end;
+$$;
+
+revoke all on function public.mark_business_payment_pending_approval(uuid,text,jsonb) from public,anon;
+grant execute on function public.mark_business_payment_pending_approval(uuid,text,jsonb) to authenticated;
 
 notify pgrst, 'reload schema';

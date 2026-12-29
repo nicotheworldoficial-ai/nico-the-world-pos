@@ -2524,6 +2524,15 @@ async function supabasePostAction(payload) {
     }
     case 'saveConfig': {
       const config = payload.config || {};
+      const registrationShowcaseRequested = config.publicHomeContent
+        && typeof config.publicHomeContent === 'object'
+        && Object.hasOwn(config.publicHomeContent, 'registrationShowcase');
+      if (registrationShowcaseRequested
+        && (context.is_root !== true
+          || String(context.user.email || '').trim().toLowerCase() !== 'ncodeworldoficial@gmail.com'
+          || context.store.slug !== 'nico-the-world')) {
+        throw new Error('Solo la cuenta padre puede modificar las imágenes exclusivas de registro.');
+      }
       let storeSelect = `stores?id=eq.${storeId}&select=id,name,brand_initials,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,whatsapp,currency,public_payment_link`;
       const body = {
         currency: config.currency || 'COP',
