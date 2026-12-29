@@ -1,8 +1,8 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r5';
-import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r5';
-import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r5';
-import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r5';
-import { loadStoreTheme } from './store-theme.js?v=20261228r5';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r6';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r6';
+import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r6';
+import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r6';
+import { loadStoreTheme } from './store-theme.js?v=20261228r6';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -1484,8 +1484,10 @@ function renderPickupPoints() {
       : 'Ejecuta 20261228104446_store_pickup_profile_customer_tracking.sql antes de administrar sedes.'
     : 'Solo propietarios y administradores pueden modificar sedes.';
   $('#pickup-point-note').classList.toggle('warning', !available || !canManage);
-  $('#pickup-point-rows').innerHTML = available ? (currentData().pickupPoints || []).map(point =>
-    `<tr><td><b>${esc(point.label)}</b><br><small>${esc(point.neighborhood || 'Barrio no indicado')} · ${point.latitude == null ? 'Sin coordenadas' : `${point.latitude}, ${point.longitude}`}</small></td><td>${esc(point.address || '—')}</td><td>${esc(point.contactPhone || '—')}</td><td><span class="status-pill ${point.active ? '' : 'hidden-status'}">${point.active ? 'Activa' : 'Pausada'}</span></td><td>${point.isDefault ? 'Sí' : 'No'}</td><td><div class="row-actions"><button class="small-action" data-edit-pickup-point="${esc(point.id)}">Editar</button><button class="small-action" data-toggle-pickup-point="${esc(point.id)}">${point.active ? 'Pausar' : 'Activar'}</button></div></td></tr>`
+  const pickupPoints = currentData().pickupPoints || [];
+  const deletablePoints = pickupPoints.length > 1;
+  $('#pickup-point-rows').innerHTML = available ? pickupPoints.map(point =>
+    `<tr><td><b>${esc(point.label)}</b><br><small>${esc(point.neighborhood || 'Barrio no indicado')} · ${point.latitude == null ? 'Sin coordenadas' : `${point.latitude}, ${point.longitude}`}</small></td><td>${esc(point.address || '—')}</td><td>${esc(point.contactPhone || '—')}</td><td><span class="status-pill ${point.active ? '' : 'hidden-status'}">${point.active ? 'Activa' : 'Pausada'}</span></td><td>${point.isDefault ? 'Sí' : 'No'}</td><td><div class="row-actions"><button class="small-action" data-edit-pickup-point="${esc(point.id)}">Editar</button><button class="small-action" data-toggle-pickup-point="${esc(point.id)}">${point.active ? 'Pausar' : 'Activar'}</button>${deletablePoints ? `<button class="small-action danger-action" data-delete-pickup-point="${esc(point.id)}">Eliminar</button>` : ''}</div></td></tr>`
   ).join('') || '<tr><td colspan="6">No hay puntos registrados; la tienda usará la dirección de recogida heredada mientras se crea una sede.</td></tr>'
     : '<tr><td colspan="6">La gestión de sedes estará disponible después de aplicar la migración.</td></tr>';
 }
@@ -3663,7 +3665,8 @@ function init() {
   $('#pickup-point-rows').addEventListener('click', async event => {
     const edit = event.target.closest('[data-edit-pickup-point]');
     const toggle = event.target.closest('[data-toggle-pickup-point]');
-    const point = (currentData().pickupPoints || []).find(item => item.id === (edit?.dataset.editPickupPoint || toggle?.dataset.togglePickupPoint));
+    const remove = event.target.closest('[data-delete-pickup-point]');
+    const point = (currentData().pickupPoints || []).find(item => item.id === (edit?.dataset.editPickupPoint || toggle?.dataset.togglePickupPoint || remove?.dataset.deletePickupPoint));
     if (!point) return;
     if (edit) {
       const form = $('#pickup-point-form');
@@ -3680,6 +3683,13 @@ function init() {
         $('#pickup-map-status').textContent = error.message;
       });
       form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (remove) {
+      if (!confirm(`¿Eliminar la sede "${point.label}"? Esta acción no se puede deshacer.`)) return;
+      await withBusy(remove, async () => {
+        await mutate({ action: 'deletePickupPoint', pointId: point.id });
+        await refreshData();
+        toast('Sede eliminada.');
+      });
     } else if (toggle) {
       await withBusy(toggle, async () => {
         await mutate({ action: 'savePickupPoint', point: {

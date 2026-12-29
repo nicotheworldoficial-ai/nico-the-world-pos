@@ -2161,6 +2161,9 @@ async function supabasePostAction(payload) {
       try {
         rows = await request({ ...base, p_neighborhood: String(point.neighborhood || '').trim() });
       } catch (error) {
+        if (/42601|target columns than expressions/i.test(String(error?.message || error))) {
+          throw new Error('La sede no se pudo guardar por una incompatibilidad del formulario con la base de datos. Actualiza la migración de puntos de recogida.');
+        }
         if (!isMissingFunctionError(error, 'upsert_store_pickup_point')) throw error;
         rows = await request(base);
         neighborhoodSaved = false;
@@ -2168,6 +2171,19 @@ async function supabasePostAction(payload) {
       const row = Array.isArray(rows) ? rows[0] : rows;
       if (!row?.id) throw new Error('Supabase no confirmó el punto de recogida.');
       return { point: row, neighborhoodSaved };
+    }
+    case 'deletePickupPoint': {
+      const rows = await supabaseRequest('rpc/delete_store_pickup_point', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_slug: context.store.slug,
+          p_id: String(payload.pointId || '')
+        }
+      });
+      const deleted = Array.isArray(rows) ? rows[0] : rows;
+      if (deleted !== true && deleted?.deleted !== true) throw new Error('Supabase no confirmó la eliminación de la sede.');
+      return { deleted: true };
     }
     case 'setDeliveryPaymentStatus': {
       const rows = await supabaseRequest('rpc/set_delivery_payment_status', {

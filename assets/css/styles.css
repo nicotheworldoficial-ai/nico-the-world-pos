@@ -562,6 +562,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .flow-card-expense h2 { color: var(--flow-expense); }
 .flow-card-investment strong,
 .flow-card-investment h2 { color: var(--flow-investment); }
+.danger-action { border-color: color-mix(in srgb, var(--flow-expense) 45%, var(--line)); color: var(--flow-expense); }
+.danger-action:hover { border-color: var(--flow-expense); color: #ff8a8a; }
 @media(max-width:760px) { .cash-movement-form { grid-template-columns: 1fr 1fr; } .cash-movement-form label:nth-child(3), .cash-movement-form .form-note { grid-column: 1 / -1; } }
 .app-dialog { border-color: var(--line); border-radius: var(--radius-lg); background: #fff; color: var(--text); box-shadow: var(--shadow-card); }
 .dialog-heading h2 { color: var(--text); }
@@ -1282,6 +1284,7 @@ html[data-theme="oscuro"] .text-button,
 html[data-theme="oscuro"] .hero h1 em,
 html[data-theme="oscuro"] .cart-button b,
 html[data-theme="oscuro"] .site-footer a:hover { color: var(--brand-accent); }
+html[data-theme="oscuro"] .site-footer { background: var(--bg); color: var(--muted); border-color: var(--line); }
 html[data-theme="oscuro"] .product-card,
 html[data-theme="oscuro"] .catalog-card,
 html[data-theme="oscuro"] .panel-card { box-shadow: var(--shadow-card); }
