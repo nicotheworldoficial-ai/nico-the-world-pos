@@ -67,6 +67,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       node.classList.toggle('hidden', !registering || registerType !== 'business');
     });
     $('#account-submit').classList.toggle('hidden', registerType !== 'person');
+    $('#register-business-continue')?.classList.toggle('hidden', !registering || registerType !== 'business');
     $('#account-auth-form').elements.name.required = registering && registerType === 'person';
     $('#account-auth-form').elements.consentAccepted.required = registering && registerType === 'person';
     if (registerType === 'business') {

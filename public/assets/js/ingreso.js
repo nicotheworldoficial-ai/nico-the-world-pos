@@ -1,9 +1,34 @@
 import { initAudienceUI } from './audience.js?v=20261229r14';
 import { loadStoreTheme } from './store-theme.js?v=20261229r14';
+import { getPublicData } from './api.js?v=20261229r27';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
 loadStoreTheme(storeSlug).catch(() => {});
+getPublicData(storeSlug).then(data => {
+  const showcase = data?.config?.publicHomeContent?.registrationShowcase || {};
+  const slotClasses = {
+    standard: {
+      dashboard: 'entry-benefit-dashboard', pos: 'entry-benefit-pos', inventory: 'entry-benefit-stock',
+      suppliers: 'entry-benefit-suppliers', crm: 'entry-benefit-crm', promotions: 'entry-benefit-promotions',
+      storefront: 'entry-benefit-store', catalog: 'entry-benefit-invoice'
+    },
+    pro: {
+      cash: 'entry-benefit-cash', finances: 'entry-benefit-finances', team: 'entry-benefit-team',
+      deliveries: 'entry-benefit-delivery', profile: 'entry-benefit-profile', settings: 'entry-benefit-settings',
+      tracking: 'entry-benefit-warranty'
+    }
+  };
+  for (const plan of ['standard', 'pro']) {
+    for (const [slot, className] of Object.entries(slotClasses[plan])) {
+      const url = showcase[plan]?.[slot];
+      if (!url) continue;
+      document.querySelectorAll(`.${className}`).forEach(image => {
+        image.style.backgroundImage = `url("${url.replaceAll('"', '%22')}")`;
+      });
+    }
+  }
+}).catch(() => {});
 initAudienceUI({
   storeSlug,
   adminHref: new URL('../admin/', location.href).href,

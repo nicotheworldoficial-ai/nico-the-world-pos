@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101110">
   <title>Ingreso | Nico the World</title>
   <style>html{background:#101110;color-scheme:dark}body.entry-page{background:#101110;color:#f8fafc}body.entry-page *{box-sizing:border-box}</style>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r27">
-  <script type="module" src="../assets/js/ingreso.js?v=20261229r27"></script>
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r28">
+  <script type="module" src="../assets/js/ingreso.js?v=20261229r28"></script>
 </head>
 <body class="entry-page">
   <header class="entry-header">
@@ -87,7 +87,6 @@
               <label>WhatsApp del negocio<input name="businessPhone" maxlength="24" inputmode="tel"></label>
               <label>Dirección de sede principal<input name="businessAddress" maxlength="300"></label>
             </div>
-            <button class="button button-outline full-button" type="button" id="register-business-continue">Continuar como Negocio →</button>
           </div>
           <section class="business-payment-stage hidden" id="business-payment-stage" aria-labelledby="business-payment-title">
             <div class="eyebrow">PASO 3 · ACTIVACIÓN PRO</div>
@@ -98,6 +97,7 @@
           </section>
           <label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label>
           <label>Contraseña<input name="password" type="password" minlength="12" autocomplete="current-password" required><small>Mínimo 12 caracteres.</small></label>
+          <button class="button button-outline full-button hidden" type="button" id="register-business-continue">Continuar como Negocio →</button>
           <div class="dialog-actions"><button class="button button-lime" id="account-submit">Iniciar sesión</button></div>
           <button class="text-button full-button" id="account-cancel" type="button">Cancelar</button>
           <button class="text-button full-button" id="account-reset" type="button">Olvidé mi contraseña</button>

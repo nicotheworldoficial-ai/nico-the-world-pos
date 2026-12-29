@@ -2355,6 +2355,106 @@ function showLogin(message = '') {
   if (message) entry.searchParams.set('nota', message);
   location.replace(entry.href);
 }
+function ensureRegistrationShowcaseEditor() {
+  const data = currentData();
+  if (data.config?.masterAccount !== true) return;
+  if ($('#tab-registration-showcase')) return;
+
+  const nav = document.querySelector('.admin-sidebar');
+  const tab = document.createElement('button');
+  tab.type = 'button';
+  tab.className = 'admin-tab';
+  tab.dataset.tab = 'registration-showcase';
+  tab.dataset.short = 'Registro';
+  tab.setAttribute('aria-label', 'Imágenes de registro');
+  tab.setAttribute('aria-controls', 'tab-registration-showcase');
+  tab.setAttribute('aria-pressed', 'false');
+  tab.innerHTML = '<span class="nav-number">13</span><span>Imágenes de Registro</span>';
+  nav?.append(tab);
+  tab.addEventListener('click', () => activeTab('registration-showcase'));
+
+  const slots = {
+    standard: [
+      ['dashboard','Panel de control'], ['pos','Punto de Venta'], ['inventory','Inventario'], ['suppliers','Proveedores'],
+      ['crm','Clientes / CRM'], ['promotions','Promociones'], ['storefront','Tienda pública'], ['catalog','Catálogo público']
+    ],
+    pro: [
+      ['cash','Caja y cierres'], ['finances','Finanzas y gastos'], ['team','Equipo y usuarios'],
+      ['deliveries','Domicilios inteligentes'], ['profile','Perfil comercial'], ['settings','Catálogo y configuración'],
+      ['tracking','Seguimiento de pedidos']
+    ]
+  };
+  const showcase = data.config?.publicHomeContent?.registrationShowcase || {};
+  const section = document.createElement('section');
+  section.className = 'admin-section';
+  section.id = 'tab-registration-showcase';
+  section.innerHTML = `
+    <div class="section-heading"><div><div class="eyebrow">EXCLUSIVO DE CUENTA PADRE</div><h1>Imágenes de registro<span class="lime-period">.</span></h1></div></div>
+    <section class="panel-card registration-showcase-editor" aria-labelledby="registration-showcase-title">
+      <div class="panel-title"><div><h2 id="registration-showcase-title">Carrusel Estándar y Pro</h2><p class="form-note">Solo la cuenta maestra puede sustituir estas imágenes. Las demás cuentas no reciben este módulo ni acceso de escritura.</p></div></div>
+      <form id="registration-showcase-form" class="settings-form">
+        ${['standard','pro'].map(plan => `
+          <fieldset class="registration-showcase-plan span-two"><legend>${plan === 'standard' ? 'Estándar · básica' : 'Pro · facturación'}</legend>
+          <div class="registration-showcase-grid">
+            ${slots[plan].map(([slot,label]) => `
+              <article class="registration-showcase-slot" data-showcase-slot="${plan}:${slot}">
+                <label>${label}<input name="${plan}_${slot}_url" type="url" placeholder="https://…/imagen.png" value="${esc(showcase[plan]?.[slot] || '')}"></label>
+                <label>Reemplazar archivo<input name="${plan}_${slot}_file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+                <div class="registration-showcase-preview"><img alt="Vista previa ${esc(label)}" src="${esc(showcase[plan]?.[slot] || `../assets/img/showcase/${slot}.png`)}"></div>
+              </article>`).join('')}
+          </div></fieldset>`).join('')}
+        <p class="form-note span-two" id="registration-showcase-status" role="status" aria-live="polite"></p>
+        <button class="button button-lime span-two" type="submit">Guardar imágenes de registro</button>
+      </form>
+    </section>`;
+  document.querySelector('.admin-content')?.append(section);
+
+  section.querySelectorAll('.registration-showcase-slot input[type="url"]').forEach(input => {
+    input.addEventListener('input', () => {
+      const preview = input.closest('.registration-showcase-slot')?.querySelector('img');
+      if (preview && input.value.trim()) preview.src = input.value.trim();
+    });
+  });
+  section.querySelectorAll('.registration-showcase-slot input[type="file"]').forEach(input => {
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const preview = input.closest('.registration-showcase-slot')?.querySelector('img');
+      if (preview) preview.src = URL.createObjectURL(file);
+    });
+  });
+  section.querySelector('#registration-showcase-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const status = section.querySelector('#registration-showcase-status');
+    const showcasePayload = { standard: {}, pro: {} };
+    try {
+      for (const plan of ['standard','pro']) {
+        for (const [slot] of slots[plan]) {
+          const urlInput = form.elements[`${plan}_${slot}_url`];
+          const fileInput = form.elements[`${plan}_${slot}_file`];
+          if (fileInput.files?.[0]) {
+            status.textContent = `Subiendo ${slot}…`;
+            showcasePayload[plan][slot] = await uploadImage(fileInput.files[0], `registration-${plan}-${slot}`);
+            urlInput.value = showcasePayload[plan][slot];
+            fileInput.value = '';
+          } else {
+            showcasePayload[plan][slot] = urlInput.value.trim();
+          }
+        }
+      }
+      status.textContent = 'Guardando imágenes exclusivas…';
+      await mutate({ action: 'saveRegistrationShowcase', showcase: showcasePayload });
+      await refreshData();
+      status.textContent = 'Imágenes de registro guardadas y visibles en el carrusel.';
+      toast('Imágenes de registro actualizadas.');
+    } catch (error) {
+      status.textContent = error.message || 'No se pudieron guardar las imágenes.';
+      toast(status.textContent);
+    }
+  });
+}
+
 function showPasswordReset() {
   document.body.classList.remove('admin-auth-resolving');
   state.token = '';
@@ -2391,6 +2491,7 @@ function showAdmin() {
   const isAdministrator = operationalRole === 'admin' || ['owner', 'admin'].includes(state.data?.role);
   $('#admin-main-nav').classList.toggle('hidden', !isAdministrator);
   $('#admin-guest-actions').classList.add('hidden');
+  ensureRegistrationShowcaseEditor();
   const allowedTabs = operationalRole === 'inventario'
     ? new Set(['inventory'])
     : operationalRole === 'contabilidad'

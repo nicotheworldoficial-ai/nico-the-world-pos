@@ -269,7 +269,8 @@ export function normalizePublicHomeContent(value) {
         showPromotions: DEFAULT_PUBLIC_HOME_CONTENT.sections.showPromotions
       },
       canvaCatalogUrl: '',
-      canvaCatalogMode: 'link'
+      canvaCatalogMode: 'link',
+      registrationShowcase: {}
     };
   }
   let content = value;
@@ -322,7 +323,20 @@ export function normalizePublicHomeContent(value) {
     content.canva_catalog_url ?? content.canvaCatalogUrl,
     canvaCatalogMode
   );
-  return { features: normalizedFeatures, ctaLabel, ctaAction, sections, canvaCatalogUrl, canvaCatalogMode };
+  const registrationSource = content.registration_showcase ?? content.registrationShowcase;
+  const registrationShowcase = {};
+  if (registrationSource && typeof registrationSource === 'object' && !Array.isArray(registrationSource)) {
+    for (const [plan, slots] of Object.entries(registrationSource)) {
+      if (!['standard', 'pro'].includes(plan) || !slots || typeof slots !== 'object' || Array.isArray(slots)) continue;
+      registrationShowcase[plan] = {};
+      for (const [slot, url] of Object.entries(slots)) {
+        if (typeof url === 'string' && /^https?:\/\//i.test(url.trim())) {
+          registrationShowcase[plan][slot] = normalizePublicImageUrl(url.trim()) || url.trim();
+        }
+      }
+    }
+  }
+  return { features: normalizedFeatures, ctaLabel, ctaAction, sections, canvaCatalogUrl, canvaCatalogMode, registrationShowcase };
 }
 
 export function serializePublicHomeContent(value, { includeDynamic = true } = {}) {
@@ -330,7 +344,8 @@ export function serializePublicHomeContent(value, { includeDynamic = true } = {}
   const serialized = {
     features: content.features.map(feature => ({ ...feature })),
     cta_label: content.ctaLabel,
-    cta_action: content.ctaAction
+    cta_action: content.ctaAction,
+    registration_showcase: content.registrationShowcase || {}
   };
   if (!includeDynamic) return serialized;
   return {
@@ -2455,6 +2470,37 @@ async function supabasePostAction(payload) {
         items: Array.isArray(row.quote_items) ? row.quote_items : [],
         notes: row.notes || ''
       } : null;
+    }
+    case 'saveRegistrationShowcase': {
+      if (context.is_root !== true
+        || String(context.user.email || '').trim().toLowerCase() !== 'ncodeworldoficial@gmail.com'
+        || context.store.slug !== 'nico-the-world') {
+        throw new Error('Solo la cuenta padre Nico the World puede modificar las imágenes de registro.');
+      }
+      const source = payload.showcase && typeof payload.showcase === 'object' ? payload.showcase : {};
+      const showcase = { standard: {}, pro: {} };
+      const allowedSlots = {
+        standard: ['dashboard','pos','inventory','suppliers','crm','promotions','storefront','catalog'],
+        pro: ['cash','finances','team','deliveries','profile','settings','tracking']
+      };
+      for (const plan of ['standard', 'pro']) {
+        const slots = source[plan] && typeof source[plan] === 'object' ? source[plan] : {};
+        for (const slot of allowedSlots[plan]) {
+          const url = slots[slot] == null ? '' : String(slots[slot]).trim();
+          if (url && !/^https?:\/\//i.test(url)) throw new Error(`La URL de ${plan}/${slot} debe comenzar por http:// o https://.`);
+          showcase[plan][slot] = url ? (normalizePublicImageUrl(url) || url) : '';
+        }
+      }
+      const content = normalizePublicHomeContent(context.store.public_home_content);
+      content.registrationShowcase = showcase;
+      const rows = await supabaseRequest(`stores?id=eq.${storeId}&select=id`, {
+        method: 'PATCH',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=representation' },
+        body: { public_home_content: serializePublicHomeContent(content) }
+      });
+      if (rows?.length !== 1) throw new Error('Supabase no confirmó el guardado de las imágenes de registro.');
+      return { saved: true, showcase };
     }
     case 'saveConfig': {
       const config = payload.config || {};
