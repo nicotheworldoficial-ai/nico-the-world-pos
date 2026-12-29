@@ -1,6 +1,6 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r1';
-import { initAudienceUI } from './audience.js?v=20261228r1';
-import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r1';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r2';
+import { initAudienceUI } from './audience.js?v=20261228r2';
+import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r2';
 
 const $ = selector => document.querySelector(selector);
 let cart = {};
@@ -1179,20 +1179,21 @@ function init() {
     $('#customer-orders-section')?.classList.add('hidden');
     refreshOrderAccess();
   });
-  $('#search').addEventListener('input', renderProducts);
+  $('#search')?.addEventListener('input', renderProducts);
   const catalogToolbar = $('#catalog-toolbar');
   const searchToggle = $('#catalog-search-toggle');
   const collapsedKey = 'ntw-catalog-search-collapsed';
   let searchCollapsed = false;
   try { searchCollapsed = localStorage.getItem(collapsedKey) === 'true'; } catch {}
   const applySearchCollapsed = () => {
+    if (!catalogToolbar || !searchToggle) return;
     catalogToolbar.classList.toggle('is-collapsed', searchCollapsed);
     searchToggle.setAttribute('aria-expanded', String(!searchCollapsed));
     searchToggle.setAttribute('aria-label', searchCollapsed ? 'Mostrar buscador' : 'Ocultar buscador');
     searchToggle.textContent = searchCollapsed ? '▾' : '▴';
   };
   applySearchCollapsed();
-  searchToggle.addEventListener('click', () => {
+  searchToggle?.addEventListener('click', () => {
     searchCollapsed = !searchCollapsed;
     try { localStorage.setItem(collapsedKey, String(searchCollapsed)); } catch {}
     applySearchCollapsed();
