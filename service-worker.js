@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ntw-static-v2';
+const CACHE_NAME = 'ntw-static-v3';
 const APP_ROOT = new URL('./', self.location).pathname;
 const STATIC_FILE = /\.(?:css|js|webmanifest|ico|png|jpe?g|webp|svg)$/i;
 
