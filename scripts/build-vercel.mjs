@@ -1,0 +1,54 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = process.cwd();
+const output = path.join(root, 'public');
+
+fs.rmSync(output, { recursive: true, force: true });
+fs.mkdirSync(output, { recursive: true });
+
+const excludedDirs = new Set([
+  '.git',
+  '.github',
+  '.copilot',
+  'api',
+  'docs',
+  'hardware-bridge',
+  'node_modules',
+  'public',
+  'supabase',
+  'backups'
+]);
+
+const excludedFiles = new Set([
+  '.gitignore',
+  '.env',
+  'package.json',
+  'vercel.json',
+  'desktop.ini',
+  'token-github-actions-ntw.txt'
+]);
+
+function copyEntry(source, destination) {
+  const stat = fs.statSync(source);
+  if (stat.isDirectory()) {
+    const name = path.basename(source);
+    if (excludedDirs.has(name)) return;
+    fs.mkdirSync(destination, { recursive: true });
+    for (const entry of fs.readdirSync(source)) {
+      copyEntry(path.join(source, entry), path.join(destination, entry));
+    }
+    return;
+  }
+  if (excludedFiles.has(path.basename(source))) return;
+  if (/\.env(?:\.|$)/.test(path.basename(source))) return;
+  if (/\.(sql|md)$/i.test(source) && path.dirname(source) !== root) return;
+  fs.mkdirSync(path.dirname(destination), { recursive: true });
+  fs.copyFileSync(source, destination);
+}
+
+for (const entry of fs.readdirSync(root)) {
+  copyEntry(path.join(root, entry), path.join(output, entry));
+}
+
+console.log('Vercel static output prepared:', output);

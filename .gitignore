@@ -8,6 +8,7 @@ token-github-actions-ntw.txt
 !.env.example
 *.env
 backups/
+public/
 .clasp*
 LISTA DE PRECIOS NTW - Hojas de cálculo de Google.html
 LISTA DE PRECIOS NTW - Hojas de cálculo de Google_files/
