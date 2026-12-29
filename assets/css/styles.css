@@ -2493,21 +2493,65 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
 .entry-access { padding: 22px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--panel) 88%, transparent); box-shadow: var(--shadow-sm); }
 .entry-access>.auth-mode-switch { margin-bottom: 16px; }
 .entry-account-dialog {
-  position: static;
-  width: 100%;
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(520px, calc(100vw - 32px));
   max-width: none;
+  max-height: calc(100dvh - 32px);
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--text);
   box-shadow: none;
-  overflow: visible;
+  overflow-y: auto;
 }
-.entry-account-dialog::backdrop { background: transparent; }
+.entry-account-dialog::backdrop {
+  background: rgba(7,11,20,.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
 .entry-account-dialog form { display: grid; gap: 12px; }
 .entry-account-dialog label { display: grid; gap: 6px; }
 .entry-account-dialog input { width: 100%; }
+.entry-auth-active { height: 100dvh; overflow: hidden; }
+.entry-auth-active .entry-intro,
+.entry-auth-active .entry-about { display: none; }
+.entry-auth-active .entry-shell {
+  min-height: calc(100dvh - 76px);
+  padding: 24px;
+  grid-template-columns: 1fr;
+  place-items: center;
+}
+.entry-auth-active .entry-access {
+  width: min(520px,100%);
+  max-height: calc(100dvh - 124px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+.entry-auth-active .entry-access>.auth-mode-switch {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  top: 18px;
+  width: min(520px,calc(100vw - 32px));
+  transform: translateX(-50%);
+  margin: 0;
+  background: color-mix(in srgb,var(--panel) 94%,transparent);
+}
+.entry-auth-active .entry-account-dialog {
+  width: min(520px,calc(100vw - 32px));
+  max-height: calc(100dvh - 84px);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-card);
+}
 .entry-about { max-width: 1180px; margin: 0 auto; padding: 45px 24px 70px; border-top: 1px solid var(--line); }
 .entry-about h2 { margin: 8px 0 10px; font: 700 34px var(--display); }
 .entry-about p { max-width: 760px; color: var(--muted); }
@@ -2552,6 +2596,9 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
   .entry-shell { grid-template-columns: 1fr; padding: 45px 16px; gap: 28px; }
   .entry-benefits { grid-template-columns: 1fr; }
   .entry-access { padding: 16px; }
+  .entry-auth-active .entry-shell { min-height: calc(100dvh - 66px); padding: 10px; }
+  .entry-auth-active .entry-access { max-height: calc(100dvh - 86px); }
+  .entry-auth-active .entry-account-dialog { max-height: calc(100dvh - 86px); padding: 14px; }
   .rapid-reception-tools { grid-template-columns: 1fr 1fr; }
   .rapid-reception-tools label:first-child,
   .rapid-reception-tools textarea { grid-column: 1 / -1; }
