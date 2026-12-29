@@ -5,6 +5,7 @@ desktop.ini
 token-github-actions-ntw.txt
 .env
 .env.*
+!.env.example
 *.env
 backups/
 .clasp*
