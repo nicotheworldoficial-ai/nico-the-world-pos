@@ -808,7 +808,10 @@ async function supabaseAdminData(token) {
       ? supabaseRequest('rpc/get_platform_store_plans', { method: 'POST', token, body: {} })
       : Promise.resolve([]),
     canManageSuppliers
-      ? supabaseRequest('rpc/get_ecosystem_stores', { method: 'POST', token, body: {} })
+      ? supabaseRequest('rpc/get_ecosystem_registration_queue', { method: 'POST', token, body: {} }).catch(error => {
+          if (!isMissingFunctionError(error, 'get_ecosystem_registration_queue')) throw error;
+          return supabaseRequest('rpc/get_ecosystem_stores', { method: 'POST', token, body: {} });
+        })
       : Promise.resolve([]),
     canManageSuppliers
       ? supabaseRequest('rpc/get_store_purchase_relationships', { method: 'POST', token, body: {} })
@@ -1227,6 +1230,10 @@ async function supabaseAdminData(token) {
       status: row.ecosystem_status,
       plan: row.plan,
       planExpiresAt: row.plan_expires_at || '',
+      planStatus: row.plan_status || '',
+      billingCycle: row.billing_cycle || '',
+      paymentProvider: row.payment_provider || '',
+      paymentReference: row.payment_provider_ref || '',
       approvedAt: row.approved_at || '',
       memberCount: Number(row.member_count ?? row.active_member_count) || 0,
       createdAt: row.created_at || '',

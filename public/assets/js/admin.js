@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r30';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r31';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -1096,6 +1096,12 @@ function renderEcosystemStores() {
     const validity = store.plan === 'pro'
       ? expires ? planExpired ? `Pro vencido ${fmtDate(store.planExpiresAt)}` : `Pro vence ${fmtDate(store.planExpiresAt)} · ${daysLeft} día(s)` : 'Pro sin fecha de vencimiento'
       : 'Estándar sin vencimiento';
+    const paymentStatus = store.planStatus || 'sin_estado';
+    const billing = store.billingCycle === 'annual' ? 'Anual'
+      : store.billingCycle === 'monthly' ? 'Mensual'
+        : 'Sin ciclo';
+    const provider = store.paymentProvider ? String(store.paymentProvider) : 'Sin proveedor';
+    const paymentReference = store.paymentReference ? String(store.paymentReference) : 'Sin referencia';
     const state = store.status === 'active' ? 'Activo'
       : store.status === 'pending' ? 'Pendiente de aprobación'
         : store.status === 'suspended' ? 'Suspendido'
@@ -1123,7 +1129,7 @@ function renderEcosystemStores() {
             ? `Operativa hasta ${fmtDate(store.activeUntil)}`
             : 'Operativa sin vencimiento';
     const statusClass = store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive';
-    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small></div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
+    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small><small>Pago: ${esc(paymentStatus)} · ${esc(billing)} · ${esc(provider)} · Referencia: ${esc(paymentReference)}</small></div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
   };
   const storeCards = storesWithMembers.map(renderStoreCard).join('');
   const unverifiedCards = nonQaMemberlessStores.map(renderStoreCard).join('');

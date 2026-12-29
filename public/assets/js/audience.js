@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r30';
+import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r31';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -226,7 +226,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           const settings = window.__ntwSubscriptionSettings || { monthlyPrice: 49000, annualPrice: 490000, trialDays: 14 };
           const price = billingCycle === 'annual' ? settings.annualPrice : settings.monthlyPrice;
           const money = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(price);
-          summary.textContent = `${billingCycle === 'annual' ? 'Plan anual' : 'Plan mensual'} Pro · ${money}. Se activa después de confirmar el proveedor de pagos y mantener ${settings.trialDays} días de prueba vinculados.`;
+          summary.textContent = `${billingCycle === 'annual' ? 'Plan anual' : 'Plan mensual'} Pro · ${money}. Tras confirmar el pago, la solicitud pasa a conciliación y queda en espera de activación manual del administrador; nunca se activa automáticamente.`;
         }
         return;
       }
