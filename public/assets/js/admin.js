@@ -2466,12 +2466,11 @@ function init() {
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   loadStoreTheme(storeSlug).catch(() => {});
   const defaultRibbonText = $('#seasonal-ribbon-text');
-  defaultRibbonText.textContent = defaultSeason.title || defaultRibbonText.dataset.defaultText;
-  if (defaultSeason.id) $('#seasonal-ribbon').dataset.season = defaultSeason.id;
-  else delete $('#seasonal-ribbon').dataset.season;
+  defaultRibbonText.textContent = defaultRibbonText.dataset.ribbonDefault || 'NTW POS · SISTEMA PRIVADO';
+  delete $('#seasonal-ribbon').dataset.season;
   const defaultAdminRibbon = $('#admin-seasonal-ribbon');
-  defaultAdminRibbon.textContent = defaultSeason.title || '';
-  defaultAdminRibbon.hidden = !defaultSeason.title;
+  defaultAdminRibbon.textContent = '';
+  defaultAdminRibbon.hidden = true;
   $('#demo-login-note').classList.add('hidden');
   const recoveryParams = new URLSearchParams(location.hash.slice(1));
   const queryParams = new URLSearchParams(location.search);
