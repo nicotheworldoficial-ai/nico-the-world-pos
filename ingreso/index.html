@@ -10,7 +10,7 @@
 </head>
 <body class="entry-page">
   <header class="entry-header">
-    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b>Nico the World</b><small>TIENDA · POS · MAYORISTAS</small></span></a>
+    <a class="brand" data-store-link href="../"><span class="brand-mark" data-entry-store-mark>NTW</span><img class="brand-logo hidden" data-entry-store-logo alt="Logo de la tienda"><span><b data-store-name>Nico the World</b><small data-store-category>TIENDA · POS · MAYORISTAS</small></span></a>
     <a class="button button-outline" href="../">Volver a la tienda →</a>
   </header>
   <main class="entry-shell">
@@ -66,7 +66,7 @@
                   <div class="entry-benefit-copy"><span>04 · ESTÁNDAR</span><h4>Factura y garantía simple</h4><p>Entrega comprobantes claros con datos fiscales, método de pago y garantía configurada por producto.</p></div>
                 </article>
               </div>
-              <div class="entry-plan-gallery-nav" data-gallery-nav="standard"><button type="button" data-gallery-prev aria-label="Beneficio Estándar anterior">←</button><div class="entry-gallery-dots" data-gallery-dots></div><button type="button" data-gallery-next aria-label="Beneficio Estándar siguiente">→</button></div>
+              <div class="entry-plan-gallery-nav" data-gallery-nav="standard"><button type="button" data-gallery-prev aria-label="Beneficio Estándar anterior">←</button><div class="entry-gallery-status"><span data-gallery-counter>1 / 4</span><div class="entry-gallery-dots" data-gallery-dots></div></div><button type="button" data-gallery-next aria-label="Beneficio Estándar siguiente">→</button></div>
             </section>
             <section class="entry-plan-showcase hidden" id="entry-plan-pro" data-plan-showcase="pro" aria-label="Beneficios del plan Pro">
               <div class="entry-plan-heading"><div><span>PRO</span><h3>Control avanzado para operar a mayor escala.</h3></div><b>Facturación mensual o anual</b></div>
@@ -92,13 +92,13 @@
                   <div class="entry-benefit-copy"><span>05 · PRO</span><h4>Garantías y trazabilidad</h4><p>Configura reglas por producto y lote, conserva historial de recepción y reflejalas en la factura.</p></div>
                 </article>
               </div>
-              <div class="entry-plan-gallery-nav" data-gallery-nav="pro"><button type="button" data-gallery-prev aria-label="Beneficio Pro anterior">←</button><div class="entry-gallery-dots" data-gallery-dots></div><button type="button" data-gallery-next aria-label="Beneficio Pro siguiente">→</button></div>
+              <div class="entry-plan-gallery-nav" data-gallery-nav="pro"><button type="button" data-gallery-prev aria-label="Beneficio Pro anterior">←</button><div class="entry-gallery-status"><span data-gallery-counter>1 / 5</span><div class="entry-gallery-dots" data-gallery-dots></div></div><button type="button" data-gallery-next aria-label="Beneficio Pro siguiente">→</button></div>
             </section>
             <fieldset class="business-billing-picker hidden" id="business-billing-picker">
               <legend>Facturación Pro</legend>
               <label><input type="radio" name="billingCycle" value="monthly" checked><strong id="monthly-plan-price">$49.000 / mes</strong></label>
               <label><input type="radio" name="billingCycle" value="annual"><strong id="annual-plan-price">$490.000 / año</strong></label>
-              <small id="trial-plan-note">Incluye 14 días de prueba al vincular un medio de pago.</small>
+              <small id="trial-plan-note">Incluye 14 días de prueba al vincular un medio de pago. El cobro se gestiona desde la cuenta maestra de Nico the World.</small>
             </fieldset>
             <div class="business-registration-fields">
               <label>Nombre del negocio<input name="businessName" maxlength="100"></label>
@@ -129,8 +129,15 @@
   </main>
   <section class="entry-about">
     <div class="eyebrow">QUIÉNES SOMOS</div>
-    <h2>Nico the World</h2>
-    <p>Distribuidores de vapers y tecnología al por mayor y al detal. Operamos con catálogo actualizado, ventas, inventario, domicilios y seguimiento en un solo ecosistema.</p>
+    <h2 data-store-name>Nico the World</h2>
+    <p data-entry-about-description>Distribuidores de vapers y tecnología al por mayor y al detal. Operamos con catálogo actualizado, ventas, inventario, domicilios y seguimiento en un solo ecosistema.</p>
+    <p class="entry-about-location" data-entry-about-location>Cali, Valle del Cauca · Colombia</p>
+    <div class="entry-social-links" aria-label="Redes sociales">
+      <a data-entry-social="instagram" class="hidden" target="_blank" rel="noopener">Instagram ↗</a>
+      <a data-entry-social="facebook" class="hidden" target="_blank" rel="noopener">Facebook ↗</a>
+      <a data-entry-social="tiktok" class="hidden" target="_blank" rel="noopener">TikTok ↗</a>
+      <a data-entry-social="youtube" class="hidden" target="_blank" rel="noopener">YouTube ↗</a>
+    </div>
   </section>
 </body>
 </html>

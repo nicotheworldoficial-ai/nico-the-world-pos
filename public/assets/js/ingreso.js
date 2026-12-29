@@ -82,6 +82,8 @@ function setupBenefitGallery(track) {
       slide.classList.toggle('active', slideIndex === index);
       slide.setAttribute('aria-hidden', String(slideIndex !== index));
     });
+    const counter = wrapper?.querySelector('[data-gallery-counter]');
+    if (counter) counter.textContent = `${index + 1} / ${slides.length}`;
     wrapper?.querySelectorAll('[data-gallery-dots] button').forEach((dot, dotIndex) => {
       dot.classList.toggle('active', dotIndex === index);
     });
