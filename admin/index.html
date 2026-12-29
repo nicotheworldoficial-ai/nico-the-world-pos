@@ -10,8 +10,8 @@
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="../assets/css/styles.css">
-  <script type="module" src="../assets/js/pwa.js?v=20261228r1"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261228r1"></script>
+  <script type="module" src="../assets/js/pwa.js?v=20261228r5"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261228r5"></script>
 </head>
 <body class="admin-page">
   <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · SISTEMA PRIVADO">NTW POS · SISTEMA PRIVADO</span></div>
@@ -100,18 +100,18 @@
         <section class="admin-section active" id="tab-dashboard">
           <div class="section-heading"><div><div class="eyebrow">HOY · COLOMBIA</div><h1>Inicio<span class="lime-period">.</span></h1></div><div class="row-actions"><button class="small-action" id="toggle-private-cash" type="button" aria-pressed="true">Ocultar cifras</button><button class="button button-outline" id="refresh" type="button">Actualizar ↻</button></div></div>
           <div class="executive-grid">
-            <article class="panel-card executive-card today-card"><div class="eyebrow">VENTAS DE HOY</div><strong class="private-currency" id="dashboard-today-sales">$0</strong><p id="dashboard-today-count">0 ventas completadas</p><button class="button button-lime full-button" type="button" data-open-tab="pos">+ Registrar venta</button></article>
-            <article class="panel-card executive-card"><div class="panel-title"><div><div class="eyebrow">STOCK</div><h2 id="dashboard-stock-total">0 productos</h2></div><button class="small-action" type="button" data-open-tab="inventory">+ Producto</button></div><strong class="private-currency" id="dashboard-stock-value">$0 en inventario</strong><div class="stock-donut" id="dashboard-stock-donut" role="img" aria-label="Distribución del stock"></div></article>
+            <article class="panel-card executive-card today-card flow-card-income"><div class="eyebrow">VENTAS DE HOY</div><strong class="private-currency" id="dashboard-today-sales">$0</strong><p id="dashboard-today-count">0 ventas completadas</p><button class="button button-lime full-button" type="button" data-open-tab="pos">+ Registrar venta</button></article>
+            <article class="panel-card executive-card flow-card-investment"><div class="panel-title"><div><div class="eyebrow">STOCK / INVERSIÓN</div><h2 id="dashboard-stock-total">0 productos</h2></div><button class="small-action" type="button" data-open-tab="inventory">+ Producto</button></div><strong class="private-currency" id="dashboard-stock-value">$0 en inventario</strong><div class="stock-donut" id="dashboard-stock-donut" role="img" aria-label="Distribución del stock"></div></article>
           </div>
           <div class="metric-grid" id="metrics"></div>
           <div class="operational-card-grid">
             <button class="panel-card quick-card" type="button" data-open-tab="deliveries"><span class="eyebrow">PEDIDOS RECIBIDOS</span><strong id="dashboard-open-deliveries">0</strong><small>Pedidos abiertos</small></button>
             <button class="panel-card quick-card" type="button" data-open-tab="credit"><span class="eyebrow">VENTAS A CRÉDITO</span><strong class="private-currency" id="dashboard-credit-balance">$0</strong><small>Saldo pendiente</small></button>
             <button class="panel-card quick-card" type="button" data-open-tab="team"><span class="eyebrow">EQUIPO</span><strong id="dashboard-team-count">0</strong><small>Miembros activos</small></button>
-            <button class="panel-card quick-card" type="button" data-open-tab="finances"><span class="eyebrow">GASTOS</span><strong class="private-currency" id="dashboard-month-expenses">$0</strong><small>Gastos del mes</small></button>
+            <button class="panel-card quick-card flow-card-expense" type="button" data-open-tab="finances"><span class="eyebrow">GASTOS</span><strong class="private-currency" id="dashboard-month-expenses">$0</strong><small>Gastos del mes</small></button>
           </div>
           <div class="finance-grid">
-            <article class="panel-card"><div class="panel-title"><div><div class="eyebrow">VENTAS VS GASTOS</div><h2>Flujo de caja</h2></div><select id="dashboard-finance-period" aria-label="Periodo financiero"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="month">Mes actual</option></select></div><div class="finance-chart" id="dashboard-finance-chart" role="img" aria-label="Ventas y gastos por periodo"></div></article>
+            <article class="panel-card"><div class="panel-title"><div><div class="eyebrow">VENTAS VS GASTOS VS INVERSIÓN</div><h2>Flujo de caja</h2></div><select id="dashboard-finance-period" aria-label="Periodo financiero"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="month">Mes actual</option></select></div><div class="finance-chart-legend" aria-hidden="true"><span class="flow-income">Ingresos</span><span class="flow-expense">Salidas</span><span class="flow-investment">Inversión</span></div><div class="finance-chart" id="dashboard-finance-chart" role="img" aria-label="Ventas, gastos e inversión por periodo"></div></article>
             <article class="panel-card"><div class="panel-title"><div><div class="eyebrow">MÉTODOS DE PAGO</div><h2>Desglose</h2></div></div><div id="dashboard-payment-methods" class="payment-method-list"></div></article>
           </div>
           <div class="panel-card"><div class="panel-title"><div><div class="eyebrow">ATENCIÓN</div><h2>Alertas de inventario</h2></div></div><div id="low-stock"></div></div>
@@ -332,7 +332,7 @@
         </section>
         <section class="admin-section" id="tab-cash">
           <div class="section-heading"><div><div class="eyebrow">CONTROL DIARIO Y ARQUEO</div><h1>Caja y Cierres<span class="lime-period">.</span></h1></div></div>
-          <div class="panel-card cash-panel"><div><div class="eyebrow">SESIÓN DE CAJA</div><h2 id="cash-status">Caja cerrada</h2></div><label>Sede de caja<select id="cash-location" required></select></label><label>Base de apertura<input id="cash-opening" type="number" min="0" value="0"></label><button class="button button-outline" id="cash-open">Abrir caja</button><label>Efectivo contado<input id="cash-closing" type="number" min="0" value="0"></label><div class="cash-totals"><span>Esperado <b id="cash-expected">$0</b></span><span>Diferencia <b id="cash-difference">$0</b></span></div><p class="form-note cash-reconciliation-breakdown" id="cash-reconciliation-breakdown" role="status">Abre una caja para ver su conciliación de efectivo.</p><button class="button button-lime" id="cash-close">Cerrar caja</button></div>
+          <div class="panel-card cash-panel"><div><div class="eyebrow">SESIÓN DE CAJA</div><h2 id="cash-status">Caja cerrada</h2></div><label>Sede de caja<select id="cash-location" required></select></label><label>Base de apertura<input id="cash-opening" type="number" min="0" value="0"></label><button class="button button-outline" id="cash-open">Abrir caja</button><label>Efectivo contado<input id="cash-closing" type="number" min="0" value="0"></label><div class="cash-totals"><span class="flow-income">Esperado <b id="cash-expected">$0</b></span><span class="flow-expense">Diferencia <b id="cash-difference">$0</b></span></div><p class="form-note cash-reconciliation-breakdown" id="cash-reconciliation-breakdown" role="status">Abre una caja para ver su conciliación de efectivo.</p><button class="button button-lime" id="cash-close">Cerrar caja</button></div>
           <section class="panel-card cash-movements-panel" aria-labelledby="cash-movements-title">
             <div class="panel-title"><div><div class="eyebrow">ENTRADAS Y RETIROS</div><h2 id="cash-movements-title">Movimientos manuales de efectivo</h2></div></div>
             <form id="cash-movement-form" class="cash-movement-form">

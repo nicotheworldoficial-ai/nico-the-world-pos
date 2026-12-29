@@ -11,6 +11,14 @@
 @media print{body{background:#fff!important;color:#111!important}.age-banner,.site-header,.catalog-main>.page-title,.catalog-controls,.site-footer,.toast{display:none!important}.catalog-page .catalog-main{display:block;max-width:none;margin:0;padding:0}.print-sheet{padding:0;background:#fff;box-shadow:none}.print-heading{padding:0 0 12px}.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 15px}.catalog-card{break-inside:avoid;min-height:92px}.catalog-footer{position:fixed;bottom:0;left:0;right:0;background:white}.catalog-card img,.catalog-photo-fallback{print-color-adjust:exact;-webkit-print-color-adjust:exact}@page{size:A4;margin:13mm}}
 
 :root{--brand-primary:#101110;--brand-accent:#c8f169;--bg:var(--brand-primary);--lime:var(--brand-accent)}
+:root {
+  --flow-income: #22c55e;
+  --flow-income-soft: rgb(34 197 94 / 14%);
+  --flow-expense: #ef4444;
+  --flow-expense-soft: rgb(239 68 68 / 14%);
+  --flow-investment: #f59e0b;
+  --flow-investment-soft: rgb(245 158 11 / 16%);
+}
 :root[data-theme="claro"]{color-scheme:light;--bg:#f4f6f1;--panel:#fff;--panel2:#e8ece3;--text:#20251d;--muted:#677060;--line:#d7dccf;--lime:var(--brand-accent)}
 :root[data-theme="minimal"]{--bg:var(--brand-primary);--panel:#1b1c1c;--panel2:#242626;--line:#363838;--lime:var(--brand-accent)}
 html:not([data-theme="claro"]) .site-header{background:var(--bg)}
@@ -503,6 +511,57 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .cash-movement-form .form-note { grid-column: 1 / -1; margin: 0; }
 .cash-movement-form [hidden] { display: none; }
 .cash-movements-panel>p { margin: 0; }
+.flow-income,
+.flow-expense,
+.flow-investment {
+  --flow-color: var(--flow-income);
+  --flow-soft: var(--flow-income-soft);
+  color: var(--flow-color);
+}
+.flow-expense { --flow-color: var(--flow-expense); --flow-soft: var(--flow-expense-soft); }
+.flow-investment { --flow-color: var(--flow-investment); --flow-soft: var(--flow-investment-soft); }
+.flow-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--flow-color) 48%, transparent);
+  border-radius: 999px;
+  background: var(--flow-soft);
+  color: var(--flow-color);
+  font: 9px var(--mono);
+  white-space: nowrap;
+}
+.flow-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--flow-color);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--flow-color) 55%, transparent);
+}
+.flow-amount {
+  color: var(--flow-color);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.flow-row-income { box-shadow: inset 3px 0 var(--flow-income); }
+.flow-row-expense { box-shadow: inset 3px 0 var(--flow-expense); }
+.flow-row-investment { box-shadow: inset 3px 0 var(--flow-investment); }
+.flow-card-income,
+.flow-card-expense,
+.flow-card-investment {
+  border-color: color-mix(in srgb, var(--flow-income) 42%, var(--line));
+  background: linear-gradient(135deg, var(--flow-income-soft), var(--panel));
+}
+.flow-card-expense { border-color: color-mix(in srgb, var(--flow-expense) 42%, var(--line)); background: linear-gradient(135deg, var(--flow-expense-soft), var(--panel)); }
+.flow-card-investment { border-color: color-mix(in srgb, var(--flow-investment) 42%, var(--line)); background: linear-gradient(135deg, var(--flow-investment-soft), var(--panel)); }
+.flow-card-income strong,
+.flow-card-income h2 { color: var(--flow-income); }
+.flow-card-expense strong,
+.flow-card-expense h2 { color: var(--flow-expense); }
+.flow-card-investment strong,
+.flow-card-investment h2 { color: var(--flow-investment); }
 @media(max-width:760px) { .cash-movement-form { grid-template-columns: 1fr 1fr; } .cash-movement-form label:nth-child(3), .cash-movement-form .form-note { grid-column: 1 / -1; } }
 .app-dialog { border-color: var(--line); border-radius: var(--radius-lg); background: #fff; color: var(--text); box-shadow: var(--shadow-card); }
 .dialog-heading h2 { color: var(--text); }
@@ -2614,6 +2673,9 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
 .finance-bar-group{height:100%;flex:1;display:flex;align-items:end;gap:2px}
 .finance-bar{display:block;width:50%;min-height:2px;border-radius:3px 3px 0 0}
 .finance-bar.sales{background:#a8ce55}.finance-bar.expense{background:#ef6b73}
+.finance-bar.investment{background:var(--flow-investment)}
+.finance-chart-legend { display:flex; gap:12px; margin-bottom:8px; color:var(--muted); font:9px var(--mono); }
+.finance-chart-legend span::before { content:""; display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:currentColor; }
 .payment-method-list{display:grid;gap:7px}
 .payment-method-list div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .inventory-subnav{display:flex;gap:6px;margin:10px 0}

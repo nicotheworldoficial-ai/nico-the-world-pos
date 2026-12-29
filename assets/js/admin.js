@@ -1,8 +1,8 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r1';
-import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r1';
-import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r1';
-import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r1';
-import { loadStoreTheme } from './store-theme.js?v=20261228r1';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r5';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r5';
+import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r5';
+import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r5';
+import { loadStoreTheme } from './store-theme.js?v=20261228r5';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -485,14 +485,14 @@ function renderDashboard() {
   const allProfit = data.sales.reduce((sum, sale) => sum + Number(sale.profit || 0), 0);
   const margin = allSales > 0 ? Math.round(allProfit / allSales * 100) : 0;
   const averageTicket = todaysSales.length ? gross / todaysSales.length : 0;
-  $('#metrics').innerHTML = `<article class="metric-card"><span>Ventas del día</span><strong>${money(gross)}</strong></article>
-    <article class="metric-card"><span>Ganancia neta estimada · hoy</span><strong>${money(profit)}</strong></article>
-    <article class="metric-card"><span>Ticket promedio · hoy</span><strong>${money(averageTicket)}</strong></article>
+  $('#metrics').innerHTML = `<article class="metric-card flow-card-income"><span>Ingresos del día</span><strong>${money(gross)}</strong></article>
+    <article class="metric-card flow-card-income"><span>Ganancia neta estimada · hoy</span><strong>${money(profit)}</strong></article>
+    <article class="metric-card flow-card-income"><span>Ticket promedio · hoy</span><strong>${money(averageTicket)}</strong></article>
     <article class="metric-card"><span>Rotación estimada · 30 días</span><strong>${rotation}%</strong><small>${unitsSold} unidades vendidas</small></article>
-    <article class="metric-card ${alerts.length ? 'alert' : ''}"><span>Stock bajo</span><strong>${alerts.length}</strong></article>
-    <article class="metric-card"><span>Cartera por cobrar</span><strong>${money(owed)}</strong></article>
+    <article class="metric-card ${alerts.length ? 'alert flow-card-expense' : 'flow-card-investment'}"><span>Stock bajo</span><strong>${alerts.length}</strong></article>
+    <article class="metric-card flow-card-expense"><span>Cartera por cobrar</span><strong>${money(owed)}</strong></article>
     <article class="metric-card ${overdue ? 'alert' : ''}"><span>Cartera vencida</span><strong>${money(overdue)}</strong></article>
-    <article class="metric-card"><span>Margen bruto registrado</span><strong>${margin}%</strong></article>`;
+    <article class="metric-card flow-card-investment"><span>Margen bruto registrado</span><strong>${margin}%</strong></article>`;
   if ($('#dashboard-today-sales')) $('#dashboard-today-sales').textContent = money(gross);
   if ($('#dashboard-today-count')) $('#dashboard-today-count').textContent = `${todaysSales.length} ventas completadas`;
   if ($('#dashboard-stock-total')) $('#dashboard-stock-total').textContent = `${data.products.length} productos`;
@@ -517,7 +517,7 @@ function renderDashboard() {
   renderExpenses();
   renderTeam();
   $('#low-stock').innerHTML = alerts.length ? alerts.map(product => `<div class="low-alert"><b>${esc(product.name)} · ${esc(product.sku)}</b><span>Stock ${product.stock} / mínimo ${product.minStock}</span></div>`).join('') : '<p class="form-note">No hay productos por debajo del mínimo.</p>';
-  $('#recent-sales').innerHTML = todaysSales.slice(0, 8).map(sale => `<tr><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.type)}</td><td>${money(sale.total)}</td><td>${esc(sale.paymentStatus)}</td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay ventas hoy.</td></tr>';
+  $('#recent-sales').innerHTML = todaysSales.slice(0, 8).map(sale => `<tr class="flow-row-income"><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.type)}</td><td><span class="flow-amount flow-income">${money(sale.total)}</span></td><td><span class="flow-badge flow-income">${esc(sale.paymentStatus)}</span></td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay ventas hoy.</td></tr>';
   if (!state.privateVisible) {
     document.querySelectorAll('.private-currency').forEach(node => {
       node.dataset.originalValue = node.dataset.originalValue || node.textContent;
@@ -549,12 +549,16 @@ function renderFinanceOverview() {
   const expensesByDay = buckets.map(date => (data.expenses || [])
     .filter(expense => expense.date === calendarDate(date))
     .reduce((sum, expense) => sum + Number(expense.amount || 0), 0));
-  const max = Math.max(1, ...salesByDay, ...expensesByDay);
+  const purchasesByDay = buckets.map(date => (data.purchases || [])
+    .filter(purchase => calendarDate(purchase.createdAt) === calendarDate(date))
+    .reduce((sum, purchase) => sum + Number(purchase.totalCost || 0), 0));
+  const max = Math.max(1, ...salesByDay, ...expensesByDay, ...purchasesByDay);
   if ($('#dashboard-finance-chart')) {
     $('#dashboard-finance-chart').innerHTML = buckets.map((date, index) => `
       <div class="finance-bar-group" title="${esc(fmtDate(date))}">
         <span class="finance-bar sales" style="height:${Math.round(salesByDay[index] / max * 100)}%"></span>
         <span class="finance-bar expense" style="height:${Math.round(expensesByDay[index] / max * 100)}%"></span>
+        <span class="finance-bar investment" style="height:${Math.round(purchasesByDay[index] / max * 100)}%"></span>
       </div>`).join('');
   }
   const methods = ['Efectivo', 'Nequi', 'Bancolombia', 'Crédito'];
@@ -567,8 +571,9 @@ function renderFinanceOverview() {
   const net = data.sales.reduce((sum, sale) => sum + Number(sale.total || 0), 0)
     - (data.expenses || []).reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   if ($('#finance-metrics')) {
-    $('#finance-metrics').innerHTML = `<article class="metric-card"><span>Ingresos</span><strong class="private-currency">${money(data.sales.reduce((sum, sale) => sum + Number(sale.total || 0), 0))}</strong></article>
-      <article class="metric-card"><span>Gastos</span><strong class="private-currency">${money((data.expenses || []).reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</strong></article>
+    $('#finance-metrics').innerHTML = `<article class="metric-card flow-card-income"><span>Ingresos</span><strong class="private-currency">${money(data.sales.reduce((sum, sale) => sum + Number(sale.total || 0), 0))}</strong></article>
+      <article class="metric-card flow-card-expense"><span>Gastos</span><strong class="private-currency">${money((data.expenses || []).reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</strong></article>
+      <article class="metric-card flow-card-investment"><span>Inversión en mercancía</span><strong class="private-currency">${money((data.purchases || []).reduce((sum, purchase) => sum + Number(purchase.totalCost || 0), 0))}</strong></article>
       <article class="metric-card"><span>Utilidad neta</span><strong class="private-currency">${money(net)}</strong></article>`;
   }
 }
@@ -590,14 +595,15 @@ function renderStockView() {
       const stock = Number(product.stock) || 0;
       const minimum = Number(product.minStock) || 0;
       const state = minimum <= 0 ? 'Sin control' : stock <= 0 ? 'Agotado' : stock <= minimum ? 'Mínimo' : 'Disponible';
-      return `<tr><td><b>${esc(product.name)}</b><br><small>${esc(product.sku)}</small></td><td>${stock}</td><td>${minimum}</td><td>${esc(state)}</td><td><div class="row-actions"><button class="small-action" type="button" data-adjust-stock="${esc(product.sku)}" data-stock="${stock}">Ajustar</button><button class="small-action" type="button" data-edit-product="${esc(product.sku)}">Editar</button></div></td></tr>`;
+      const flow = state === 'Agotado' ? 'expense' : state === 'Mínimo' ? 'investment' : 'income';
+      return `<tr class="flow-row-${flow}"><td><b>${esc(product.name)}</b><br><small>${esc(product.sku)}</small></td><td>${stock}</td><td>${minimum}</td><td><span class="flow-badge flow-${flow}">${esc(state)}</span></td><td><div class="row-actions"><button class="small-action" type="button" data-adjust-stock="${esc(product.sku)}" data-stock="${stock}">Ajustar</button><button class="small-action" type="button" data-edit-product="${esc(product.sku)}">Editar</button></div></td></tr>`;
     }).join('') || '<tr><td colspan="5">No hay productos para este filtro.</td></tr>';
   }
 }
 function renderExpenses() {
   const expenses = currentData().expenses || [];
   if ($('#expense-rows')) {
-    $('#expense-rows').innerHTML = expenses.map(expense => `<tr><td>${fmtDate(expense.date)}</td><td>${esc(expense.category)}</td><td>${esc(expense.vendor || '—')}</td><td>${esc(expense.method)}</td><td class="private-currency">${money(expense.amount)}</td><td>${esc(expense.note || '')}</td><td><div class="row-actions"><button class="small-action" type="button" data-edit-expense="${esc(expense.id)}">Editar</button><button class="small-action" type="button" data-delete-expense="${esc(expense.id)}">Eliminar</button></div></td></tr>`).join('') || '<tr><td colspan="7">Sin gastos registrados.</td></tr>';
+    $('#expense-rows').innerHTML = expenses.map(expense => `<tr class="${expense.category === 'mercancia' ? 'flow-row-investment' : 'flow-row-expense'}"><td>${fmtDate(expense.date)}</td><td><span class="flow-badge ${expense.category === 'mercancia' ? 'flow-investment' : 'flow-expense'}">${esc(expense.category)}</span></td><td>${esc(expense.vendor || '—')}</td><td>${esc(expense.method)}</td><td class="private-currency flow-amount ${expense.category === 'mercancia' ? 'flow-investment' : 'flow-expense'}">${money(expense.amount)}</td><td>${esc(expense.note || '')}</td><td><div class="row-actions"><button class="small-action" type="button" data-edit-expense="${esc(expense.id)}">Editar</button><button class="small-action" type="button" data-delete-expense="${esc(expense.id)}">Eliminar</button></div></td></tr>`).join('') || '<tr><td colspan="7">Sin gastos registrados.</td></tr>';
   }
 }
 function renderTeam() {
@@ -615,7 +621,7 @@ function renderInventory() {
     const profit = Number(product.wholesale) - Number(product.cost);
     const margin = Number(product.wholesale) > 0 ? Math.round(profit / Number(product.wholesale) * 100) : 0;
     const byLocation = locations.map(location => `${esc(location.label)}: ${Number(currentData().locationInventory?.[location.id]?.[product.sku]) || 0}`).join('<br>');
-    return `<tr><td><div class="product-cell">${product.image ? `<img class="thumb" src="${esc(product.image)}" alt="">` : '<span class="thumb">NTW</span>'}<span><b>${esc(product.name)}</b><small>${esc(product.sku)} · ${esc(product.brand)}</small></span></div></td><td><span class="stock-pill ${stockClass(product)}">${Number(product.stock)} / mín. ${Number(product.minStock)}</span></td><td>${byLocation || '—'}</td><td>${money(product.cost)}</td><td>${money(product.wholesale)}</td><td>${money(profit)}</td><td>${margin}%</td><td><span class="status-pill ${product.status === 'Agotado' ? 'sold' : product.status === 'Oculto' ? 'hidden-status' : ''}">${esc(product.status)}</span></td><td><div class="row-actions"><button class="small-action" data-edit-product="${esc(product.sku)}">Editar</button><button class="small-action" data-status-product="${esc(product.sku)}" data-next-status="${product.status === 'Activo' ? 'Agotado' : 'Activo'}">${product.status === 'Activo' ? 'Agotar' : 'Activar'}</button><button class="small-action" data-hide-product="${esc(product.sku)}" data-next-status="${product.status === 'Oculto' ? 'Activo' : 'Oculto'}">${product.status === 'Oculto' ? 'Mostrar' : 'Ocultar'}</button><button class="small-action" data-delete-product="${esc(product.sku)}">Borrar</button></div></td></tr>`;
+    return `<tr class="${Number(product.stock) <= 0 ? 'flow-row-expense' : Number(product.stock) <= Number(product.minStock) ? 'flow-row-investment' : 'flow-row-income'}"><td><div class="product-cell">${product.image ? `<img class="thumb" src="${esc(product.image)}" alt="">` : '<span class="thumb">NTW</span>'}<span><b>${esc(product.name)}</b><small>${esc(product.sku)} · ${esc(product.brand)}</small></span></div></td><td><span class="stock-pill ${stockClass(product)}">${Number(product.stock)} / mín. ${Number(product.minStock)}</span></td><td>${byLocation || '—'}</td><td><span class="flow-amount flow-investment">${money(product.cost)}</span></td><td>${money(product.wholesale)}</td><td><span class="flow-amount flow-income">${money(profit)}</span></td><td>${margin}%</td><td><span class="status-pill ${product.status === 'Agotado' ? 'sold' : product.status === 'Oculto' ? 'hidden-status' : ''}">${esc(product.status)}</span></td><td><div class="row-actions"><button class="small-action" data-edit-product="${esc(product.sku)}">Editar</button><button class="small-action" data-status-product="${esc(product.sku)}" data-next-status="${product.status === 'Activo' ? 'Agotado' : 'Activo'}">${product.status === 'Activo' ? 'Agotar' : 'Activar'}</button><button class="small-action" data-hide-product="${esc(product.sku)}" data-next-status="${product.status === 'Oculto' ? 'Activo' : 'Oculto'}">${product.status === 'Oculto' ? 'Mostrar' : 'Ocultar'}</button><button class="small-action" data-delete-product="${esc(product.sku)}">Borrar</button></div></td></tr>`;
   }).join('') || '<tr><td colspan="9">No hay productos que coincidan.</td></tr>';
 }
 
@@ -648,7 +654,7 @@ function renderReceptionCart() {
   $('#reception-cart-rows').innerHTML = state.receptionCart.map((item, index) => {
     const units = item.packCount * item.unitsPerPack;
     const serialCount = item.serials.length;
-    return `<tr><td><b>${esc(item.name)}</b><small>${esc(item.sku)}</small></td><td>${item.unitsPerPack === 1 ? 'Unidad' : `Caja × ${item.unitsPerPack}`} × ${item.packCount}</td><td>${units}</td><td>${money(item.purchaseTotal)}</td><td>${esc(item.lotCode || 'Sin lote')}${serialCount ? `<br><small>${serialCount} serial(es)</small>` : ''}</td><td><button class="small-action" type="button" data-remove-reception="${index}">Quitar</button></td></tr>`;
+    return `<tr class="flow-row-investment"><td><b>${esc(item.name)}</b><small>${esc(item.sku)}</small></td><td><span class="flow-badge flow-investment">Entrada · ${item.unitsPerPack === 1 ? 'Unidad' : `Caja × ${item.unitsPerPack}`}</span></td><td>${units}</td><td><span class="flow-amount flow-investment">${money(item.purchaseTotal)}</span></td><td>${esc(item.lotCode || 'Sin lote')}${serialCount ? `<br><small>${serialCount} serial(es)</small>` : ''}</td><td><button class="small-action" type="button" data-remove-reception="${index}">Quitar</button></td></tr>`;
   }).join('') || '<tr><td colspan="6">El carrito de recepción está vacío.</td></tr>';
   $('#reception-confirm').disabled = state.receptionCart.length === 0;
 }
@@ -754,12 +760,23 @@ function renderHistory() {
   filter.value = types.includes(current) ? current : '';
   const query = $('#movement-search').value.trim().toLocaleLowerCase('es');
   const shown = movements.filter(item => (!filter.value || item.type === filter.value) && `${item.sku} ${item.product} ${item.detail} ${item.type}`.toLocaleLowerCase('es').includes(query));
-  $('#movement-rows').innerHTML = shown.map(item => `<tr><td>${fmtDate(item.date)}</td><td>${esc(item.type)}</td><td>${esc(item.sku)}</td><td>${esc(item.product)}</td><td>${Number(item.quantity) < 0 ? '' : '+'}${Number(item.quantity)}</td><td>${esc(item.detail)}</td></tr>`).join('') || '<tr><td colspan="6">Sin movimientos para este filtro.</td></tr>';
+  $('#movement-rows').innerHTML = shown.map(item => {
+    const quantity = Number(item.quantity) || 0;
+    const flow = /compra|ingreso|entrada/i.test(item.type) ? 'investment'
+      : quantity < 0 || /salida|ajuste|merma|devol/i.test(item.type) ? 'expense'
+        : 'income';
+    const label = flow === 'investment' ? 'Inversión' : flow === 'expense' ? 'Salida' : 'Ingreso';
+    return `<tr class="flow-row-${flow === 'income' ? 'income' : flow === 'expense' ? 'expense' : 'investment'}"><td>${fmtDate(item.date)}</td><td><span class="flow-badge flow-${flow === 'income' ? 'income' : flow === 'expense' ? 'expense' : 'investment'}">${esc(label)} · ${esc(item.type)}</span></td><td>${esc(item.sku)}</td><td>${esc(item.product)}</td><td><span class="flow-amount flow-${flow === 'income' ? 'income' : flow === 'expense' ? 'expense' : 'investment'}">${quantity < 0 ? '' : '+'}${quantity}</span></td><td>${esc(item.detail)}</td></tr>`;
+  }).join('') || '<tr><td colspan="6">Sin movimientos para este filtro.</td></tr>';
   renderSalesHistory();
-  $('#cash-session-rows').innerHTML = (currentData().cashSessions || []).map(session => `<tr><td><span class="status-pill ${session.status === 'open' ? '' : 'hidden-status'}">${session.status === 'open' ? 'Abierta' : 'Cerrada'}</span></td><td>${money(session.openingCash)}</td><td>${session.closingCash == null ? '—' : money(session.closingCash)}</td><td>${session.expectedCash == null ? '—' : money(session.expectedCash)}</td><td>${session.difference == null ? '—' : money(session.difference)}</td><td>${fmtDate(session.openedAt)}</td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay sesiones de caja.</td></tr>';
+  $('#cash-session-rows').innerHTML = (currentData().cashSessions || []).map(session => {
+    const difference = Number(session.difference || 0);
+    const differenceFlow = difference > 0 ? 'income' : difference < 0 ? 'expense' : 'investment';
+    return `<tr><td><span class="status-pill ${session.status === 'open' ? '' : 'hidden-status'}">${session.status === 'open' ? 'Abierta' : 'Cerrada'}</span></td><td>${money(session.openingCash)}</td><td>${session.closingCash == null ? '—' : money(session.closingCash)}</td><td><span class="flow-amount flow-income">${session.expectedCash == null ? '—' : money(session.expectedCash)}</span></td><td><span class="flow-amount flow-${differenceFlow}">${session.difference == null ? '—' : money(session.difference)}</span></td><td>${fmtDate(session.openedAt)}</td></tr>`;
+  }).join('') || '<tr><td colspan="6">Todavía no hay sesiones de caja.</td></tr>';
   const cashLocations = new Map((currentData().locations || []).map(location => [location.id, location.label]));
   $('#cash-movement-rows').innerHTML = (currentData().cashMovements || []).map(movement =>
-    `<tr><td>${fmtDate(movement.createdAt)}</td><td>${movement.type === 'entrada' ? 'Entrada' : 'Salida'}</td><td>${money(movement.amount)}</td><td>${esc(movement.reason)}</td><td>${esc(cashLocations.get(movement.locationId) || '—')}</td><td>${esc(String(movement.cashSessionId || '').slice(0, 8))}</td></tr>`
+    `<tr class="${movement.type === 'entrada' ? 'flow-row-income' : 'flow-row-expense'}"><td>${fmtDate(movement.createdAt)}</td><td><span class="flow-badge ${movement.type === 'entrada' ? 'flow-income' : 'flow-expense'}">${movement.type === 'entrada' ? 'Entrada' : 'Salida'}</span></td><td><span class="flow-amount ${movement.type === 'entrada' ? 'flow-income' : 'flow-expense'}">${money(movement.amount)}</span></td><td>${esc(movement.reason)}</td><td>${esc(cashLocations.get(movement.locationId) || '—')}</td><td>${esc(String(movement.cashSessionId || '').slice(0, 8))}</td></tr>`
   ).join('') || '<tr><td colspan="6">Todavía no hay entradas o retiros manuales.</td></tr>';
 }
 function renderSalesHistory() {
@@ -778,7 +795,7 @@ function renderSalesHistory() {
     const fulfillment = crossLocation
       ? `<small>${esc(locations.get(sale.locationId) || 'Sede')} → ${esc(locations.get(sale.fulfillmentLocationId) || 'Sede')}</small><select data-sale-fulfillment="${esc(sale.id)}" ${sale.fulfillmentStatus === 'entregado' ? 'disabled' : ''}>${fulfillmentOptions.map(([value,label]) => `<option value="${value}" ${sale.fulfillmentStatus === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`
       : esc(locations.get(sale.locationId) || '—');
-    return `<tr><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.method)} · ${esc(sale.paymentStatus)}</td><td>${money(sale.total)}</td><td>${money(sale.profit)}</td><td>${fulfillment}</td><td><button class="small-action" data-receipt="${esc(sale.id)}">Recibo</button></td></tr>`;
+    return `<tr class="flow-row-income"><td>${fmtDate(sale.date)}</td><td>${esc(sale.id)}</td><td>${esc(sale.customer)}</td><td>${esc(sale.method)} · ${esc(sale.paymentStatus)}</td><td><span class="flow-amount flow-income">${money(sale.total)}</span></td><td><span class="flow-amount flow-income">${money(sale.profit)}</span></td><td>${fulfillment}</td><td><button class="small-action" data-receipt="${esc(sale.id)}">Recibo</button></td></tr>`;
   }).join('') || '<tr><td colspan="8">Sin ventas para esta búsqueda.</td></tr>';
 }
 function renderCreditSelect() {
@@ -1399,7 +1416,7 @@ function renderPurchaseHistory() {
   else if (locations.length) form.elements.locationId.value = locations.find(location => location.isDefault)?.id || locations[0].id;
   const locationLabels = new Map(locations.map(location => [location.id, location.label]));
   $('#purchase-rows').innerHTML = (currentData().purchases || []).map(purchase =>
-    `<tr><td>${fmtDate(purchase.createdAt)}</td><td>${esc(purchase.productName)} · ${esc(purchase.sku)}<small>${esc(locationLabels.get(purchase.locationId) || 'Sede')}</small>${purchase.supplier ? `<small>${esc(purchase.supplier)}</small>` : ''}</td><td>${esc(purchase.packLabel)} × ${purchase.packCount}</td><td>${purchase.receivedUnits}</td><td>${money(purchase.totalCost)}</td><td>${money(purchase.unitCost)}</td><td>${purchase.inventoryImpact ? 'Inventario actualizado' : 'Sin impacto'}${purchase.expenseId ? ' · gasto' : ''}</td></tr>`
+    `<tr class="flow-row-investment"><td>${fmtDate(purchase.createdAt)}</td><td>${esc(purchase.productName)} · ${esc(purchase.sku)}<small>${esc(locationLabels.get(purchase.locationId) || 'Sede')}</small>${purchase.supplier ? `<small>${esc(purchase.supplier)}</small>` : ''}</td><td><span class="flow-badge flow-investment">${esc(purchase.packLabel)} × ${purchase.packCount}</span></td><td>${purchase.receivedUnits}</td><td><span class="flow-amount flow-investment">${money(purchase.totalCost)}</span></td><td>${money(purchase.unitCost)}</td><td><span class="flow-badge flow-income">${purchase.inventoryImpact ? 'Entrada stock' : 'Sin impacto'}</span>${purchase.expenseId ? ' · gasto' : ''}</td></tr>`
   ).join('') || '<tr><td colspan="7">Aún no hay compras registradas.</td></tr>';
   updatePurchasePreview();
 }
