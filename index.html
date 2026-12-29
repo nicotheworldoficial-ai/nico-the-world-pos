@@ -25,6 +25,16 @@
     </div>
     <button class="cart-button hidden" id="open-cart" aria-label="Abrir carrito de compras">Carrito de compras <span class="hidden" id="cart-count">0</span> <b>↗</b></button>
   </header>
+  <section class="catalog-toolbar" aria-label="Buscar y filtrar productos">
+    <label class="catalog-search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Busca producto, marca o sabor…" autocomplete="off" aria-label="Buscar producto, marca o sabor"></label>
+    <label class="catalog-select">Marca<select id="brand"><option value="">Todas</option></select></label>
+    <label class="catalog-select">Categorías<select id="category"><option value="">Todas</option></select></label>
+    <div class="catalog-toolbar-prices" id="store-price-modes" role="group" aria-label="Mostrar precios">
+      <button class="selected" type="button" data-price-mode="Detal" aria-pressed="true">Al detal</button>
+      <button type="button" data-price-mode="Mayorista" aria-pressed="false">Mayorista</button>
+    </div>
+    <div class="category-pills visually-hidden" id="category-pills" role="group" aria-label="Filtrar por categoría"></div>
+  </section>
   <main>
     <section class="hero">
       <div class="hero-media-layer hidden" id="hero-media-layer" aria-hidden="true"><img id="hero-product-image" alt="" hidden><video id="hero-product-video" muted loop playsinline preload="metadata" hidden></video><iframe id="hero-product-frame" title="Video de portada" loading="lazy" sandbox="allow-scripts allow-presentation" allow="autoplay; fullscreen" hidden></iframe></div>
@@ -44,21 +54,9 @@
       <div class="section-heading"><div><div class="eyebrow">OFERTAS SELECCIONADAS</div><h2>Promociones destacadas<span class="lime-period">.</span></h2></div><p>Escalas promocionales independientes del catálogo base.</p></div>
       <div class="promotion-grid" id="store-promotions"></div>
     </section>
-    <section class="section-shell" id="productos">
-      <div class="section-heading"><div><div class="eyebrow" id="store-products-label">SELECCIÓN NTW</div><h2>Explora productos<span class="lime-period">.</span></h2></div><p id="product-count">Cargando catálogo…</p></div>
+    <section class="section-shell catalog-products-section" id="productos">
+      <div class="section-heading catalog-products-heading"><div><div class="eyebrow" id="store-products-label">SELECCIÓN NTW</div><h2>Explora productos<span class="lime-period">.</span></h2></div><p id="product-count">Cargando catálogo…</p></div>
       <div class="purchase-access-note hidden" id="purchase-access-note" role="status"><span id="purchase-access-message"></span><button class="small-action" id="purchase-access-action" type="button">Iniciar sesión</button></div>
-      <div class="filters">
-        <label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Busca producto, marca o sabor…" autocomplete="off"></label>
-        <label class="select-filter">Marca<select id="brand"><option value="">Todas</option></select></label>
-      </div>
-      <div class="product-toolbar">
-        <div class="price-mode-switch" id="store-price-modes" role="group" aria-label="Mostrar precios">
-          <span>Ver precios</span>
-          <button class="selected" type="button" data-price-mode="Detal" aria-pressed="true">Al detal</button>
-          <button type="button" data-price-mode="Mayorista" aria-pressed="false">Mayorista</button>
-        </div>
-        <div class="category-filter"><span>Categorías</span><div class="category-pills" id="category-pills" role="group" aria-label="Filtrar por categoría"></div><select id="category" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value="">Todas</option></select></div>
-      </div>
       <div class="product-grid" id="products"></div>
       <div class="empty-state hidden" id="empty"><b>◌</b><h3>No hay productos para mostrar</h3><p>Prueba otra búsqueda o vuelve más tarde.</p></div>
     </section>
