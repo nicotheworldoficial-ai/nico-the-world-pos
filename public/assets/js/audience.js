@@ -158,10 +158,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     document.querySelectorAll('[data-register-type]').forEach(button => {
       button.addEventListener('click', () => chooseRegisterType(button.dataset.registerType));
     });
-    const continueBusinessRegistration = () => {
-      const next = new URLSearchParams(location.search).get('next');
-      const params = new URLSearchParams({ registro: 'negocio', ecosistema: storeSlug });
-      if (next) params.set('next', next);
+    const continueBusinessRegistration = async () => {
       const form = $('#account-auth-form');
       const plan = form.elements.requestedPlan?.value || 'standard';
       const businessName = form.elements.businessName?.value.trim() || '';
@@ -170,18 +167,54 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       const businessPhone = form.elements.businessPhone?.value.trim() || '';
       const businessAddress = form.elements.businessAddress?.value.trim() || '';
       const email = form.elements.email?.value.trim() || '';
+      const password = form.elements.password?.value || '';
       const billingCycle = form.elements.billingCycle?.value || 'monthly';
-      params.set('plan', plan);
-      params.set('billing', billingCycle);
-      if (businessName) params.set('negocio', businessName);
-      if (taxIdType) params.set('tipo_documento', taxIdType);
-      if (taxId) params.set('documento', taxId);
-      if (businessPhone) params.set('whatsapp', businessPhone);
-      if (businessAddress) params.set('direccion', businessAddress);
-      if (email) params.set('email', email);
       if (!businessName || !taxId || !businessPhone || !businessAddress) {
         const note = $('#account-auth-note');
         if (note) note.textContent = 'Completa nombre del negocio, identificación, WhatsApp y dirección de sede.';
+        return;
+      }
+      if (!email.includes('@') || password.length < 12) {
+        const note = $('#account-auth-note');
+        if (note) note.textContent = 'Ingresa un correo válido y una contraseña de al menos 12 caracteres.';
+        return;
+      }
+      if (!form.elements.businessConsentAccepted?.checked) {
+        const note = $('#account-auth-note');
+        if (note) note.textContent = 'Acepta términos y aviso de privacidad para registrar el negocio.';
+        return;
+      }
+      const note = $('#account-auth-note');
+      const submit = $('#register-business-continue');
+      if (submit) submit.disabled = true;
+      if (note) note.textContent = 'Reservando el registro del negocio…';
+      try {
+        const result = await postAction({
+          action: 'onboard',
+          config: {
+            storeName: businessName,
+            initials: 'NTW',
+            adminEmail: email,
+            password,
+            whatsapp: businessPhone,
+            currency: 'COP',
+            requestedPlan: plan,
+            billingCycle,
+            taxIdType,
+            taxId,
+            mainAddress: businessAddress,
+            parentStoreSlug: storeSlug,
+            consentAccepted: true
+          }
+        });
+        if (result.confirmationRequired) {
+          if (note) note.textContent = 'Negocio registrado. Confirma el correo para activar el acceso pendiente.';
+          return;
+        }
+        if (result.token) sessionStorage.setItem(businessTokenKey, result.token);
+      } catch (error) {
+        if (note) note.textContent = error.message;
+        if (submit) submit.disabled = false;
         return;
       }
       if (plan === 'pro') {
@@ -197,7 +230,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         }
         return;
       }
-      location.assign(`${adminHref}?${params}`);
+      location.assign(adminHref);
     };
     $('#register-business-continue')?.addEventListener('click', continueBusinessRegistration);
     $('#business-payment-standard')?.addEventListener('click', () => {

@@ -1491,6 +1491,21 @@ async function supabasePostAction(payload) {
         p_reason: String(payload.reason || '').slice(0, 1000)
       }
     });
+    if (payload.status === 'active') {
+      const stores = await supabaseRequest(`stores?id=eq.${payload.storeId}&select=id,requested_plan,billing_cycle`, {
+        token: payload.token
+      });
+      const store = Array.isArray(stores) ? stores[0] : stores;
+      await supabaseRequest('rpc/approve_business_registration', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_id: payload.storeId,
+          p_plan: store?.requested_plan === 'pro' ? 'pro' : 'standard',
+          p_billing_cycle: store?.billing_cycle || null
+        }
+      });
+    }
     return { updated: true };
   }
 
@@ -1776,7 +1791,7 @@ async function supabasePostAction(payload) {
       throw error;
     }
     if (!session.access_token) {
-      throw new Error('La cuenta fue creada. Confirma el correo y luego pulsa «Ya tengo una cuenta · Iniciar sesión».');
+      return { confirmationRequired: true, pending: true, accountType: 'business' };
     }
     const context = await supabaseStoreContext(session.access_token);
     const isMasterAccount = String(config.adminEmail || '').trim().toLowerCase() === 'ncodeworldoficial@gmail.com';
@@ -1815,7 +1830,12 @@ async function supabasePostAction(payload) {
           instructions: config.paymentInstructions || '',
           receipt_whatsapp: config.paymentReceiptWhatsapp !== false
         },
-        onboarding_complete: true
+        onboarding_complete: true,
+        requested_plan: ['standard','pro'].includes(config.requestedPlan) ? config.requestedPlan : 'standard',
+        plan_status: config.requestedPlan === 'pro' ? 'pending_payment' : 'standard',
+        billing_cycle: config.requestedPlan === 'pro'
+          ? (config.billingCycle === 'annual' ? 'annual' : 'monthly')
+          : null
       };
     let updatedStores;
     try {
