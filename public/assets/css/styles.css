@@ -2247,6 +2247,11 @@ html[data-season] body.has-custom-side::after {
   background-image: var(--seasonal-side-image);
 }
 html[data-season] body[data-side-mirror="false"]::after { transform: none; }
+html[data-season] body.admin-page::before,
+html[data-season] body.admin-page::after {
+  display: none !important;
+  content: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   html[data-season] body::before,
   html[data-season] body::after { animation: none; transition: none; }
