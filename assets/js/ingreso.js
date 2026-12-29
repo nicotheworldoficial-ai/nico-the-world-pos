@@ -47,6 +47,18 @@ function setBusinessPlan(plan) {
   standardShowcase?.classList.toggle('hidden', normalized !== 'standard');
   proShowcase?.classList.toggle('hidden', normalized !== 'pro');
   businessBillingPicker?.classList.toggle('hidden', normalized !== 'pro');
+  const activeTrack = normalized === 'pro'
+    ? proShowcase?.querySelector('[data-benefit-track]')
+    : standardShowcase?.querySelector('[data-benefit-track]');
+  if (activeTrack) {
+    const slides = [...activeTrack.querySelectorAll('.entry-benefit-slide')];
+    slides.forEach((slide, index) => {
+      slide.classList.toggle('active', index === 0);
+      slide.setAttribute('aria-hidden', String(index !== 0));
+    });
+    const counter = activeTrack.parentElement?.querySelector('[data-gallery-counter]');
+    if (counter) counter.textContent = `1 / ${slides.length}`;
+  }
   document.querySelectorAll('[name="requestedPlan"]').forEach(input => {
     input.closest('label')?.classList.toggle('selected', input.value === normalized);
   });

@@ -2347,15 +2347,13 @@ function showLogin(message = '') {
   document.body.classList.remove('admin-auth-resolving');
   state.token = '';
   sessionStorage.removeItem(TOKEN_KEY);
-  $('#auth-loading').classList.add('hidden');
-  $('#login-panel').classList.remove('hidden');
-  $('#password-recovery-panel').classList.add('hidden');
-  $('#onboarding-panel').classList.add('hidden');
-  $('#admin-layout').classList.add('hidden');
-  $('#logout').classList.add('hidden');
-  $('#admin-main-nav').classList.add('hidden');
-  $('#admin-guest-actions').classList.remove('hidden');
-  if (message) $('#login-note').textContent = message;
+  const params = new URLSearchParams(location.search);
+  const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  const entry = new URL('../ingreso/', location.href);
+  entry.searchParams.set('acceso', 'login');
+  entry.searchParams.set('tienda', storeSlug);
+  if (message) entry.searchParams.set('nota', message);
+  location.replace(entry.href);
 }
 function showPasswordReset() {
   document.body.classList.remove('admin-auth-resolving');
@@ -2371,28 +2369,15 @@ function showPasswordReset() {
   $('#admin-guest-actions').classList.remove('hidden');
 }
 function showOnboarding() {
-  document.body.classList.remove('admin-auth-resolving');
-  state.token = '';
-  sessionStorage.removeItem(TOKEN_KEY);
-  $('#auth-loading').classList.add('hidden');
-  $('#login-panel').classList.add('hidden');
-  $('#password-recovery-panel').classList.add('hidden');
-  $('#onboarding-panel').classList.remove('hidden');
-  $('#admin-layout').classList.add('hidden');
-  $('#logout').classList.add('hidden');
-  $('#admin-main-nav').classList.add('hidden');
-  $('#admin-guest-actions').classList.remove('hidden');
   const params = new URLSearchParams(location.search);
-  const form = $('#onboarding-form');
-  if (form) {
-    if (params.get('negocio')) form.elements.storeName.value = params.get('negocio');
-    if (params.get('plan')) form.elements.requestedPlan.value = params.get('plan');
-    if (params.get('tipo_documento')) form.elements.taxIdType.value = params.get('tipo_documento');
-    if (params.get('documento')) form.elements.taxId.value = params.get('documento');
-    if (params.get('whatsapp')) form.elements.whatsapp.value = params.get('whatsapp');
-    if (params.get('direccion')) form.elements.mainAddress.value = params.get('direccion');
-    if (params.get('email')) form.elements.adminEmail.value = params.get('email');
-  }
+  const storeSlug = params.get('tienda') || params.get('store') || params.get('ecosistema') || 'nico-the-world';
+  const entry = new URL('../ingreso/', location.href);
+  entry.searchParams.set('acceso', 'registro');
+  entry.searchParams.set('tienda', storeSlug);
+  ['negocio','plan','tipo_documento','documento','whatsapp','direccion','email','billing','ecosistema','next'].forEach(key => {
+    if (params.has(key)) entry.searchParams.set(key, params.get(key));
+  });
+  location.replace(entry.href);
 }
 function showAdmin() {
   document.body.classList.remove('admin-auth-resolving');
@@ -2438,6 +2423,21 @@ async function loadPublicConfig(businessRegistrationRequested = false) {
 function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  const loginLink = document.querySelector('#admin-guest-actions a');
+  const registerButton = document.querySelector('#header-register');
+  if (loginLink) {
+    const entry = new URL('../ingreso/', location.href);
+    entry.searchParams.set('acceso', 'login');
+    entry.searchParams.set('tienda', storeSlug);
+    loginLink.href = entry.href;
+  }
+  registerButton?.addEventListener('click', event => {
+    event.preventDefault();
+    const entry = new URL('../ingreso/', location.href);
+    entry.searchParams.set('acceso', 'registro');
+    entry.searchParams.set('tienda', storeSlug);
+    location.assign(entry.href);
+  });
   loadStoreTheme(storeSlug).catch(() => {});
   getPublicData(storeSlug).then(data => {
     const config = data?.config || {};
@@ -2536,7 +2536,6 @@ function init() {
       showLogin('Contraseña actualizada. Ya puedes iniciar sesión con tu correo y la nueva contraseña.');
     });
   });
-  $('#header-register').addEventListener('click', () => showOnboarding());
   $('#onboarding-login').addEventListener('click', () => showLogin());
   document.querySelectorAll('[data-social-toggle]').forEach(toggle => {
     toggle.addEventListener('change', () => {

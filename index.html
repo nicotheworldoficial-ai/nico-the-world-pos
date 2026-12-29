@@ -11,12 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261229r27">
   <script type="module" src="assets/js/pwa.js?v=20261228r9"></script>
-  <script type="module" src="assets/js/tienda.js?v=20261228r9"></script>
+  <script type="module" src="assets/js/tienda.js?v=20261229r27"></script>
 </head>
 <body class="storefront-page">
-  <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD</span></div>
   <header class="site-header">
     <a class="brand" href="./"><span class="brand-mark" id="store-mark" data-store-brand-mark>NTW</span><img class="brand-logo hidden" id="store-logo" alt=""><span><b data-store-name>NICO THE WORLD</b><small>VAPE SHOP · MAYOR Y DETAL</small></span></a>
     <nav class="main-nav"><a class="active" href="./">Tienda</a><a href="ingreso/?acceso=registro">Sé parte de nosotros</a></nav>
@@ -25,6 +24,7 @@
     </div>
     <button class="cart-button hidden" id="open-cart" aria-label="Abrir carrito de compras">Carrito de compras <span class="hidden" id="cart-count">0</span> <b>↗</b></button>
   </header>
+  <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD</span></div>
   <section class="catalog-toolbar" id="catalog-toolbar" aria-label="Buscar productos">
     <label class="catalog-search" id="catalog-search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Busca producto, marca o sabor…" autocomplete="off" aria-label="Buscar producto, marca o sabor"></label>
     <label class="catalog-select">Marca<select id="brand"><option value="">Todas</option></select></label>
