@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101110">
   <title>Ingreso | Nico the World</title>
   <link rel="stylesheet" href="../assets/css/styles.css">
-  <script type="module" src="../assets/js/ingreso.js?v=20261228r11"></script>
+  <script type="module" src="../assets/js/ingreso.js?v=20261229r12"></script>
 </head>
 <body class="entry-page">
   <header class="entry-header">
@@ -24,7 +24,7 @@
       </div>
     </section>
     <section class="entry-access">
-      <dialog class="app-dialog account-dialog entry-account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
+      <div class="app-dialog account-dialog entry-account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
         <form id="account-auth-form">
           <div class="account-seasonal-ribbon hidden" id="account-seasonal-ribbon" aria-live="polite"></div>
           <div class="dialog-heading"><div><div class="eyebrow">CUENTA · <span>Nico the World</span></div><h2 id="account-dialog-title">Inicia sesión</h2></div></div>
@@ -36,6 +36,26 @@
             <button type="button" class="selected" data-register-type="person" aria-pressed="true"><strong>Cliente</strong><small>Explora y compra en la tienda</small></button>
             <button type="button" data-register-type="business" aria-pressed="false"><strong>Negocio / Empresa</strong><small>Elige Estándar o Pro y opera tu propio POS</small></button>
           </div>
+          <section class="entry-plan-comparison hidden" data-register-business-only aria-label="Comparativa Estándar y Pro">
+            <article class="entry-plan-card" data-plan-card="standard">
+              <div><span>ESTÁNDAR</span><strong>Operación esencial</strong></div>
+              <ul>
+                <li>POS y apertura/cierre de caja</li>
+                <li>Inventario básico y recepción</li>
+                <li>Tienda pública y recogida en sede</li>
+                <li>Factura/comprobante simple</li>
+              </ul>
+            </article>
+            <article class="entry-plan-card entry-plan-card-pro" data-plan-card="pro">
+              <div><span>PRO</span><strong>Operación avanzada</strong></div>
+              <ul>
+                <li>Multi-sede, equipo y permisos</li>
+                <li>Domicilios por franja y tráfico</li>
+                <li>Contabilidad, kardex y reportes</li>
+                <li>Garantías configurables en factura</li>
+              </ul>
+            </article>
+          </section>
           <label data-register-person-only class="hidden">Nombre completo<input name="name" maxlength="100" autocomplete="name"></label>
           <label data-register-person-only class="hidden">WhatsApp (opcional)<input name="phone" type="tel" inputmode="tel" maxlength="24" autocomplete="tel"></label>
           <label data-register-person-only class="hidden">Dirección (opcional)<input name="address" maxlength="500" autocomplete="street-address" placeholder="Ciudad, barrio y dirección"></label>
@@ -76,7 +96,7 @@
           <p class="form-note" id="account-auth-note" role="status" aria-live="polite"></p>
         </form>
         <div class="account-session hidden" id="account-session-status"><p>Sesión activa como <b id="account-session-name"></b>.</p><button class="button button-outline full-button" id="account-logout" type="button">Cerrar sesión</button></div>
-      </dialog>
+      </div>
     </section>
   </main>
   <section class="entry-about">

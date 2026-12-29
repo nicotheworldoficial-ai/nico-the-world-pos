@@ -11,6 +11,24 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
   let registerType = 'person';
   let accountSession = null;
 
+  function updateBusinessPlanUI() {
+    const form = $('#account-auth-form');
+    if (!form) return;
+    const plan = form.elements.requestedPlan?.value || 'standard';
+    const billing = $('.business-billing-picker');
+    const continueButton = $('#register-business-continue');
+    billing?.classList.toggle('hidden', plan !== 'pro');
+    continueButton?.classList.toggle('button-lime', plan === 'pro');
+    if (continueButton) {
+      continueButton.textContent = plan === 'pro'
+        ? 'Elegir ciclo y continuar con Pro →'
+        : 'Crear negocio con Estándar →';
+    }
+    document.querySelectorAll('[data-plan-card]').forEach(card => {
+      card.classList.toggle('selected', card.dataset.planCard === plan);
+    });
+  }
+
   function setAudience(value) {
     audience = value === 'negocios' ? 'negocios' : 'personas';
     document.documentElement.dataset.audience = audience;
@@ -67,6 +85,12 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       node.classList.toggle('hidden', !registering || registerType !== 'business');
     });
     $('#account-submit').classList.toggle('hidden', registerType !== 'person');
+    document.body.classList.toggle('entry-business-register-active', registerType === 'business');
+    const planComparison = $('.entry-plan-comparison');
+    planComparison?.classList.toggle('hidden', !registering || registerType !== 'business');
+    if (registerType === 'business') {
+      updateBusinessPlanUI();
+    }
     $('#account-auth-form').elements.name.required = registering && registerType === 'person';
     $('#account-auth-form').elements.consentAccepted.required = registering && registerType === 'person';
   }
@@ -75,6 +99,11 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     const register = mode === 'register';
     const form = $('#account-auth-form');
     if (!form) return;
+    if (form.closest('.entry-account-dialog')) {
+      document.body.classList.toggle('entry-auth-active', true);
+      document.body.classList.toggle('entry-register-active', register);
+      document.body.classList.remove('entry-business-register-active');
+    }
     form.dataset.mode = register ? 'register' : 'login';
     $('#account-dialog-title').textContent = register ? 'Crea tu cuenta' : 'Inicia sesión';
     $('#account-submit').textContent = register ? 'Crear cuenta de Cliente' : 'Iniciar sesión';
@@ -100,8 +129,14 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     const dialog = $('#account-dialog');
     if (!dialog) return;
     setAuthMode(mode);
-    dialog.showModal();
-    dialog.querySelector('[name="email"]').focus();
+    if (dialog.classList.contains('entry-account-dialog')) {
+      document.body.classList.toggle('entry-auth-active', true);
+      document.body.classList.toggle('entry-register-active', mode === 'register');
+      dialog.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      dialog.showModal();
+    }
+    dialog.querySelector('[name="email"]')?.focus();
   }
 
   getPlatformSubscriptionSettings().then(settings => {
@@ -147,6 +182,9 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     });
     document.querySelectorAll('[data-register-type]').forEach(button => {
       button.addEventListener('click', () => chooseRegisterType(button.dataset.registerType));
+    });
+    document.querySelectorAll('[name="requestedPlan"]').forEach(radio => {
+      radio.addEventListener('change', updateBusinessPlanUI);
     });
     const continueBusinessRegistration = () => {
       const next = new URLSearchParams(location.search).get('next');
@@ -200,7 +238,17 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       button.addEventListener('click', () => setAuthMode(button.dataset.authMode));
     });
     document.querySelectorAll('[data-close-account]').forEach(button => {
-      button.addEventListener('click', () => $('#account-dialog').close());
+      button.addEventListener('click', () => {
+        const dialog = $('#account-dialog');
+        if (dialog.classList.contains('entry-account-dialog')) {
+          document.body.classList.remove('entry-auth-active', 'entry-register-active', 'entry-business-register-active');
+          const next = new URL(location.href);
+          next.searchParams.delete('acceso');
+          history.replaceState({}, '', next);
+        } else {
+          dialog.close();
+        }
+      });
     });
     $('#account-reset').addEventListener('click', async () => {
       const note = $('#account-auth-note');
@@ -236,7 +284,12 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       $('#account-session-status').classList.add('hidden');
       accountForm.classList.remove('hidden');
       setAccountSession(null);
-      $('#account-dialog').close();
+      const dialog = $('#account-dialog');
+      if (dialog.classList.contains('entry-account-dialog')) {
+        document.body.classList.remove('entry-auth-active', 'entry-register-active', 'entry-business-register-active');
+      } else {
+        dialog.close();
+      }
       window.dispatchEvent(new CustomEvent('ntw:customer-logout'));
     });
     accountForm.addEventListener('submit', async event => {

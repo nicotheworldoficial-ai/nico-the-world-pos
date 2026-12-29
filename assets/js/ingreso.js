@@ -1,5 +1,5 @@
-import { initAudienceUI } from './audience.js?v=20261228r11';
-import { loadStoreTheme } from './store-theme.js?v=20261228r11';
+import { initAudienceUI } from './audience.js?v=20261229r12';
+import { loadStoreTheme } from './store-theme.js?v=20261229r12';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
@@ -14,7 +14,7 @@ initAudienceUI({
 const requestedAccess = params.get('acceso');
 if (requestedAccess === 'login' || requestedAccess === 'registro') {
   document.body.classList.add('entry-auth-active');
-  document.body.style.overflow = 'hidden';
+  document.body.classList.toggle('entry-register-active', requestedAccess === 'registro');
 }
 
 document.querySelectorAll('[data-auth-mode]').forEach(button => {
@@ -23,6 +23,9 @@ document.querySelectorAll('[data-auth-mode]').forEach(button => {
     const next = new URL(location.href);
     next.searchParams.set('acceso', mode);
     history.replaceState({}, '', next);
+    document.body.classList.toggle('entry-auth-active', true);
+    document.body.classList.toggle('entry-register-active', mode === 'registro');
+    document.querySelector('.entry-access')?.scrollIntoView({ behavior:'smooth', block:'start' });
   });
 });
 
@@ -32,7 +35,7 @@ cancel?.addEventListener('click', () => {
   document.body.style.overflow = '';
   document.querySelector('.entry-intro')?.classList.remove('hidden');
   document.querySelector('.entry-about')?.classList.remove('hidden');
-  document.querySelector('#account-dialog')?.close();
+  document.body.classList.remove('entry-auth-active', 'entry-register-active', 'entry-business-register-active');
   const next = new URL(location.href);
   next.searchParams.delete('acceso');
   history.replaceState({}, '', next);

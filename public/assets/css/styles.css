@@ -2561,49 +2561,48 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
 .entry-access { padding: 22px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--panel) 88%, transparent); box-shadow: var(--shadow-sm); }
 .entry-access>.auth-mode-switch { margin-bottom: 16px; }
 .entry-account-dialog {
-  position: fixed;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
-  width: min(520px, calc(100vw - 32px));
+  position: relative;
+  inset: auto;
+  transform: none;
+  width: 100%;
   max-width: none;
-  max-height: calc(100dvh - 32px);
+  max-height: none;
   margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
   color: var(--text);
-  box-shadow: none;
-  overflow-y: auto;
+  box-shadow: var(--shadow-card);
+  overflow: visible;
 }
 .entry-account-dialog::backdrop {
-  background: rgba(7,11,20,.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  display: none;
 }
 .entry-account-dialog form { display: grid; gap: 12px; }
 .entry-account-dialog label { display: grid; gap: 6px; }
 .entry-account-dialog input { width: 100%; }
-.entry-auth-active { height: 100dvh; overflow: hidden; }
+.entry-auth-active { min-height: 100dvh; overflow: visible; }
 .entry-auth-active .entry-intro,
 .entry-auth-active .entry-about { display: none; }
 .entry-auth-active .entry-shell {
   min-height: calc(100dvh - 76px);
   padding: 24px;
   grid-template-columns: 1fr;
-  place-items: center;
+  place-items: start center;
 }
 .entry-auth-active .entry-access {
   width: min(520px,100%);
-  max-height: calc(100dvh - 124px);
+  max-height: none;
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
-  overflow: hidden;
+  overflow: visible;
 }
 .entry-auth-active .entry-account-dialog {
-  width: min(520px,calc(100vw - 32px));
-  max-height: calc(100dvh - 84px);
+  width: 100%;
+  max-height: none;
   padding: 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -2640,6 +2639,38 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
 .business-payment-stage { margin-top:12px; padding:14px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
 .business-payment-stage h3 { margin:8px 0 6px; }
 .business-payment-stage p { color:var(--muted); font-size:11px; }
+.entry-auth-active.entry-register-active .entry-access,
+.entry-auth-active.entry-business-register-active .entry-access {
+  width: min(980px,100%);
+}
+.entry-auth-active.entry-register-active .entry-account-dialog,
+.entry-auth-active.entry-business-register-active .entry-account-dialog {
+  width: 100%;
+}
+.entry-plan-comparison {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
+  margin: 2px 0 8px;
+}
+.entry-plan-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel2);
+}
+.entry-plan-card.selected {
+  border-color: color-mix(in srgb,var(--brand-accent) 72%,var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb,var(--brand-accent) 32%,transparent);
+}
+.entry-plan-card-pro.selected {
+  background: linear-gradient(135deg,color-mix(in srgb,var(--brand-accent) 10%,var(--panel2)),var(--panel2));
+}
+.entry-plan-card div { display:grid; gap:3px; }
+.entry-plan-card div span { color:var(--brand-accent); font:9px var(--mono); }
+.entry-plan-card div strong { font:700 18px var(--display); }
+.entry-plan-card ul { margin:10px 0 0; padding-left:18px; color:var(--muted); font-size:11px; line-height:1.55; }
 .profile-shell { max-width: 1180px; margin: 0 auto; padding: 55px 24px 80px; display: grid; grid-template-columns: minmax(220px,.7fr) minmax(0,1.3fr); gap: 16px; }
 .profile-heading { grid-column: 1 / -1; }
 .profile-heading h1 { margin: 10px 0; font: 700 clamp(34px,5vw,56px)/1.05 var(--display); }
@@ -2690,6 +2721,7 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
   .rapid-reception-actions { grid-template-columns: 1fr; }
   .business-plan-picker,
   .business-registration-fields { grid-template-columns:1fr; }
+  .entry-plan-comparison { grid-template-columns:1fr; }
   .entry-carousel-track { grid-auto-columns:minmax(240px,82%); }
 }
 @media(max-width:760px){.main-nav{gap:12px}.main-nav a{font-size:10px}.about-store-layout,.customer-orders-list{grid-template-columns:1fr}.about-store-map{min-height:230px}.customer-location-map{height:220px}.location-mode-options{padding:8px}.customer-order-heading{align-items:flex-start}.customer-order-card .row-actions{flex-wrap:wrap}}
