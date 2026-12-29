@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101110">
+  <title>Portal mayorista | Nico the World</title>
+  <link rel="stylesheet" href="../assets/css/styles.css">
+  <script type="module" src="../assets/js/mayoristas.js"></script>
+</head>
+<body class="wholesale-page">
+  <header class="entry-header">
+    <a class="brand" href="../"><span class="brand-mark">NTW</span><span><b>Nico the World</b><small>PORTAL MAYORISTA</small></span></a>
+    <a class="button button-outline" href="../admin/">Abrir mi POS →</a>
+  </header>
+  <main class="wholesale-shell">
+    <section class="profile-heading">
+      <div class="eyebrow">CUENTA HIJA · VÍNCULO CONTROLADO</div>
+      <h1>Catálogo mayorista autorizado<span class="lime-period">.</span></h1>
+      <p id="wholesale-status" role="status">Verificando vínculo…</p>
+    </section>
+    <section class="wholesale-summary panel-card">
+      <div><span>Proveedor</span><strong id="wholesale-supplier">—</strong></div>
+      <div><span>Estado del vínculo</span><strong id="wholesale-link-status">Verificando</strong></div>
+      <div><span>Contexto de cuenta</span><strong id="wholesale-account">—</strong></div>
+    </section>
+    <section class="wholesale-catalog" id="wholesale-catalog" aria-live="polite"></section>
+  </main>
+</body>
+</html>
