@@ -2533,16 +2533,6 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
   box-shadow: none;
   overflow: hidden;
 }
-.entry-auth-active .entry-access>.auth-mode-switch {
-  position: fixed;
-  z-index: 2;
-  left: 50%;
-  top: 18px;
-  width: min(520px,calc(100vw - 32px));
-  transform: translateX(-50%);
-  margin: 0;
-  background: color-mix(in srgb,var(--panel) 94%,transparent);
-}
 .entry-auth-active .entry-account-dialog {
   width: min(520px,calc(100vw - 32px));
   max-height: calc(100dvh - 84px);

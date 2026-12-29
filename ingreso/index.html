@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101110">
   <title>Ingreso | Nico the World</title>
   <link rel="stylesheet" href="../assets/css/styles.css">
-  <script type="module" src="../assets/js/ingreso.js?v=20261228r5"></script>
+  <script type="module" src="../assets/js/ingreso.js?v=20261228r6"></script>
 </head>
 <body class="entry-page">
   <header class="entry-header">
@@ -24,14 +24,14 @@
       </div>
     </section>
     <section class="entry-access">
-      <div class="auth-mode-switch" role="group" aria-label="Acceso a la cuenta">
-        <button type="button" class="selected" data-auth-mode="login">Iniciar sesión</button>
-        <button type="button" data-auth-mode="register">Registrarse</button>
-      </div>
       <dialog class="app-dialog account-dialog entry-account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
         <form id="account-auth-form">
           <div class="account-seasonal-ribbon hidden" id="account-seasonal-ribbon" aria-live="polite"></div>
           <div class="dialog-heading"><div><div class="eyebrow">CUENTA · <span>Nico the World</span></div><h2 id="account-dialog-title">Inicia sesión</h2></div></div>
+          <div class="auth-mode-switch" role="group" aria-label="Acceso a la cuenta">
+            <button type="button" class="selected" data-auth-mode="login">Iniciar sesión</button>
+            <button type="button" data-auth-mode="register">Registrarse</button>
+          </div>
           <div class="register-type-switch hidden" data-account-register-only role="group" aria-label="Tipo de cuenta">
             <button type="button" class="selected" data-register-type="person" aria-pressed="true"><strong>Cliente</strong><small>Explora y compra en la tienda</small></button>
             <button type="button" data-register-type="business" aria-pressed="false"><strong>Negocio / Cuenta hija</strong><small>Opera tu propia tienda y recibe invitaciones</small></button>
