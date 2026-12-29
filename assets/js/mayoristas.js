@@ -1,9 +1,12 @@
 import { getPublicData, postAction } from './api.js';
+import { loadStoreTheme } from './store-theme.js';
 
 const params = new URLSearchParams(location.search);
 const supplierSlug = (params.get('proveedor') || params.get('tienda') || 'nico-the-world').trim().toLowerCase();
 const token = sessionStorage.getItem('ntw-admin-session-v3') || '';
 const status = document.querySelector('#wholesale-status');
+
+loadStoreTheme(supplierSlug).catch(() => {});
 
 function esc(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);

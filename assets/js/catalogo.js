@@ -1,6 +1,7 @@
 import { applyBrandContrast, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicPromotions, normalizeCanvaCatalogUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js';
 import { initAudienceUI } from './audience.js';
 import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js';
+import { loadStoreTheme } from './store-theme.js';
 
 const $ = selector => document.querySelector(selector);
 let products = [];
@@ -97,7 +98,7 @@ async function requestPromotion(promotionId, card) {
       location.assign('../admin/');
       return;
     }
-    const loginUrl = new URL('../', location.href);
+    const loginUrl = new URL('../ingreso/', location.href);
     loginUrl.searchParams.set('acceso', 'login');
     loginUrl.searchParams.set('audiencia', 'personas');
     loginUrl.searchParams.set('tienda', config.slug);
@@ -399,6 +400,7 @@ function init() {
   const params = new URLSearchParams(location.search);
   if (['wholesale', 'retail', 'availability'].includes(params.get('modo'))) mode = params.get('modo');
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  loadStoreTheme(storeSlug).catch(() => {});
   const audienceUI = initAudienceUI({
     storeSlug,
     adminHref: '../admin/',
@@ -410,7 +412,7 @@ function init() {
   loginUrl.searchParams.set('acceso', 'login');
   loginUrl.searchParams.set('tienda', storeSlug);
   loginUrl.searchParams.set('next', nextPath);
-  const registerUrl = new URL('../', location.href);
+  const registerUrl = new URL('../ingreso/', location.href);
   registerUrl.searchParams.set('acceso', 'registro');
   registerUrl.searchParams.set('tienda', storeSlug);
   registerUrl.searchParams.set('next', nextPath);

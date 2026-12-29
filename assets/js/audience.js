@@ -111,11 +111,11 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           return;
         }
         if (accountSession?.accountType === 'person' && button.dataset.accountAction === 'login') {
-          location.assign(new URL('../perfil/', location.href).href);
+          location.assign(new URL('perfil/', location.href).href);
           return;
         }
         const mode = button.dataset.accountAction === 'register' ? 'registro' : 'login';
-        const entry = new URL('../ingreso/', location.href);
+        const entry = new URL('ingreso/', location.href);
         entry.searchParams.set('acceso', mode);
         entry.searchParams.set('tienda', storeSlug);
         location.assign(entry.href);

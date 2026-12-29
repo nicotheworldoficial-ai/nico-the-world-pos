@@ -2,6 +2,7 @@ import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONT
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs';
+import { loadStoreTheme } from './store-theme.js';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -2333,6 +2334,9 @@ async function loadPublicConfig(businessRegistrationRequested = false) {
   } else showOnboarding();
 }
 function init() {
+  const params = new URLSearchParams(location.search);
+  const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  loadStoreTheme(storeSlug).catch(() => {});
   const defaultSeason = getSeasonalExperience('automatic', []);
   if (defaultSeason.id) document.documentElement.dataset.season = defaultSeason.id;
   else delete document.documentElement.dataset.season;

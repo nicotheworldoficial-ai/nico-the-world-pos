@@ -1,10 +1,13 @@
 import { getCustomerDeliveryOrders, postAction } from './api.js';
+import { loadStoreTheme } from './store-theme.js';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || 'nico-the-world';
 const tokenKey = `ntw-person-session-v1:${storeSlug}`;
 const token = sessionStorage.getItem(tokenKey) || '';
 const status = document.querySelector('#profile-status');
+
+loadStoreTheme(storeSlug).catch(() => {});
 
 function esc(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
