@@ -8,9 +8,9 @@ Mantener GitHub Pages como despliegue público principal y Vercel como entorno d
 
 1. Importar `nicotheworldoficial-ai/nico-the-world-pos`.
 2. Framework preset: `Other`.
-3. Build command: vacío.
-4. Output directory: raíz `.`.
-5. Install command: vacío.
+3. Build command: `npm run build`.
+4. Output directory: `public`.
+5. Install command: `npm install`.
 6. Branch de producción: `main`.
 7. Dominio: `nico-the-world-pos.vercel.app`.
 
