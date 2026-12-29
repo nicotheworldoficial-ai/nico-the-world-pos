@@ -617,7 +617,7 @@ html body.admin-page::after { display:none!important;content:none!important;back
 @keyframes catalog-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 980px) {
   .admin-layout { display: block; }
-  .admin-sidebar { position: sticky; top: 0; z-index: 8; display: flex; gap: 4px; overflow-x: auto; margin-bottom: 16px; padding: 8px; }
+  .admin-sidebar { position: sticky; top:76px; z-index:8; display:flex; gap:4px; overflow-x:auto; margin-bottom:16px; padding:8px; }
   .admin-sidebar>.eyebrow { display: none; }
   .admin-tab { flex: 0 0 auto; width: auto; margin: 0; }
   .admin-main { padding-inline: 20px; }
