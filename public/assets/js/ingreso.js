@@ -1,12 +1,26 @@
-import { initAudienceUI } from './audience.js?v=20261229r31';
-import { loadStoreTheme } from './store-theme.js?v=20261229r31';
-import { getPublicData } from './api.js?v=20261229r31';
+import { initAudienceUI } from './audience.js?v=20261229r33';
+import { loadStoreTheme } from './store-theme.js?v=20261229r33';
+import { getPublicData } from './api.js?v=20261229r33';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
 loadStoreTheme(storeSlug).catch(() => {});
 getPublicData(storeSlug).then(data => {
-  const showcase = data?.config?.publicHomeContent?.registrationShowcase || {};
+  const publicContent = data?.config?.publicHomeContent || {};
+  const showcase = publicContent.registrationShowcase || {};
+  const qr = publicContent.proPaymentQr || '';
+  const instructions = publicContent.proPaymentInstructions || '';
+  if (qr) {
+    const qrImage = document.querySelector('[data-pro-payment-qr]');
+    if (qrImage) {
+      qrImage.src = qr;
+      qrImage.hidden = false;
+    }
+  }
+  if (instructions) {
+    const instruction = document.querySelector('[data-pro-payment-instructions]');
+    if (instruction) instruction.textContent = instructions;
+  }
   const slotClasses = {
     standard: {
       dashboard: 'entry-benefit-dashboard', pos: 'entry-benefit-pos', inventory: 'entry-benefit-stock',
@@ -67,11 +81,33 @@ const businessBillingPicker = document.querySelector('#business-billing-picker')
 const standardShowcase = document.querySelector('#entry-plan-standard');
 const proShowcase = document.querySelector('#entry-plan-pro');
 
+function setPaymentMethod(method) {
+  const normalized = method === 'virtual' ? 'virtual' : 'manual_qr';
+  const proSelected = document.querySelector('[name="requestedPlan"]:checked')?.value === 'pro';
+  if (!proSelected) {
+    document.querySelector('#business-qr-payment')?.classList.add('hidden');
+    return;
+  }
+  document.querySelector('#business-qr-payment')?.classList.toggle('hidden', normalized !== 'manual_qr');
+  document.querySelectorAll('[name="paymentMethod"]').forEach(input => {
+    input.closest('label')?.classList.toggle('selected', input.value === normalized);
+  });
+  if (normalized === 'virtual') {
+    document.querySelector('#business-payment-stage')?.classList.add('hidden');
+  }
+}
+
+document.querySelectorAll('[name="paymentMethod"]').forEach(input => {
+  input.addEventListener('change', () => setPaymentMethod(input.value));
+});
+
 function setBusinessPlan(plan) {
   const normalized = plan === 'pro' ? 'pro' : 'standard';
   standardShowcase?.classList.toggle('hidden', normalized !== 'standard');
   proShowcase?.classList.toggle('hidden', normalized !== 'pro');
   businessBillingPicker?.classList.toggle('hidden', normalized !== 'pro');
+  document.querySelector('#business-payment-method-picker')?.classList.toggle('hidden', normalized !== 'pro');
+  setPaymentMethod(document.querySelector('[name="paymentMethod"]:checked')?.value || 'manual_qr');
   const activeTrack = normalized === 'pro'
     ? proShowcase?.querySelector('[data-benefit-track]')
     : standardShowcase?.querySelector('[data-benefit-track]');

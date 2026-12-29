@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r31';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r33';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -2399,6 +2399,17 @@ function ensureRegistrationShowcaseEditor() {
     <section class="panel-card registration-showcase-editor" aria-labelledby="registration-showcase-title">
       <div class="panel-title"><div><h2 id="registration-showcase-title">Carrusel Estándar y Pro</h2><p class="form-note">Solo la cuenta maestra puede sustituir estas imágenes. Las demás cuentas no reciben este módulo ni acceso de escritura.</p></div></div>
       <form id="registration-showcase-form" class="settings-form">
+        <fieldset class="registration-showcase-plan span-two"><legend>Pago Pro por QR / consignación manual</legend>
+          <div class="registration-showcase-grid">
+            <article class="registration-showcase-slot">
+              <label>URL del QR (opcional)<input name="proPaymentQrUrl" type="url" placeholder="https://…/qr.png" value="${esc(data.config?.publicHomeContent?.proPaymentQr || '')}"></label>
+              <label>Reemplazar QR<input name="proPaymentQrFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+              <label>Instrucciones, banco, titular o llave<textarea name="proPaymentInstructions" maxlength="500" rows="4">${esc(data.config?.publicHomeContent?.proPaymentInstructions || '')}</textarea></label>
+              <div class="registration-showcase-preview"><img name="proPaymentQrPreview" alt="Vista previa del QR" src="${esc(data.config?.publicHomeContent?.proPaymentQr || '')}"></div>
+              <button class="small-action" type="button" id="remove-pro-payment-qr">Quitar QR</button>
+            </article>
+          </div>
+        </fieldset>
         ${['standard','pro'].map(plan => `
           <fieldset class="registration-showcase-plan span-two"><legend>${plan === 'standard' ? 'Estándar · básica' : 'Pro · facturación'}</legend>
           <div class="registration-showcase-grid">
@@ -2429,12 +2440,35 @@ function ensureRegistrationShowcaseEditor() {
       if (preview) preview.src = URL.createObjectURL(file);
     });
   });
+  const qrUrlInput = section.querySelector('[name="proPaymentQrUrl"]');
+  const qrFileInput = section.querySelector('[name="proPaymentQrFile"]');
+  const qrPreview = section.querySelector('[name="proPaymentQrPreview"]');
+  qrUrlInput?.addEventListener('input', () => {
+    if (qrUrlInput.value.trim()) qrPreview.src = qrUrlInput.value.trim();
+  });
+  qrFileInput?.addEventListener('change', () => {
+    const file = qrFileInput.files?.[0];
+    if (file) qrPreview.src = URL.createObjectURL(file);
+  });
+  section.querySelector('#remove-pro-payment-qr')?.addEventListener('click', () => {
+    qrUrlInput.value = '';
+    qrFileInput.value = '';
+    qrPreview.removeAttribute('src');
+  });
   section.querySelector('#registration-showcase-form')?.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const status = section.querySelector('#registration-showcase-status');
     const showcasePayload = { standard: {}, pro: {} };
     try {
+      let proPaymentQr = qrUrlInput?.value.trim() || '';
+      if (qrFileInput?.files?.[0]) {
+        status.textContent = 'Subiendo QR de pago Pro…';
+        proPaymentQr = await uploadImage(qrFileInput.files[0], 'pro-payment-qr');
+        qrUrlInput.value = proPaymentQr;
+        qrFileInput.value = '';
+      }
+      const proPaymentInstructions = form.elements.proPaymentInstructions?.value.trim() || '';
       for (const plan of ['standard','pro']) {
         for (const [slot] of slots[plan]) {
           const urlInput = form.elements[`${plan}_${slot}_url`];
@@ -2450,7 +2484,12 @@ function ensureRegistrationShowcaseEditor() {
         }
       }
       status.textContent = 'Guardando imágenes exclusivas…';
-      await mutate({ action: 'saveRegistrationShowcase', showcase: showcasePayload });
+      await mutate({
+        action: 'saveRegistrationShowcase',
+        showcase: showcasePayload,
+        proPaymentQr,
+        proPaymentInstructions
+      });
       await refreshData();
       status.textContent = 'Imágenes de registro guardadas y visibles en el carrusel.';
       toast('Imágenes de registro actualizadas.');

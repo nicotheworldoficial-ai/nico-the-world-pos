@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#101110">
   <title>Ingreso | Nico the World</title>
   <style>html{background:#101110;color-scheme:dark}body.entry-page{background:#101110;color:#f8fafc}body.entry-page *{box-sizing:border-box}</style>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r31">
-  <script type="module" src="../assets/js/ingreso.js?v=20261229r31"></script>
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r33">
+  <script type="module" src="../assets/js/ingreso.js?v=20261229r33"></script>
 </head>
 <body class="entry-page">
   <header class="entry-header">
@@ -80,6 +80,17 @@
               <label><input type="radio" name="billingCycle" value="annual"><strong id="annual-plan-price">$490.000 / año</strong></label>
               <small id="trial-plan-note">Incluye 14 días de prueba al vincular un medio de pago. El cobro se gestiona desde la cuenta maestra de Nico the World.</small>
             </fieldset>
+            <fieldset class="business-payment-method-picker hidden" id="business-payment-method-picker">
+              <legend>Método de pago Pro</legend>
+              <label><input type="radio" name="paymentMethod" value="manual_qr" checked><strong>Pago por QR / Consignación manual</strong><small>Envía el comprobante y queda en espera de aprobación manual.</small></label>
+              <label><input type="radio" name="paymentMethod" value="virtual"><strong>Pasarela virtual</strong><small>Wompi / webhook. Disponible cuando el comercio esté aprobado.</small></label>
+            </fieldset>
+            <section class="business-qr-payment hidden" id="business-qr-payment" aria-label="Pago manual Pro">
+              <img data-pro-payment-qr alt="QR de pago Pro" hidden>
+              <p data-pro-payment-instructions>Consulta a la cuenta maestra las instrucciones de consignación.</p>
+              <label>Referencia o número de comprobante (opcional)<input name="paymentReference" maxlength="255" autocomplete="off" placeholder="Referencia, ID o número de comprobante"></label>
+              <small>Al continuar, la solicitud quedará en <b>pending_approval</b>. La activación ocurre únicamente después de revisión manual.</small>
+            </section>
             <div class="business-registration-fields">
               <label>Nombre del negocio<input name="businessName" maxlength="100"></label>
               <label>Identificación fiscal<select name="taxIdType"><option value="nit">NIT</option><option value="cedula">Cédula</option></select></label>

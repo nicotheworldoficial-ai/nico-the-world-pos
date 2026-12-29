@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r31';
+import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r33';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -169,6 +169,8 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       const email = form.elements.email?.value.trim() || '';
       const password = form.elements.password?.value || '';
       const billingCycle = form.elements.billingCycle?.value || 'monthly';
+      const paymentMethod = form.elements.paymentMethod?.value || 'manual_qr';
+      const paymentReference = form.elements.paymentReference?.value.trim() || '';
       if (!businessName || !taxId || !businessPhone || !businessAddress) {
         const note = $('#account-auth-note');
         if (note) note.textContent = 'Completa nombre del negocio, identificación, WhatsApp y dirección de sede.';
@@ -200,6 +202,8 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
             currency: 'COP',
             requestedPlan: plan,
             billingCycle,
+            paymentMethod,
+            paymentReference,
             taxIdType,
             taxId,
             mainAddress: businessAddress,
@@ -219,6 +223,10 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       }
       if (plan === 'pro') {
         document.querySelector('#register-business-continue')?.classList.add('hidden');
+        if (paymentMethod === 'manual_qr') {
+          if (note) note.textContent = 'Registro Pro reservado por QR. La solicitud está en pending_approval y será activada manualmente después de verificar el comprobante.';
+          return;
+        }
         const stage = document.querySelector('#business-payment-stage');
         if (stage) stage.classList.remove('hidden');
         const summary = document.querySelector('#business-payment-summary');

@@ -270,7 +270,9 @@ export function normalizePublicHomeContent(value) {
       },
       canvaCatalogUrl: '',
       canvaCatalogMode: 'link',
-      registrationShowcase: {}
+      registrationShowcase: {},
+      proPaymentQr: '',
+      proPaymentInstructions: ''
     };
   }
   let content = value;
@@ -336,7 +338,13 @@ export function normalizePublicHomeContent(value) {
       }
     }
   }
-  return { features: normalizedFeatures, ctaLabel, ctaAction, sections, canvaCatalogUrl, canvaCatalogMode, registrationShowcase };
+  const proPaymentQr = normalizePublicImageUrl(
+    content.pro_payment_qr ?? content.proPaymentQr
+  ) || '';
+  const proPaymentInstructions = String(
+    content.pro_payment_instructions ?? content.proPaymentInstructions ?? ''
+  ).trim().slice(0, 500);
+  return { features: normalizedFeatures, ctaLabel, ctaAction, sections, canvaCatalogUrl, canvaCatalogMode, registrationShowcase, proPaymentQr, proPaymentInstructions };
 }
 
 export function serializePublicHomeContent(value, { includeDynamic = true } = {}) {
@@ -345,7 +353,9 @@ export function serializePublicHomeContent(value, { includeDynamic = true } = {}
     features: content.features.map(feature => ({ ...feature })),
     cta_label: content.ctaLabel,
     cta_action: content.ctaAction,
-    registration_showcase: content.registrationShowcase || {}
+    registration_showcase: content.registrationShowcase || {},
+    pro_payment_qr: content.proPaymentQr || '',
+    pro_payment_instructions: content.proPaymentInstructions || ''
   };
   if (!includeDynamic) return serialized;
   return {
@@ -1839,10 +1849,18 @@ async function supabasePostAction(payload) {
         },
         onboarding_complete: true,
         requested_plan: ['standard','pro'].includes(config.requestedPlan) ? config.requestedPlan : 'standard',
-        plan_status: config.requestedPlan === 'pro' ? 'pending_payment' : 'standard',
+        plan_status: config.requestedPlan === 'pro'
+          ? (config.paymentMethod === 'manual_qr' ? 'pending_approval' : 'pending_payment')
+          : 'standard',
         billing_cycle: config.requestedPlan === 'pro'
           ? (config.billingCycle === 'annual' ? 'annual' : 'monthly')
-          : null
+          : null,
+        payment_provider: config.requestedPlan === 'pro'
+          ? (config.paymentMethod === 'manual_qr' ? 'manual_qr' : 'manual')
+          : 'manual',
+        payment_provider_ref: config.requestedPlan === 'pro'
+          ? String(config.paymentReference || '').trim().slice(0,255)
+          : ''
       };
     let updatedStores;
     try {
@@ -2520,6 +2538,12 @@ async function supabasePostAction(payload) {
       }
       const content = normalizePublicHomeContent(context.store.public_home_content);
       content.registrationShowcase = showcase;
+      const qrUrl = String(payload.proPaymentQr || '').trim();
+      if (qrUrl && !/^https?:\/\//i.test(qrUrl)) {
+        throw new Error('La URL del QR debe comenzar por http:// o https://.');
+      }
+      content.proPaymentQr = qrUrl ? (normalizePublicImageUrl(qrUrl) || qrUrl) : '';
+      content.proPaymentInstructions = String(payload.proPaymentInstructions || '').trim().slice(0, 500);
       const rows = await supabaseRequest(`stores?id=eq.${storeId}&select=id`, {
         method: 'PATCH',
         token: payload.token,
@@ -2534,7 +2558,11 @@ async function supabasePostAction(payload) {
       const registrationShowcaseRequested = config.publicHomeContent
         && typeof config.publicHomeContent === 'object'
         && Object.hasOwn(config.publicHomeContent, 'registrationShowcase');
-      if (registrationShowcaseRequested
+      const proQrRequested = config.publicHomeContent
+        && typeof config.publicHomeContent === 'object'
+        && (Object.hasOwn(config.publicHomeContent, 'proPaymentQr')
+          || Object.hasOwn(config.publicHomeContent, 'proPaymentInstructions'));
+      if ((registrationShowcaseRequested || proQrRequested)
         && (context.is_root !== true
           || String(context.user.email || '').trim().toLowerCase() !== 'ncodeworldoficial@gmail.com'
           || context.store.slug !== 'nico-the-world')) {
