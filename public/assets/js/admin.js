@@ -2465,12 +2465,21 @@ function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   loadStoreTheme(storeSlug).catch(() => {});
-  const defaultRibbonText = $('#seasonal-ribbon-text');
-  defaultRibbonText.textContent = defaultRibbonText.dataset.ribbonDefault || 'NTW POS · SISTEMA PRIVADO';
-  delete $('#seasonal-ribbon').dataset.season;
-  const defaultAdminRibbon = $('#admin-seasonal-ribbon');
-  defaultAdminRibbon.textContent = '';
-  defaultAdminRibbon.hidden = true;
+  getPublicData(storeSlug).then(data => {
+    const config = data?.config || {};
+    const seasonalPresentation = normalizeSeasonalPresentation(config.seasonalPresentation);
+    applySeasonalPresentation({
+      bannerUrl: seasonalPresentation.bannerUrl,
+      sideUrl: '',
+      sideMirror: true,
+      bannerFixed: seasonalPresentation.bannerFixed
+    });
+  }).catch(() => {});
+  const experience = getSeasonalExperience(normalizeSeasonalMode('automatic'), []);
+  if (experience.id) $('#seasonal-ribbon').dataset.season = experience.id;
+  else delete $('#seasonal-ribbon').dataset.season;
+  const ribbonText = $('#seasonal-ribbon-text');
+  ribbonText.textContent = experience.title || ribbonText.dataset.ribbonDefault || 'NTW POS · SISTEMA PRIVADO';
   $('#demo-login-note').classList.add('hidden');
   const recoveryParams = new URLSearchParams(location.hash.slice(1));
   const queryParams = new URLSearchParams(location.search);

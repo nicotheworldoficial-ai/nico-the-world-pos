@@ -771,21 +771,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   top: 0;
   z-index: 5;
 }
-.admin-page #seasonal-ribbon {
-  min-height: 27px !important;
-  height: 27px;
-  padding-block: 0;
-  background: var(--panel2) !important;
-  color: var(--muted) !important;
-  font: 700 8px var(--mono) !important;
-  text-align: center;
-  pointer-events: none;
-}
-.admin-page #seasonal-ribbon span {
-  font: 700 8px var(--mono) !important;
-  text-shadow: none !important;
-  letter-spacing: .08em;
-}
 html[data-season] body.admin-page::before,
 html[data-season] body.admin-page::after {
   display: none !important;
