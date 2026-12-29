@@ -214,6 +214,7 @@ create trigger sales_snapshot_invoice_before_insert
 before insert on public.sales
 for each row execute function public.snapshot_sale_invoice();
 
+drop trigger if exists enforce_store_plan_update on public.stores;
 update public.stores
 set plan = 'pro',
     plan_status = 'active',
@@ -222,5 +223,8 @@ set plan = 'pro',
     current_period_end = coalesce(current_period_end,timestamptz '2999-12-31 23:59:59+00'),
     subscription_updated_at = now()
 where slug = 'nico-the-world';
+create trigger enforce_store_plan_update
+before update on public.stores
+for each row execute function public.enforce_store_plan_update();
 
 notify pgrst, 'reload schema';

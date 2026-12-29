@@ -137,6 +137,7 @@ $$;
 revoke all on function public.get_store_subscription_status(text) from public, anon;
 grant execute on function public.get_store_subscription_status(text) to authenticated;
 
+drop trigger if exists enforce_store_plan_update on public.stores;
 update public.stores
 set plan = 'pro',
     plan_expires_at = coalesce(plan_expires_at, timestamptz '2999-12-31 23:59:59+00'),
@@ -145,5 +146,8 @@ set plan = 'pro',
     billing_cycle = coalesce(billing_cycle, 'annual'),
     subscription_updated_at = now()
 where slug = 'nico-the-world';
+create trigger enforce_store_plan_update
+before update on public.stores
+for each row execute function public.enforce_store_plan_update();
 
 notify pgrst, 'reload schema';

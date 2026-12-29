@@ -1,12 +1,12 @@
--- Elimina temporalmente el trigger administrativo solo durante el backfill seguro.
--- Lo restaura inmediatamente después para que las tiendas hijas sigan protegidas.
+-- Final master backfill. SQL Editor has no auth.uid(), so suspend the plan
+-- guard only for this transaction and restore it immediately afterward.
 drop trigger if exists enforce_store_plan_update on public.stores;
 
 update public.stores
 set plan = 'pro',
-    plan_expires_at = coalesce(plan_expires_at, timestamptz '2999-12-31 23:59:59+00'),
     plan_status = 'active',
     billing_cycle = coalesce(billing_cycle, 'annual'),
+    plan_expires_at = coalesce(plan_expires_at, timestamptz '2999-12-31 23:59:59+00'),
     current_period_end = coalesce(current_period_end, timestamptz '2999-12-31 23:59:59+00'),
     subscription_updated_at = now()
 where slug = 'nico-the-world';
@@ -35,8 +35,7 @@ alter table public.stores
   add constraint stores_billing_cycle_check
     check (billing_cycle is null or billing_cycle in ('monthly','annual'));
 
-alter table public.stores
-  alter column plan_status set default 'standard';
+alter table public.stores alter column plan_status set default 'standard';
 
 update public.stores
 set plan_status = coalesce(plan_status, 'standard'),
@@ -100,39 +99,5 @@ $$;
 
 revoke all on function public.get_platform_subscription_settings() from public, anon;
 grant execute on function public.get_platform_subscription_settings() to anon, authenticated;
-
-create or replace function public.get_store_subscription_status(p_store_slug text)
-returns table (
-  store_slug text,
-  plan text,
-  plan_status text,
-  billing_cycle text,
-  trial_ends_at timestamptz,
-  current_period_end timestamptz,
-  grace_until timestamptz,
-  payment_provider text,
-  payment_provider_ref text
-)
-language sql
-stable
-security definer
-set search_path = pg_catalog, public, auth, pg_temp
-as $$
-  select store.slug,
-         store.plan,
-         store.plan_status,
-         store.billing_cycle,
-         store.trial_ends_at,
-         store.current_period_end,
-         store.grace_until,
-         store.payment_provider,
-         case when public.is_store_admin(store.id) then store.payment_provider_ref else '' end
-  from public.stores store
-  where store.slug = lower(trim(p_store_slug))
-    and (public.is_store_admin(store.id) or public.is_ntw_master());
-$$;
-
-revoke all on function public.get_store_subscription_status(text) from public, anon;
-grant execute on function public.get_store_subscription_status(text) to authenticated;
 
 notify pgrst, 'reload schema';
