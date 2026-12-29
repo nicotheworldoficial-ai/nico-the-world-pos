@@ -2465,11 +2465,6 @@ function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   loadStoreTheme(storeSlug).catch(() => {});
-  const defaultSeason = getSeasonalExperience('automatic', []);
-  if (defaultSeason.id) document.documentElement.dataset.season = defaultSeason.id;
-  else delete document.documentElement.dataset.season;
-  if (defaultSeason.motif) document.body.dataset.motif = defaultSeason.motif;
-  else delete document.body.dataset.motif;
   const defaultRibbonText = $('#seasonal-ribbon-text');
   defaultRibbonText.textContent = defaultSeason.title || defaultRibbonText.dataset.defaultText;
   if (defaultSeason.id) $('#seasonal-ribbon').dataset.season = defaultSeason.id;
