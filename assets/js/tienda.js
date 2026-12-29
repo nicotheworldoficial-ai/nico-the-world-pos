@@ -1,6 +1,6 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r2';
-import { initAudienceUI } from './audience.js?v=20261228r2';
-import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r2';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r3';
+import { initAudienceUI } from './audience.js?v=20261228r3';
+import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r3';
 
 const $ = selector => document.querySelector(selector);
 let cart = {};
@@ -96,6 +96,7 @@ function renderPurchaseAccess() {
   const message = $('#purchase-access-message');
   const action = $('#purchase-access-action');
   const saleType = $('#sale-type');
+  if (!note || !message || !action) return;
   const isRoot = orderAuthorization.isRoot;
   const retailEnabled = config.allowRetailSales !== false;
   const wholesaleEnabled = config.allowWholesaleBoxes !== false;
@@ -176,7 +177,8 @@ async function refreshOrderAccess() {
   } catch (error) {
     console.warn('No se pudo validar la autorización de compra.', error);
     orderAuthorization = { allowed: false, authenticated: false, isRoot: false, buyerStoreId: '' };
-    $('#purchase-access-message').textContent = `No se pudo validar la sesión: ${error.message}`;
+    const accessMessage = $('#purchase-access-message');
+    if (accessMessage) accessMessage.textContent = `No se pudo validar la sesión: ${error.message}`;
   }
   renderPurchaseAccess();
   return orderAuthorization;
@@ -1056,7 +1058,8 @@ function applyStoreBrand() {
   } catch { /* An unset or invalid optional texture is omitted. */ }
   document.documentElement.style.setProperty('--brand-texture-image', textureUrl ? `url(${JSON.stringify(textureUrl)})` : 'none');
   document.body.classList.toggle('brand-texture-enabled', Boolean(textureUrl));
-  $('#store-products-label').textContent = `SELECCIÓN ${config.initials || 'NTW'}`;
+  const productsLabel = $('#store-products-label');
+  if (productsLabel) productsLabel.textContent = `SELECCIÓN ${config.initials || 'NTW'}`;
   $('#hero-sticker-initials').textContent = config.initials || 'NTW';
   const heroArt = $('#hero-art');
   const heroImage = $('#hero-product-image');
@@ -1234,7 +1237,7 @@ function init() {
     if (button) void stopCustomerLocationSharing(button.dataset.stopCustomerLocation, orderToken());
   });
   $('#open-cart').addEventListener('click', () => toggleDrawer(true));
-  $('#purchase-access-action').addEventListener('click', async () => {
+  $('#purchase-access-action')?.addEventListener('click', async () => {
     if (orderAuthorization.isRoot) return location.assign('admin/');
     if ($('#sale-type').value === 'Mayorista') {
       const token = sessionStorage.getItem('ntw-admin-session-v3');
