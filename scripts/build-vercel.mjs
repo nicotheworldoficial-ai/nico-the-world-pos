@@ -51,4 +51,21 @@ for (const entry of fs.readdirSync(root)) {
   copyEntry(path.join(root, entry), path.join(output, entry));
 }
 
+const requiredPaths = [
+  'index.html',
+  'admin/index.html',
+  'ingreso/index.html',
+  'domicilios/index.html',
+  'seguimiento/index.html',
+  'service-worker.js'
+];
+
+const missingPaths = requiredPaths.filter((relativePath) =>
+  !fs.existsSync(path.join(output, relativePath))
+);
+
+if (missingPaths.length) {
+  throw new Error(`Vercel static output is missing: ${missingPaths.join(', ')}`);
+}
+
 console.log('Vercel static output prepared:', output);
