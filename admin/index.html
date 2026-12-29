@@ -10,8 +10,8 @@
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="../assets/css/styles.css">
-  <script type="module" src="../assets/js/pwa.js?v=20261228r6"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261228r6"></script>
+  <script type="module" src="../assets/js/pwa.js?v=20261228r7"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261228r7"></script>
 </head>
 <body class="admin-page">
   <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · SISTEMA PRIVADO">NTW POS · SISTEMA PRIVADO</span></div>
@@ -313,7 +313,7 @@
               <label>Dirección<input name="address" maxlength="300"></label>
               <label>Latitud<input name="latitude" type="number" min="-90" max="90" step="0.0000001"></label>
               <label>Longitud<input name="longitude" type="number" min="-180" max="180" step="0.0000001"></label>
-              <div class="span-two"><p class="form-note">Selecciona o arrastra el pin para guardar las coordenadas del punto de recogida.</p><div id="pickup-point-map" class="pickup-point-map" role="application" aria-label="Mapa para seleccionar sede"></div><p id="pickup-map-status" class="form-note" role="status">El mapa gratuito usa OpenStreetMap.</p></div>
+              <div class="span-two"><p class="form-note">Selecciona o arrastra el pin para guardar las coordenadas del punto de recogida. Usa la rueda del ratón para acercar o alejar.</p><div class="pickup-map-search"><input id="pickup-map-search" type="search" placeholder="Buscar dirección..." aria-label="Buscar dirección en el mapa"><button class="small-action" id="pickup-map-search-button" type="button">Buscar</button></div><div id="pickup-point-map" class="pickup-point-map" role="application" aria-label="Mapa para seleccionar sede"></div><p id="pickup-map-status" class="form-note" role="status">El mapa gratuito usa OpenStreetMap.</p></div>
               <label>Teléfono de contacto<input name="contactPhone" inputmode="tel" maxlength="24"></label>
               <label class="check-label"><input name="isDefault" type="checkbox"> Sede predeterminada</label>
               <label class="check-label"><input name="active" type="checkbox" checked> Sede activa</label>

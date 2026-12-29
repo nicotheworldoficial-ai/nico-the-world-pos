@@ -2695,6 +2695,9 @@ html[data-theme="noche"] .about-store-map { padding: 18px; text-align: center; }
   .catalog-publication{align-items:flex-start}
 }
 .pickup-point-map{height:clamp(260px,42vh,420px);width:100%;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel2)}
+.pickup-map-search { display:flex; gap:8px; margin:0 0 8px; }
+.pickup-map-search input { flex:1; min-width:0; height:38px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--text); }
+.pickup-map-search .small-action { min-height:38px; padding-inline:12px; }
 
 .pos-workspace{display:grid;gap:12px}
 .pos-statusbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0;padding:13px 16px;background:linear-gradient(110deg,var(--panel),color-mix(in srgb,var(--panel) 76%,var(--lime)))}

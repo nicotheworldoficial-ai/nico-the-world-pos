@@ -1,8 +1,8 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r6';
-import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r6';
-import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r6';
-import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r6';
-import { loadStoreTheme } from './store-theme.js?v=20261228r6';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261228r7';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r7';
+import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r7';
+import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r7';
+import { loadStoreTheme } from './store-theme.js?v=20261228r7';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -1485,9 +1485,8 @@ function renderPickupPoints() {
     : 'Solo propietarios y administradores pueden modificar sedes.';
   $('#pickup-point-note').classList.toggle('warning', !available || !canManage);
   const pickupPoints = currentData().pickupPoints || [];
-  const deletablePoints = pickupPoints.length > 1;
   $('#pickup-point-rows').innerHTML = available ? pickupPoints.map(point =>
-    `<tr><td><b>${esc(point.label)}</b><br><small>${esc(point.neighborhood || 'Barrio no indicado')} · ${point.latitude == null ? 'Sin coordenadas' : `${point.latitude}, ${point.longitude}`}</small></td><td>${esc(point.address || '—')}</td><td>${esc(point.contactPhone || '—')}</td><td><span class="status-pill ${point.active ? '' : 'hidden-status'}">${point.active ? 'Activa' : 'Pausada'}</span></td><td>${point.isDefault ? 'Sí' : 'No'}</td><td><div class="row-actions"><button class="small-action" data-edit-pickup-point="${esc(point.id)}">Editar</button><button class="small-action" data-toggle-pickup-point="${esc(point.id)}">${point.active ? 'Pausar' : 'Activar'}</button>${deletablePoints ? `<button class="small-action danger-action" data-delete-pickup-point="${esc(point.id)}">Eliminar</button>` : ''}</div></td></tr>`
+    `<tr><td><b>${esc(point.label)}</b><br><small>${esc(point.neighborhood || 'Barrio no indicado')} · ${point.latitude == null ? 'Sin coordenadas' : `${point.latitude}, ${point.longitude}`}</small></td><td>${esc(point.address || '—')}</td><td>${esc(point.contactPhone || '—')}</td><td><span class="status-pill ${point.active ? '' : 'hidden-status'}">${point.active ? 'Activa' : 'Pausada'}</span></td><td>${point.isDefault ? 'Sí' : 'No'}</td><td><div class="row-actions"><button class="small-action" data-edit-pickup-point="${esc(point.id)}">Editar</button><button class="small-action" data-toggle-pickup-point="${esc(point.id)}">${point.active ? 'Pausar' : 'Activar'}</button><button class="small-action danger-action" data-delete-pickup-point="${esc(point.id)}">Eliminar</button></div></td></tr>`
   ).join('') || '<tr><td colspan="6">No hay puntos registrados; la tienda usará la dirección de recogida heredada mientras se crea una sede.</td></tr>'
     : '<tr><td colspan="6">La gestión de sedes estará disponible después de aplicar la migración.</td></tr>';
 }
@@ -1538,7 +1537,7 @@ async function setupPickupMap() {
     const L = await loadPickupMap();
     const container = $('#pickup-point-map');
     if (!pickupMap) {
-      pickupMap = L.map(container, { scrollWheelZoom: false }).setView([3.4516, -76.5320], 12);
+      pickupMap = L.map(container, { scrollWheelZoom: true, zoomControl: true }).setView([3.4516, -76.5320], 12);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap'
@@ -1558,6 +1557,35 @@ async function setupPickupMap() {
   } catch (error) {
     status.textContent = error.message;
     status.classList.add('warning');
+  }
+}
+async function searchPickupAddress() {
+  const input = $('#pickup-map-search');
+  const status = $('#pickup-map-status');
+  const query = input.value.trim();
+  if (!query) {
+    status.textContent = 'Escribe una dirección para buscar.';
+    return;
+  }
+  status.textContent = 'Buscando dirección…';
+  try {
+    await setupPickupMap();
+    const params = new URLSearchParams({ format: 'json', limit: '1', q: query, countrycodes: 'co' });
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+      headers: { Accept: 'application/json' }
+    });
+    if (!response.ok) throw new Error('No se pudo consultar el mapa.');
+    const results = await response.json();
+    const result = Array.isArray(results) ? results[0] : null;
+    if (!result) throw new Error('No encontramos esa dirección. Intenta con barrio, ciudad o referencias cercanas.');
+    const latitude = Number(result.lat);
+    const longitude = Number(result.lon);
+    $('#pickup-point-form').elements.latitude.value = latitude.toFixed(7);
+    $('#pickup-point-form').elements.longitude.value = longitude.toFixed(7);
+    setPickupMapPin(latitude, longitude);
+    status.textContent = `Ubicación encontrada: ${result.display_name}`;
+  } catch (error) {
+    status.textContent = error.message;
   }
 }
 function setDeliveryView(view) {
@@ -3661,6 +3689,13 @@ function init() {
     setPickupMapPin(null, null);
     form.elements.active.checked = true;
     $('#pickup-point-note').textContent = 'Nuevo punto de recogida.';
+  });
+  $('#pickup-map-search-button').addEventListener('click', searchPickupAddress);
+  $('#pickup-map-search').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      searchPickupAddress();
+    }
   });
   $('#pickup-point-rows').addEventListener('click', async event => {
     const edit = event.target.closest('[data-edit-pickup-point]');
