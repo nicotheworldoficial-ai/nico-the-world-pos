@@ -422,6 +422,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .admin-skeleton-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:18px; }
 .admin-skeleton-grid span { height:74px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(90deg,var(--panel2),color-mix(in srgb,var(--panel2) 60%,var(--brand-accent) 10%),var(--panel2)); background-size:200% 100%; animation:admin-skeleton-pulse 1.2s linear infinite; }
 @keyframes admin-skeleton-pulse { to { background-position:-200% 0; } }
+.admin-page #seasonal-ribbon {
+  min-height:27px!important;height:27px;padding-block:0;
+  background:var(--panel2)!important;color:var(--muted)!important;
+  font:700 8px var(--mono)!important;text-align:center;pointer-events:none;
+}
+.admin-page #seasonal-ribbon span { font:700 8px var(--mono)!important;text-shadow:none!important;letter-spacing:.08em; }
+html body.admin-page::before,
+html body.admin-page::after { display:none!important;content:none!important;background-image:none!important; }
+.admin-tab-loading { position:absolute; inset:0; z-index:30; display:grid; place-content:center; justify-items:center; gap:9px; background:color-mix(in srgb,var(--panel) 82%,transparent); backdrop-filter:blur(8px); }
+.admin-tab-loading.hidden { display:none; }
+.admin-tab-loading span { width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--brand-accent);border-radius:50%;animation:admin-spin .75s linear infinite; }
+.admin-tab-loading b { color:var(--muted);font-size:10px; }
+.admin-content { position:relative; }
+.admin-content-transitioning .admin-section { pointer-events:none; filter:saturate(.72); opacity:.72; }
+@keyframes admin-spin { to { transform:rotate(360deg); } }
 .login-card h1 { color: var(--text); }
 .login-card>p { color: var(--muted); }
 .login-card label, .settings-form label, .pos-checkout label, .form-grid label { color: #475569; font-size: 11px; font-weight: 600; }

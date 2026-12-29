@@ -11,7 +11,7 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r20">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261229r21"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261229r22"></script>
 </head>
 <body class="admin-page admin-auth-resolving">
   <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · SISTEMA PRIVADO">NTW POS · SISTEMA PRIVADO</span></div>
@@ -100,6 +100,7 @@
         <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">12</span><span>Catálogo y Configuración</span></button>
       </nav>
       <div class="admin-content">
+        <div class="admin-tab-loading hidden" id="admin-tab-loading" role="status" aria-live="polite"><span></span><b>Cargando vista…</b></div>
         <div class="demo-alert hidden" id="demo-alert">Modo de demostración no disponible: esta aplicación usa Supabase.</div>
         <section class="admin-section active" id="tab-dashboard">
           <div class="section-heading"><div><div class="eyebrow">HOY · COLOMBIA</div><h1>Inicio<span class="lime-period">.</span></h1></div><div class="row-actions"><button class="small-action" id="toggle-private-cash" type="button" aria-pressed="true">Ocultar cifras</button><button class="button button-outline" id="refresh" type="button">Actualizar ↻</button></div></div>

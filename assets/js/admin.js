@@ -178,6 +178,12 @@ function activeTab(name) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
+  const content = $('.admin-content');
+  const loading = $('#admin-tab-loading');
+  if (content) content.classList.add('admin-content-transitioning');
+  if (loading) loading.classList.remove('hidden');
+  clearTimeout(activeTab.transitionTimer);
+  activeTab.transitionTimer = setTimeout(() => {
   $('#purchase-relationship-list').addEventListener('click', async event => {
     const button = event.target.closest('[data-relationship-status]');
     if (!button) return;
@@ -223,6 +229,9 @@ function activeTab(name) {
   if (name === 'inventory') renderStockView();
   if (name === 'finances') renderFinanceOverview();
   if (name === 'team') renderTeam();
+    if (loading) loading.classList.add('hidden');
+    if (content) content.classList.remove('admin-content-transitioning');
+  }, 120);
 }
 function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], supplierMappings: [], supplierQuoteSnapshotsReady: false, payments: [], movements: [], cashMovements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], upcomingItems: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
 function renderCashSession() {
@@ -2469,21 +2478,12 @@ function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   loadStoreTheme(storeSlug).catch(() => {});
-  getPublicData(storeSlug).then(data => {
-    const config = data?.config || {};
-    const seasonalPresentation = normalizeSeasonalPresentation(config.seasonalPresentation);
-    applySeasonalPresentation({
-      bannerUrl: seasonalPresentation.bannerUrl,
-      sideUrl: '',
-      sideMirror: true,
-      bannerFixed: seasonalPresentation.bannerFixed
-    });
-  }).catch(() => {});
-  const experience = getSeasonalExperience(normalizeSeasonalMode('automatic'), []);
-  if (experience.id) $('#seasonal-ribbon').dataset.season = experience.id;
-  else delete $('#seasonal-ribbon').dataset.season;
+  applySeasonalPresentation({ bannerUrl:'', sideUrl:'', sideMirror:true, bannerFixed:false });
+  delete document.documentElement.dataset.season;
+  delete document.body.dataset.motif;
+  document.body.classList.remove('has-custom-side', 'brand-texture-enabled');
   const ribbonText = $('#seasonal-ribbon-text');
-  ribbonText.textContent = experience.title || ribbonText.dataset.ribbonDefault || 'NTW POS · SISTEMA PRIVADO';
+  ribbonText.textContent = ribbonText.dataset.ribbonDefault || 'NTW POS · SISTEMA PRIVADO';
   $('#demo-login-note').classList.add('hidden');
   const recoveryParams = new URLSearchParams(location.hash.slice(1));
   const queryParams = new URLSearchParams(location.search);
