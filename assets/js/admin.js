@@ -2374,6 +2374,7 @@ async function login(email, password) {
   showAdmin();
 }
 function showLogin(message = '') {
+  document.body.classList.remove('admin-auth-resolving');
   state.token = '';
   sessionStorage.removeItem(TOKEN_KEY);
   $('#auth-loading').classList.add('hidden');
@@ -2387,6 +2388,7 @@ function showLogin(message = '') {
   if (message) $('#login-note').textContent = message;
 }
 function showPasswordReset() {
+  document.body.classList.remove('admin-auth-resolving');
   state.token = '';
   sessionStorage.removeItem(TOKEN_KEY);
   $('#auth-loading').classList.add('hidden');
@@ -2399,6 +2401,7 @@ function showPasswordReset() {
   $('#admin-guest-actions').classList.remove('hidden');
 }
 function showOnboarding() {
+  document.body.classList.remove('admin-auth-resolving');
   state.token = '';
   sessionStorage.removeItem(TOKEN_KEY);
   $('#auth-loading').classList.add('hidden');
@@ -2422,6 +2425,7 @@ function showOnboarding() {
   }
 }
 function showAdmin() {
+  document.body.classList.remove('admin-auth-resolving');
   $('#auth-loading').classList.add('hidden');
   $('#login-panel').classList.add('hidden');
   $('#password-recovery-panel').classList.add('hidden');
