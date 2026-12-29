@@ -1,6 +1,6 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r8';
-import { initAudienceUI } from './audience.js?v=20261228r8';
-import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r8';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r9';
+import { initAudienceUI } from './audience.js?v=20261228r9';
+import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r9';
 
 const $ = selector => document.querySelector(selector);
 let cart = {};
@@ -457,21 +457,56 @@ function pointInGeoJsonPolygon(lat, lng, polygon) {
 function coverageMatchForLocation(lat, lng) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   const zones = (deliveryZones || []).filter(zone => zone.active);
-  const matches = zones.filter(zone => {
+  const pointInZone = zone => {
     if (zone.polygonGeoJson) return pointInGeoJsonPolygon(lat, lng, zone.polygonGeoJson);
-    if (zone.centerLat != null && zone.centerLng != null && Number(zone.radiusKm) > 0) {
-      return haversineKm(zone.centerLat, zone.centerLng, lat, lng) <= Number(zone.radiusKm);
+    const centerLat = zone.centerLat == null ? selectedPickupPoint()?.latitude : zone.centerLat;
+    const centerLng = zone.centerLng == null ? selectedPickupPoint()?.longitude : zone.centerLng;
+    return centerLat != null && centerLng != null
+      && Number(zone.radiusKm) > 0
+      && haversineKm(centerLat, centerLng, lat, lng) <= Number(zone.radiusKm);
+  };
+
+  const excluded = zones.filter(zone => zone.excluded || zone.coverageType === 'excluded').filter(pointInZone);
+  if (excluded.length) return excluded.sort((a, b) => (Number(a.priority) || 100) - (Number(b.priority) || 100))[0];
+
+  const pickup = selectedPickupPoint();
+  if (pickup?.latitude != null && pickup?.longitude != null) {
+    const nearby = zones.filter(zone =>
+      !zone.excluded
+      && zone.coverageType !== 'excluded'
+      && zone.coverageType === 'distance'
+      && pointInZone({ ...zone, centerLat: zone.centerLat ?? pickup.latitude, centerLng: zone.centerLng ?? pickup.longitude })
+    );
+    if (nearby.length) {
+      nearby.sort((a, b) => Number(a.radiusKm || 0) - Number(b.radiusKm || 0));
+      return { ...nearby[0], __coverageRule: 'Franja cercana de la sede activa' };
     }
-    return false;
-  });
-  return matches.sort((a, b) => {
-    if (a.excluded !== b.excluded) return a.excluded ? -1 : 1;
-    return (Number(a.priority) || 100) - (Number(b.priority) || 100);
-  })[0] || null;
+  }
+
+  const corridor = zones.filter(zone =>
+    !zone.excluded
+    && zone.coverageType === 'corridor'
+    && pointInZone(zone)
+  );
+  if (corridor.length) {
+    corridor.sort((a, b) => (Number(a.priority) || 100) - (Number(b.priority) || 100));
+    return { ...corridor[0], __coverageRule: 'Corredor o zona de congestión' };
+  }
+
+  const distance = zones.filter(zone =>
+    !zone.excluded
+    && zone.coverageType === 'distance'
+    && pointInZone(zone)
+  );
+  if (distance.length) {
+    distance.sort((a, b) => (Number(b.radiusKm) || 0) - (Number(a.radiusKm) || 0));
+    return { ...distance[0], __coverageRule: 'Franja por distancia' };
+  }
+  return null;
 }
 function estimateDeliveryFee(zone) {
   if (!zone) return 0;
-  let fee = Number(zone.referencePrice) || 0;
+  let fee = (Number(zone.referencePrice) || 0) + (Number(zone.courierAdjustment) || 0);
   const point = selectedPickupPoint();
   const originLat = point?.latitude ?? zone.pickupLat;
   const originLng = point?.longitude ?? zone.pickupLng;
@@ -483,6 +518,15 @@ function estimateDeliveryFee(zone) {
 function updateDeliveryFields() {
   const isDelivery = $('#fulfillment-type').value === 'delivery';
   $('#delivery-fields').classList.toggle('hidden', !isDelivery);
+  if (!isDelivery) {
+    $('#delivery-fee').textContent = money(0);
+    $('#delivery-zone-note').textContent = 'Recogida física en sede: sin cotización ni tarifa de domicilio.';
+    $('#delivery-checkout-note').textContent = 'Recogida en punto físico seleccionada.';
+    const sendOrder = $('#send-order');
+    if (sendOrder) sendOrder.disabled = !cartRows().length;
+    updateCustomerLocationMode();
+    return;
+  }
   let zone = deliveryZones.find(item => item.id === $('#delivery-zone').value);
   const coverageZone = customerLocation
     ? coverageMatchForLocation(customerLocation.lat, customerLocation.lng)
@@ -500,7 +544,7 @@ function updateDeliveryFields() {
     $('#delivery-checkout-note').textContent = 'Sin cobertura en este sector. Elige recogida en sede o consulta por WhatsApp.';
   } else {
     $('#delivery-zone-note').textContent = zone
-      ? `${zone.description ? `${zone.description} ` : ''}Tarifa estimada desde ${pickup?.label || 'el punto de recogida predeterminado'}${customerLocation ? ' y distancia GPS aproximada en línea recta' : ''}.${distanceNote}${Number(zone.courierAdjustment) > 0 ? ` Ajuste domiciliario adicional: ${money(zone.courierAdjustment)}.` : ''} Sujeta a confirmación con el domiciliario.`
+      ? `${coverageZone?.__coverageRule ? `Regla aplicada: ${coverageZone.__coverageRule}. ` : ''}${zone.description ? `${zone.description} ` : ''}Tarifa estimada desde ${pickup?.label || 'el punto de recogida predeterminado'}${customerLocation ? ' y distancia GPS aproximada en línea recta' : ''}.${distanceNote}${Number(zone.courierAdjustment) > 0 ? ` Ajuste domiciliario adicional: ${money(zone.courierAdjustment)}.` : ''} Sujeta a confirmación con el domiciliario.`
       : 'Tarifa de referencia sujeta a confirmación con el domiciliario.';
   }
   if (isDelivery && !deliveryZones.length) {
