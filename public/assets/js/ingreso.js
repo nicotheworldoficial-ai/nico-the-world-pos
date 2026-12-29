@@ -1,5 +1,5 @@
-import { initAudienceUI } from './audience.js?v=20261229r12';
-import { loadStoreTheme } from './store-theme.js?v=20261229r12';
+import { initAudienceUI } from './audience.js?v=20261228r11';
+import { loadStoreTheme } from './store-theme.js?v=20261228r11';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
@@ -14,7 +14,7 @@ initAudienceUI({
 const requestedAccess = params.get('acceso');
 if (requestedAccess === 'login' || requestedAccess === 'registro') {
   document.body.classList.add('entry-auth-active');
-  document.body.classList.toggle('entry-register-active', requestedAccess === 'registro');
+  document.documentElement.dataset.entryMode = requestedAccess === 'registro' ? 'register' : 'login';
 }
 
 document.querySelectorAll('[data-auth-mode]').forEach(button => {
@@ -23,47 +23,94 @@ document.querySelectorAll('[data-auth-mode]').forEach(button => {
     const next = new URL(location.href);
     next.searchParams.set('acceso', mode);
     history.replaceState({}, '', next);
-    document.body.classList.toggle('entry-auth-active', true);
-    document.body.classList.toggle('entry-register-active', mode === 'registro');
-    document.querySelector('.entry-access')?.scrollIntoView({ behavior:'smooth', block:'start' });
+    document.body.classList.add('entry-auth-active');
+    document.documentElement.dataset.entryMode = mode;
   });
 });
 
 const cancel = document.querySelector('#account-cancel');
 cancel?.addEventListener('click', () => {
   document.body.classList.remove('entry-auth-active');
-  document.body.style.overflow = '';
-  document.querySelector('.entry-intro')?.classList.remove('hidden');
-  document.querySelector('.entry-about')?.classList.remove('hidden');
-  document.body.classList.remove('entry-auth-active', 'entry-register-active', 'entry-business-register-active');
+  delete document.documentElement.dataset.entryMode;
   const next = new URL(location.href);
   next.searchParams.delete('acceso');
   history.replaceState({}, '', next);
+  document.querySelector('.entry-intro')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
-const carousel = document.querySelector('#entry-carousel-track');
-const carouselCards = [...document.querySelectorAll('.entry-carousel-card')];
-let carouselIndex = 0;
-let carouselTimer = 0;
-function showCarouselCard(index) {
-  if (!carouselCards.length) return;
-  carouselIndex = (index + carouselCards.length) % carouselCards.length;
-  carouselCards.forEach((card, i) => card.classList.toggle('active', i === carouselIndex));
-  carouselCards[carouselIndex]?.scrollIntoView({ behavior:'smooth', block:'nearest', inline:'start' });
+const businessBillingPicker = document.querySelector('#business-billing-picker');
+const standardShowcase = document.querySelector('#entry-plan-standard');
+const proShowcase = document.querySelector('#entry-plan-pro');
+
+function setBusinessPlan(plan) {
+  const normalized = plan === 'pro' ? 'pro' : 'standard';
+  standardShowcase?.classList.toggle('hidden', normalized !== 'standard');
+  proShowcase?.classList.toggle('hidden', normalized !== 'pro');
+  businessBillingPicker?.classList.toggle('hidden', normalized !== 'pro');
+  document.querySelectorAll('[name="requestedPlan"]').forEach(input => {
+    input.closest('label')?.classList.toggle('selected', input.value === normalized);
+  });
+  document.querySelector('#business-payment-stage')?.classList.add('hidden');
+  document.querySelector('#register-business-continue')?.classList.remove('hidden');
 }
-function restartCarousel() {
-  clearInterval(carouselTimer);
-  carouselTimer = setInterval(() => showCarouselCard(carouselIndex + 1), 5000);
+
+document.querySelectorAll('[name="requestedPlan"]').forEach(input => {
+  input.addEventListener('change', () => setBusinessPlan(input.value));
+});
+setBusinessPlan(document.querySelector('[name="requestedPlan"]:checked')?.value || 'standard');
+
+function setupBenefitGallery(track) {
+  if (!track) return;
+  const slides = [...track.querySelectorAll('.entry-benefit-slide')];
+  const nav = track.parentElement?.querySelector('[data-gallery-dots]');
+  const wrapper = track.parentElement;
+  let index = 0;
+  let timer = 0;
+
+  slides.forEach((slide, slideIndex) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.setAttribute('aria-label', `Ver beneficio ${slideIndex + 1}`);
+    dot.classList.toggle('active', slideIndex === 0);
+    dot.addEventListener('click', () => show(slideIndex));
+    nav?.append(dot);
+  });
+
+  function show(nextIndex) {
+    index = (nextIndex + slides.length) % slides.length;
+    slides.forEach((slide, slideIndex) => {
+      slide.classList.toggle('active', slideIndex === index);
+      slide.setAttribute('aria-hidden', String(slideIndex !== index));
+    });
+    wrapper?.querySelectorAll('[data-gallery-dots] button').forEach((dot, dotIndex) => {
+      dot.classList.toggle('active', dotIndex === index);
+    });
+  }
+
+  function restart() {
+    clearInterval(timer);
+    timer = setInterval(() => show(index + 1), 6000);
+  }
+
+  wrapper?.querySelector('[data-gallery-prev]')?.addEventListener('click', () => {
+    show(index - 1);
+    restart();
+  });
+  wrapper?.querySelector('[data-gallery-next]')?.addEventListener('click', () => {
+    show(index + 1);
+    restart();
+  });
+  track.addEventListener('mouseenter', () => clearInterval(timer));
+  track.addEventListener('mouseleave', restart);
+  track.addEventListener('focusin', () => clearInterval(timer));
+  track.addEventListener('focusout', restart);
+  track.addEventListener('touchstart', () => clearInterval(timer), { passive: true });
+  track.addEventListener('touchend', restart, { passive: true });
+  track.addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft') show(index - 1);
+    if (event.key === 'ArrowRight') show(index + 1);
+  });
+  restart();
 }
-document.querySelector('#entry-carousel-prev')?.addEventListener('click', () => {
-  showCarouselCard(carouselIndex - 1);
-  restartCarousel();
-});
-document.querySelector('#entry-carousel-next')?.addEventListener('click', () => {
-  showCarouselCard(carouselIndex + 1);
-  restartCarousel();
-});
-carousel?.addEventListener('mouseenter', () => clearInterval(carouselTimer));
-carousel?.addEventListener('mouseleave', restartCarousel);
-carousel?.addEventListener('focusin', () => clearInterval(carouselTimer));
-restartCarousel();
+
+document.querySelectorAll('[data-benefit-track]').forEach(setupBenefitGallery);

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101110">
   <title>Ingreso | Nico the World</title>
   <link rel="stylesheet" href="../assets/css/styles.css">
-  <script type="module" src="../assets/js/ingreso.js?v=20261229r12"></script>
+  <script type="module" src="../assets/js/ingreso.js?v=20261228r11"></script>
 </head>
 <body class="entry-page">
   <header class="entry-header">
@@ -24,7 +24,7 @@
       </div>
     </section>
     <section class="entry-access">
-      <div class="app-dialog account-dialog entry-account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
+      <section class="app-dialog account-dialog entry-account-dialog" id="account-dialog" aria-labelledby="account-dialog-title">
         <form id="account-auth-form">
           <div class="account-seasonal-ribbon hidden" id="account-seasonal-ribbon" aria-live="polite"></div>
           <div class="dialog-heading"><div><div class="eyebrow">CUENTA · <span>Nico the World</span></div><h2 id="account-dialog-title">Inicia sesión</h2></div></div>
@@ -36,26 +36,6 @@
             <button type="button" class="selected" data-register-type="person" aria-pressed="true"><strong>Cliente</strong><small>Explora y compra en la tienda</small></button>
             <button type="button" data-register-type="business" aria-pressed="false"><strong>Negocio / Empresa</strong><small>Elige Estándar o Pro y opera tu propio POS</small></button>
           </div>
-          <section class="entry-plan-comparison hidden" data-register-business-only aria-label="Comparativa Estándar y Pro">
-            <article class="entry-plan-card" data-plan-card="standard">
-              <div><span>ESTÁNDAR</span><strong>Operación esencial</strong></div>
-              <ul>
-                <li>POS y apertura/cierre de caja</li>
-                <li>Inventario básico y recepción</li>
-                <li>Tienda pública y recogida en sede</li>
-                <li>Factura/comprobante simple</li>
-              </ul>
-            </article>
-            <article class="entry-plan-card entry-plan-card-pro" data-plan-card="pro">
-              <div><span>PRO</span><strong>Operación avanzada</strong></div>
-              <ul>
-                <li>Multi-sede, equipo y permisos</li>
-                <li>Domicilios por franja y tráfico</li>
-                <li>Contabilidad, kardex y reportes</li>
-                <li>Garantías configurables en factura</li>
-              </ul>
-            </article>
-          </section>
           <label data-register-person-only class="hidden">Nombre completo<input name="name" maxlength="100" autocomplete="name"></label>
           <label data-register-person-only class="hidden">WhatsApp (opcional)<input name="phone" type="tel" inputmode="tel" maxlength="24" autocomplete="tel"></label>
           <label data-register-person-only class="hidden">Dirección (opcional)<input name="address" maxlength="500" autocomplete="street-address" placeholder="Ciudad, barrio y dirección"></label>
@@ -63,10 +43,58 @@
           <div class="register-business-note hidden" data-register-business-only>
             <fieldset class="business-plan-picker">
               <legend>Plan inicial</legend>
-              <label><input type="radio" name="requestedPlan" value="standard" checked><strong>Estándar</strong><small>POS, inventario básico, caja, tienda pública y factura simple.</small></label>
-              <label><input type="radio" name="requestedPlan" value="pro"><strong>Pro</strong><small>Multi-sede, equipo, domicilios por franjas, reportes y garantías avanzadas.</small></label>
+              <label><input type="radio" name="requestedPlan" value="standard" checked><strong>Estándar</strong><small>Operación esencial para vender, controlar stock y facturar.</small></label>
+              <label><input type="radio" name="requestedPlan" value="pro"><strong>Pro</strong><small>Control avanzado, multi-sede, domicilios y reportes.</small></label>
             </fieldset>
-            <fieldset class="business-billing-picker">
+            <section class="entry-plan-showcase" id="entry-plan-standard" data-plan-showcase="standard" aria-label="Beneficios del plan Estándar">
+              <div class="entry-plan-heading"><div><span>ESTÁNDAR</span><h3>Todo lo necesario para operar tu tienda.</h3></div><b>Sin costo mensual ni suscripción</b></div>
+              <div class="entry-benefit-track" data-benefit-track="standard" tabindex="0">
+                <article class="entry-benefit-slide active">
+                  <div class="entry-benefit-image entry-benefit-pos" role="img" aria-label="Vista ilustrativa de POS y caja"><span>POS</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>01 · ESTÁNDAR</span><h4>Punto de Venta y caja</h4><p>Vende al detal y por mayor, registra cobros y abre o cierra caja desde una sola terminal.</p></div>
+                </article>
+                <article class="entry-benefit-slide">
+                  <div class="entry-benefit-image entry-benefit-stock" role="img" aria-label="Vista ilustrativa de inventario básico"><span>STOCK</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>02 · ESTÁNDAR</span><h4>Inventario básico</h4><p>Controla stock por sede, mínimos, recepciones por caja o unidad y movimientos de inventario.</p></div>
+                </article>
+                <article class="entry-benefit-slide">
+                  <div class="entry-benefit-image entry-benefit-store" role="img" aria-label="Vista ilustrativa de tienda pública"><span>TIENDA</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>03 · ESTÁNDAR</span><h4>Tienda pública y catálogo</h4><p>Muestra productos activos, recoge pedidos y comparte una vitrina actualizada para clientes.</p></div>
+                </article>
+                <article class="entry-benefit-slide">
+                  <div class="entry-benefit-image entry-benefit-invoice" role="img" aria-label="Vista ilustrativa de factura simple"><span>FACTURA</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>04 · ESTÁNDAR</span><h4>Factura y garantía simple</h4><p>Entrega comprobantes claros con datos fiscales, método de pago y garantía configurada por producto.</p></div>
+                </article>
+              </div>
+              <div class="entry-plan-gallery-nav" data-gallery-nav="standard"><button type="button" data-gallery-prev aria-label="Beneficio Estándar anterior">←</button><div class="entry-gallery-dots" data-gallery-dots></div><button type="button" data-gallery-next aria-label="Beneficio Estándar siguiente">→</button></div>
+            </section>
+            <section class="entry-plan-showcase hidden" id="entry-plan-pro" data-plan-showcase="pro" aria-label="Beneficios del plan Pro">
+              <div class="entry-plan-heading"><div><span>PRO</span><h3>Control avanzado para operar a mayor escala.</h3></div><b>Facturación mensual o anual</b></div>
+              <div class="entry-benefit-track" data-benefit-track="pro" tabindex="0">
+                <article class="entry-benefit-slide active">
+                  <div class="entry-benefit-image entry-benefit-sites" role="img" aria-label="Vista ilustrativa de multi-sede"><span>SEDES</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>01 · PRO</span><h4>Operación multi-sede</h4><p>Administra varias sedes con stock, cajas y responsables separados sin perder trazabilidad.</p></div>
+                </article>
+                <article class="entry-benefit-slide">
+                  <div class="entry-benefit-image entry-benefit-team" role="img" aria-label="Vista ilustrativa de equipo y permisos"><span>EQUIPO</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>02 · PRO</span><h4>Usuarios y permisos</h4><p>Invita colaboradores y define qué puede vender, recibir, facturar o revisar cada usuario.</p></div>
+                </article>
+                <article class="entry-benefit-slide">
+                  <div class="entry-benefit-image entry-benefit-delivery" role="img" aria-label="Vista ilustrativa de domicilios inteligentes"><span>RUTAS</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>03 · PRO</span><h4>Domicilios inteligentes</h4><p>Cotiza por franjas, corredores, zonas rojas, tráfico y acuerdo manual con el domiciliario.</p></div>
+                </article>
+                <article class="entry-benefit-slide">
+                  <div class="entry-benefit-image entry-benefit-accounting" role="img" aria-label="Vista ilustrativa de contabilidad y semáforo"><span>KPI</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>04 · PRO</span><h4>Contabilidad y reportes</h4><p>Analiza ingresos, egresos, inversión, utilidad, caja y movimientos con semáforo financiero.</p></div>
+                </article>
+                <article class="entry-benefit-slide">
+                  <div class="entry-benefit-image entry-benefit-warranty" role="img" aria-label="Vista ilustrativa de garantías y trazabilidad"><span>GARANTÍA</span><div><i></i><i></i><i></i></div></div>
+                  <div class="entry-benefit-copy"><span>05 · PRO</span><h4>Garantías y trazabilidad</h4><p>Configura reglas por producto y lote, conserva historial de recepción y reflejalas en la factura.</p></div>
+                </article>
+              </div>
+              <div class="entry-plan-gallery-nav" data-gallery-nav="pro"><button type="button" data-gallery-prev aria-label="Beneficio Pro anterior">←</button><div class="entry-gallery-dots" data-gallery-dots></div><button type="button" data-gallery-next aria-label="Beneficio Pro siguiente">→</button></div>
+            </section>
+            <fieldset class="business-billing-picker hidden" id="business-billing-picker">
               <legend>Facturación Pro</legend>
               <label><input type="radio" name="billingCycle" value="monthly" checked><strong id="monthly-plan-price">$49.000 / mes</strong></label>
               <label><input type="radio" name="billingCycle" value="annual"><strong id="annual-plan-price">$490.000 / año</strong></label>
@@ -96,22 +124,13 @@
           <p class="form-note" id="account-auth-note" role="status" aria-live="polite"></p>
         </form>
         <div class="account-session hidden" id="account-session-status"><p>Sesión activa como <b id="account-session-name"></b>.</p><button class="button button-outline full-button" id="account-logout" type="button">Cerrar sesión</button></div>
-      </div>
+      </section>
     </section>
   </main>
   <section class="entry-about">
     <div class="eyebrow">QUIÉNES SOMOS</div>
     <h2>Nico the World</h2>
     <p>Distribuidores de vapers y tecnología al por mayor y al detal. Operamos con catálogo actualizado, ventas, inventario, domicilios y seguimiento en un solo ecosistema.</p>
-  </section>
-  <section class="entry-carousel" aria-label="Beneficios del programa" aria-live="polite">
-    <div class="entry-carousel-heading"><div><div class="eyebrow">CONOCE EL SISTEMA</div><h2>Beneficios por plan<span class="lime-period">.</span></h2></div><div class="entry-carousel-controls"><button type="button" id="entry-carousel-prev" aria-label="Beneficio anterior">←</button><button type="button" id="entry-carousel-next" aria-label="Beneficio siguiente">→</button></div></div>
-    <div class="entry-carousel-track" id="entry-carousel-track">
-      <article class="entry-carousel-card active"><span>01 · ESTÁNDAR</span><h3>POS y caja</h3><p>Vende al detal o por mayor, abre caja y registra cobros desde una sola terminal.</p></article>
-      <article class="entry-carousel-card"><span>02 · ESTÁNDAR</span><h3>Inventario básico</h3><p>Controla stock por sede, mínimos, recepción por cajas/unidades y movimientos de kardex.</p></article>
-      <article class="entry-carousel-card"><span>03 · PRO</span><h3>Domicilios inteligentes</h3><p>Franjas por distancia, corredores, zonas rojas y ajuste acordado con el domiciliario.</p></article>
-      <article class="entry-carousel-card"><span>04 · PRO</span><h3>Equipo y reportes</h3><p>Usuarios con permisos, sedes, contabilidad, garantías y trazabilidad completa.</p></article>
-    </div>
   </section>
 </body>
 </html>
