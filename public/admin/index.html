@@ -11,26 +11,26 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="stylesheet" href="../assets/css/styles.css">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261229r14"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261229r15"></script>
 </head>
 <body class="admin-page">
   <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · SISTEMA PRIVADO">NTW POS · SISTEMA PRIVADO</span></div>
   <header class="site-header">
-    <a class="brand" href="../"><span class="brand-mark" data-admin-header-mark>NTW</span><span><b data-store-name>NICO THE WORLD</b><small>ADMINISTRACIÓN</small></span></a>
+    <a class="brand" href="../"><span class="brand-mark" data-admin-header-mark><img src="https://zvibqgmwpcjvikruhqwb.supabase.co/storage/v1/object/public/product-images/cb5ca1a4-7c40-4f92-8c09-1f3f25c90447/logos/1798476896170-WhatsApp-Image-2026-12-26-at-7.06.22-PM.png" alt="Logo de Nico the World"></span><span><b data-store-name>NICO THE WORLD</b><small>ADMINISTRACIÓN</small></span></a>
     <nav class="main-nav hidden" id="admin-main-nav" aria-label="Navegación de negocio"><a href="../">Tienda</a><a href="../catalogo/">Catálogo</a><a class="active" href="./">Panel POS</a></nav>
     <div class="account-actions" id="admin-guest-actions"><a class="account-action" href="#login-panel">Iniciar sesión</a><button class="account-action account-action-primary" type="button" id="header-register">Registrarse</button></div>
     <button class="cart-button hidden" id="logout" type="button">Cerrar sesión ↗</button>
   </header>
   <main class="admin-main">
-    <section class="login-card" id="auth-loading" role="status"><div class="login-mark" data-admin-login-mark>NTW</div><div class="eyebrow">CARGANDO</div><h1>Conectando el panel…</h1><p>Verificando configuración y sesión.</p></section>
+    <section class="login-card" id="auth-loading" role="status"><div class="login-mark has-logo-image" data-admin-login-mark><img src="https://zvibqgmwpcjvikruhqwb.supabase.co/storage/v1/object/public/product-images/cb5ca1a4-7c40-4f92-8c09-1f3f25c90447/logos/1798476896170-WhatsApp-Image-2026-12-26-at-7.06.22-PM.png" alt="Logo de Nico the World"></div><div class="eyebrow">CARGANDO</div><h1>Conectando el panel…</h1><p>Verificando configuración y sesión.</p></section>
     <section class="login-card hidden" id="login-panel">
-      <div class="login-mark" data-admin-login-mark>NTW</div><div class="eyebrow">ACCESO RESTRINGIDO</div><h1>Panel de administración</h1><p>Ingresa con el correo autorizado para gestionar inventario, ventas y cartera.</p>
+      <div class="login-mark has-logo-image" data-admin-login-mark><img src="https://zvibqgmwpcjvikruhqwb.supabase.co/storage/v1/object/public/product-images/cb5ca1a4-7c40-4f92-8c09-1f3f25c90447/logos/1798476896170-WhatsApp-Image-2026-12-26-at-7.06.22-PM.png" alt="Logo de Nico the World"></div><div class="eyebrow">ACCESO RESTRINGIDO</div><h1>Panel de administración</h1><p>Ingresa con el correo autorizado para gestionar inventario, ventas y cartera.</p>
       <form id="login-form"><label>Correo administrador<input id="login-email" type="email" autocomplete="username" required></label><label>Contraseña<input id="login-password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><button class="button button-lime full-button">Ingresar →</button></form>
       <button class="text-button full-button" id="forgot-password" type="button">Olvidé mi contraseña</button>
       <p class="login-note" id="login-note" role="status"></p><small class="form-note" id="demo-login-note">Autenticación exclusiva con Supabase.</small>
     </section>
     <section class="login-card hidden" id="password-recovery-panel">
-      <div class="login-mark" data-admin-login-mark>NTW</div><div class="eyebrow">RECUPERAR ACCESO</div><h1>Define una contraseña nueva.</h1>
+      <div class="login-mark has-logo-image" data-admin-login-mark><img src="https://zvibqgmwpcjvikruhqwb.supabase.co/storage/v1/object/public/product-images/cb5ca1a4-7c40-4f92-8c09-1f3f25c90447/logos/1798476896170-WhatsApp-Image-2026-12-26-at-7.06.22-PM.png" alt="Logo de Nico the World"></div><div class="eyebrow">RECUPERAR ACCESO</div><h1>Define una contraseña nueva.</h1>
       <p>Elige una contraseña de al menos 12 caracteres para tu cuenta.</p>
       <form id="password-reset-form">
         <label>Nueva contraseña<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label>
@@ -41,7 +41,7 @@
     </section>
     <section class="login-card hidden" id="onboarding-panel">
       <div class="admin-seasonal-ribbon hidden" id="admin-seasonal-ribbon" aria-live="polite"></div>
-      <div class="login-mark" data-admin-login-mark>NTW</div><div class="eyebrow">REGISTRO DE NEGOCIO</div><h1>Tu negocio, listo.</h1><p>Elige la experiencia que necesitas. Cada tienda opera aislada por su propio espacio y datos.</p>
+      <div class="login-mark has-logo-image" data-admin-login-mark><img src="https://zvibqgmwpcjvikruhqwb.supabase.co/storage/v1/object/public/product-images/cb5ca1a4-7c40-4f92-8c09-1f3f25c90447/logos/1798476896170-WhatsApp-Image-2026-12-26-at-7.06.22-PM.png" alt="Logo de Nico the World"></div><div class="eyebrow">REGISTRO DE NEGOCIO</div><h1>Tu negocio, listo.</h1><p>Elige la experiencia que necesitas. Cada tienda opera aislada por su propio espacio y datos.</p>
       <section class="plan-comparison" aria-label="Planes NTW POS">
         <details class="plan-card" open><summary><span class="plan-label">ESTÁNDAR</span><h2>Comienza a vender</h2><p>Vitrina con marca propia, catálogo, pedidos por WhatsApp y herramientas esenciales.</p><span class="plan-disclosure">beneficios</span></summary><ul><li>Hasta 100 productos y 20 proveedores</li><li>POS, inventario y CRM básico</li><li>Hasta 3 promociones activas</li><li>3 zonas y 1 domiciliario</li><li>Una cuenta por tienda</li><li>Transferencia y Cuenta Móvil</li></ul><strong>Sin costo de entrada</strong></details>
         <details class="plan-card plan-card-pro"><summary><span class="plan-label">PRO</span><h2>Crece sin fricción</h2><p>Más capacidad y controles operativos para negocios en expansión.</p><span class="plan-disclosure">beneficios</span></summary><ul><li>Hasta 5.000 productos y 1.000 proveedores</li><li>Promociones programadas y sin límite práctico</li><li>Identidad avanzada y roles de equipo</li><li>Hasta 50 zonas y 20 domiciliarios activos</li><li>Enlaces externos de pago como Bold</li></ul><strong>Activación y valor en COP definidos por NTW POS</strong></details>
