@@ -1,4 +1,4 @@
-import { postAction } from './api.js';
+import { postAction } from './api.js?v=20261228r1';
 
 function $(selector) { return document.querySelector(selector); }
 

@@ -1,5 +1,5 @@
-import { getPublicData, postAction } from './api.js';
-import { loadStoreTheme } from './store-theme.js';
+import { getPublicData, postAction } from './api.js?v=20261228r1';
+import { loadStoreTheme } from './store-theme.js?v=20261228r1';
 
 const params = new URLSearchParams(location.search);
 const supplierSlug = (params.get('proveedor') || params.get('tienda') || 'nico-the-world').trim().toLowerCase();
