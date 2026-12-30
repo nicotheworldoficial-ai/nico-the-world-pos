@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101110">
   <title>NTW POS | Administración</title>
+  <script>window.ntwHideAppLoader=function(){document.body?.classList.remove('app-loading');var loader=document.querySelector('.app-loading-screen');if(loader)loader.remove();};setTimeout(function(){window.ntwHideAppLoader?.();},8000);</script>
   <style>html{background:#101110;color-scheme:dark}body.admin-page{background:#101110;color:#f8fafc}body.admin-page *{box-sizing:border-box}</style>
   <link rel="icon" type="image/x-icon" href="../icon.ico">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r33">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r36">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261229r33"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261229r36"></script>
 </head>
-<body class="admin-page admin-auth-resolving">
+<body class="admin-page admin-auth-resolving app-loading">
+  <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
   <header class="site-header">
-    <a class="brand" href="../"><span class="brand-mark" data-admin-header-mark><img src="https://zvibqgmwpcjvikruhqwb.supabase.co/storage/v1/object/public/product-images/cb5ca1a4-7c40-4f92-8c09-1f3f25c90447/logos/1798476896170-WhatsApp-Image-2026-12-26-at-7.06.22-PM.png" alt="Logo de Nico the World"></span><span><b data-store-name>NICO THE WORLD</b><small>ADMINISTRACIÓN</small></span></a>
+    <div class="ntw-brand-menu"><button class="brand ntw-brand-menu-button" id="ntw-brand-menu-button" type="button" aria-haspopup="true" aria-expanded="false"><span class="brand-mark" data-admin-header-mark><img src="https://zvibqgmwpcjvikruhqwb.supabase.co/storage/v1/object/public/product-images/cb5ca1a4-7c40-4f92-8c09-1f3f25c90447/logos/1798476896170-WhatsApp-Image-2026-12-26-at-7.06.22-PM.png" alt="Logo de Nico the World"></span><span><b data-store-name>NICO THE WORLD</b><small>ADMINISTRACIÓN</small></span></button><nav class="ntw-brand-dropdown hidden" id="ntw-brand-dropdown" aria-label="Cuenta NTW"><button type="button" data-open-tab="profile">Mi Perfil</button><button type="button" data-open-tab="settings">Configuración</button></nav></div>
     <nav class="main-nav hidden" id="admin-main-nav" aria-label="Navegación de negocio"><a href="../">Tienda</a><a href="../catalogo/">Catálogo</a><a class="active" href="./">Panel POS</a></nav>
     <div class="account-actions" id="admin-guest-actions"><a class="account-action" href="#login-panel">Iniciar sesión</a><button class="account-action account-action-primary" type="button" id="header-register">Registrarse</button></div>
     <button class="cart-button hidden" id="logout" type="button">Cerrar sesión ↗</button>
@@ -94,7 +96,6 @@
         <button class="admin-tab" data-tab="credit" data-short="Clientes" aria-label="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false"><span class="nav-number">05</span><span>Clientes / CRM</span></button>
         <button class="admin-tab" data-tab="promotions" data-short="Promos" aria-label="Promociones" aria-controls="tab-promotions" aria-pressed="false"><span class="nav-number">06</span><span>Promociones</span></button>
         <button class="admin-tab" data-tab="deliveries" data-short="Domicilios" aria-label="Domicilios" aria-controls="tab-deliveries" aria-pressed="false"><span class="nav-number">07</span><span>Domicilios</span></button>
-        <button class="admin-tab" data-tab="profile" data-short="Mi perfil" aria-label="Mi Perfil Comercial" aria-controls="tab-profile" aria-pressed="false"><span class="nav-number">08</span><span>Mi Perfil</span></button>
         <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">09</span><span>Caja y Cierres</span></button>
         <button class="admin-tab" data-tab="finances" data-short="Finanzas" aria-label="Finanzas y Gastos" aria-controls="tab-finances" aria-pressed="false"><span class="nav-number">10</span><span>Finanzas y Gastos</span></button>
         <button class="admin-tab" data-tab="team" data-short="Equipo" aria-label="Equipo y Usuarios" aria-controls="tab-team" aria-pressed="false"><span class="nav-number">11</span><span>Equipo / Usuarios</span></button>
@@ -215,6 +216,11 @@
                 <label class="pos-location-control">Despacha desde<select id="pos-fulfillment-location" required></select></label>
                 <button class="button button-outline" id="pos-open-cash" type="button">Caja y cierres →</button>
               </div>
+              <nav class="pos-quick-actions" aria-label="Accesos rápidos de caja">
+                <button type="button" data-open-tab="inventory" aria-label="Recibir o revisar inventario"><span>◫</span><b>Inventario</b></button>
+                <button type="button" data-open-tab="cash" aria-label="Abrir o cerrar caja"><span>$</span><b>Caja</b></button>
+                <button type="button" data-open-scanner="pos-sku-entry" aria-label="Escanear producto"><span>⌗</span><b>Escáner</b></button>
+              </nav>
             </header>
             <div class="pos-layout">
               <section class="panel-card pos-catalog-panel" aria-labelledby="pos-catalog-title">
@@ -403,7 +409,14 @@
         </section>
         <section class="admin-section" id="tab-settings">
           <div class="section-heading"><div><div class="eyebrow">PUBLICA TU NEGOCIO Y AJUSTA TU MARCA</div><h1>Canales y Configuración<span class="lime-period">.</span></h1></div></div>
-          <section class="panel-card channel-panel" id="channel-links" aria-labelledby="channel-title">
+          <nav class="settings-tabs" aria-label="Secciones de configuración">
+            <button type="button" class="active" data-settings-pane="visual">Visual</button>
+            <button type="button" data-settings-pane="catalog">Catálogo</button>
+            <button type="button" data-settings-pane="payments">Pagos / Wompi</button>
+            <button type="button" data-settings-pane="registration">Registro</button>
+            <button type="button" data-settings-pane="plans">Planes</button>
+          </nav>
+          <section class="panel-card channel-panel" id="channel-links" data-settings-pane="catalog" aria-labelledby="channel-title">
             <div class="panel-title"><div><div class="eyebrow">TU TIENDA EN LÍNEA</div><h2 id="channel-title">Canales públicos</h2></div><span class="channel-slug" id="channel-slug"></span></div>
             <p class="form-note">Enlaces directos generados con el identificador de esta tienda.</p>
             <div class="catalog-publication"><label class="check-label"><input id="catalog-public-published" type="checkbox" checked> Publicar catálogo público</label><span class="form-note" id="catalog-public-status" role="status"></span></div>
@@ -419,7 +432,7 @@
               <article class="channel-link-card"><div><span class="channel-kind">CATÁLOGO</span><strong>Precios y disponibilidad</strong><code id="catalog-url"></code></div><div class="channel-actions"><button class="small-action" type="button" data-copy-channel="catalog">Copiar enlace</button><a class="small-action" id="catalog-preview" target="_blank" rel="noopener">Abrir vista previa ↗</a><button class="small-action" type="button" data-share-channel="catalog">WhatsApp ↗</button></div></article>
             </div>
           </section>
-          <section class="panel-card receipt-settings-panel" aria-labelledby="receipt-settings-title">
+          <section class="panel-card receipt-settings-panel" data-settings-pane="catalog" aria-labelledby="receipt-settings-title">
             <div class="panel-title"><div><div class="eyebrow">IMPRESIÓN Y MENSAJES</div><h2 id="receipt-settings-title">Mi Recibo</h2></div></div>
             <form class="form-grid" id="receipt-settings-form">
               <label>Encabezado<input name="header" maxlength="160" placeholder="Nico The World"></label>
@@ -431,8 +444,8 @@
               <button class="button button-lime span-two" type="submit">Guardar recibo</button>
             </form>
           </section>
-          <section class="panel-card" aria-labelledby="upcoming-items-title"><div class="panel-title"><div><div class="eyebrow">NO VENDE NI DESCUENTA STOCK</div><h2 id="upcoming-items-title">Próximos ingresos</h2></div></div><form id="upcoming-item-form" class="settings-form"><input type="hidden" name="id"><label>Nombre<input name="name" maxlength="160" required></label><label>Marca<input name="brand" maxlength="120"></label><label>Categoría<input name="category" maxlength="120"></label><label>Media<select name="mediaType"><option value="image">Imagen / poster</option><option value="video">Video</option></select></label><label>URL HTTPS<input name="mediaUrl" type="url" maxlength="1000"></label><label>Poster / imagen fallback (HTTPS)<input name="posterUrl" type="url" maxlength="1000"></label><label>Fecha estimada<input name="expectedDate" type="date"></label><label>Sede destino<select name="destinationLocation"></select></label><label class="check-label"><input name="active" type="checkbox" checked> Activo</label><label class="check-label"><input name="showInStorefront" type="checkbox"> Mostrar en la tienda pública</label><button class="button button-outline span-two" type="submit">Guardar próximo ingreso</button><p class="form-note span-two" id="upcoming-item-status" role="status"></p></form><div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / media</th><th>Fecha prevista</th><th>Sede destino</th><th>Estado público</th><th>Acciones</th></tr></thead><tbody id="upcoming-item-rows"></tbody></table></div></section>
-          <section class="panel-card plan-overview" aria-labelledby="plan-title">
+          <section class="panel-card" data-settings-pane="catalog" aria-labelledby="upcoming-items-title"><div class="panel-title"><div><div class="eyebrow">NO VENDE NI DESCUENTA STOCK</div><h2 id="upcoming-items-title">Próximos ingresos</h2></div></div><form id="upcoming-item-form" class="settings-form"><input type="hidden" name="id"><label>Nombre<input name="name" maxlength="160" required></label><label>Marca<input name="brand" maxlength="120"></label><label>Categoría<input name="category" maxlength="120"></label><label>Media<select name="mediaType"><option value="image">Imagen / poster</option><option value="video">Video</option></select></label><label>URL HTTPS<input name="mediaUrl" type="url" maxlength="1000"></label><label>Poster / imagen fallback (HTTPS)<input name="posterUrl" type="url" maxlength="1000"></label><label>Fecha estimada<input name="expectedDate" type="date"></label><label>Sede destino<select name="destinationLocation"></select></label><label class="check-label"><input name="active" type="checkbox" checked> Activo</label><label class="check-label"><input name="showInStorefront" type="checkbox"> Mostrar en la tienda pública</label><button class="button button-outline span-two" type="submit">Guardar próximo ingreso</button><p class="form-note span-two" id="upcoming-item-status" role="status"></p></form><div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / media</th><th>Fecha prevista</th><th>Sede destino</th><th>Estado público</th><th>Acciones</th></tr></thead><tbody id="upcoming-item-rows"></tbody></table></div></section>
+          <section class="panel-card plan-overview" data-settings-pane="plans" aria-labelledby="plan-title">
             <div class="panel-title"><div><div class="eyebrow">NTW POS · PLANES EN COP</div><h2 id="plan-title">Estándar vs. Pro</h2></div><span class="plan-badge" id="current-plan-badge">Estándar</span></div>
             <p id="current-plan-summary">El plan aplica límites desde Supabase; no depende de ocultar controles en esta página.</p>
             <div class="plan-comparison plan-comparison-inline">
@@ -457,7 +470,7 @@
               <div class="ecosystem-store-list" id="ecosystem-notification-list" aria-live="polite"></div>
             </div>
           </section>
-          <form id="settings-form" class="panel-card settings-form">
+          <form id="settings-form" class="panel-card settings-form" data-settings-pane="visual">
             <div class="hidden" aria-hidden="true">
               <input name="storeName"><input name="initials"><input name="adminEmail" type="email">
               <input name="whatsapp"><input name="pickupAddress"><input name="pickupLatitude"><input name="pickupLongitude">

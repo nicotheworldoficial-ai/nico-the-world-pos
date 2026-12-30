@@ -1,6 +1,6 @@
-import { initAudienceUI } from './audience.js?v=20261229r33';
-import { loadStoreTheme } from './store-theme.js?v=20261229r33';
-import { getPublicData } from './api.js?v=20261229r33';
+import { initAudienceUI } from './audience.js?v=20261229r36';
+import { loadStoreTheme } from './store-theme.js?v=20261229r36';
+import { getPublicData } from './api.js?v=20261229r36';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
@@ -42,13 +42,14 @@ getPublicData(storeSlug).then(data => {
       });
     }
   }
-}).catch(() => {});
+}).catch(() => {}).finally(() => window.ntwHideAppLoader?.());
 initAudienceUI({
   storeSlug,
   adminHref: new URL('../admin/', location.href).href,
   homeHref: new URL('../', location.href).href,
   defaultAudience: 'personas'
 });
+window.setTimeout(() => window.ntwHideAppLoader?.(), 120);
 
 const requestedAccess = params.get('acceso');
 if (requestedAccess === 'login' || requestedAccess === 'registro') {

@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r33';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r36';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -857,7 +857,7 @@ function renderPosProducts() {
         <div class="pos-product-buy"><strong>${money(price)}</strong><button type="button" data-pos-add-product="${esc(product.sku)}" aria-label="Agregar ${esc(product.name)}" ${stockState === 'out' ? 'disabled' : ''}>+</button></div>
       </div>
     </article>`;
-  }).join('') : `<div class="pos-empty-results"><strong>${query ? 'Sin coincidencias' : 'No hay productos para vender'}</strong><span>${query ? 'Prueba con otro nombre, SKU o categoría.' : 'Revisa la sede de despacho o el estado del inventario.'}</span></div>`;
+  }).join('') : `<div class="pos-empty-results"><strong>${query ? 'Sin coincidencias' : 'No hay productos para vender'}</strong><span>${query ? 'Prueba con otro nombre, SKU o categoría.' : 'Recibe productos o revisa el inventario de la sede seleccionada.'}</span><div class="pos-empty-actions"><button type="button" class="small-action" data-open-tab="inventory">Ir a inventario</button><button type="button" class="small-action" data-open-tab="inventory">Registrar recepción</button></div></div>`;
   renderPosLines();
 }
 function variantsFor(product) {
@@ -2394,6 +2394,7 @@ function ensureRegistrationShowcaseEditor() {
   const section = document.createElement('section');
   section.className = 'admin-section';
   section.id = 'tab-registration-showcase';
+  section.dataset.settingsPane = 'registration';
   section.innerHTML = `
     <div class="section-heading"><div><div class="eyebrow">EXCLUSIVO DE CUENTA PADRE</div><h1>Imágenes de registro<span class="lime-period">.</span></h1></div></div>
     <section class="panel-card registration-showcase-editor" aria-labelledby="registration-showcase-title">
@@ -2569,6 +2570,31 @@ async function loadPublicConfig(businessRegistrationRequested = false) {
 function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  const brandMenuButton = $('#ntw-brand-menu-button');
+  const brandDropdown = $('#ntw-brand-dropdown');
+  brandMenuButton?.addEventListener('click', () => {
+    brandDropdown?.classList.toggle('hidden');
+    brandMenuButton.setAttribute('aria-expanded', String(!brandDropdown?.classList.contains('hidden')));
+  });
+  brandDropdown?.querySelectorAll('[data-open-tab]').forEach(button => {
+    button.addEventListener('click', () => {
+      activeTab(button.dataset.openTab);
+      brandDropdown.classList.add('hidden');
+      brandMenuButton.setAttribute('aria-expanded', 'false');
+    });
+  });
+  document.querySelectorAll('.settings-tabs [data-settings-pane]').forEach(button => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('.settings-tabs [data-settings-pane]').forEach(tab => tab.classList.toggle('active', tab === button));
+      const pane = button.dataset.settingsPane;
+      const target = pane === 'payments'
+        ? $('#settings-form')
+        : document.querySelector(`#tab-settings [data-settings-pane="${pane}"], #tab-registration-showcase[data-settings-pane="${pane}"]`);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
   const loginLink = document.querySelector('#admin-guest-actions a');
   const registerButton = document.querySelector('#header-register');
   if (loginLink) {
@@ -4734,8 +4760,10 @@ function init() {
   initialLoad.then(() => {
     if (recoveryToken) showPasswordReset();
     else if (state.token) refreshData().then(showAdmin).catch(() => showLogin());
+    window.ntwHideAppLoader?.();
   }).catch(error => {
     showLogin(error.message);
+    window.ntwHideAppLoader?.();
   });
   window.setInterval(() => {
     if (state.token && !document.hidden && $('#tab-dashboard').classList.contains('active')) {

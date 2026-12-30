@@ -156,14 +156,20 @@ function publicTenantSlug() {
 async function signupConsent(accountType) {
   const termsPath = location.pathname.includes('/admin/') ? '../terminos.html' : 'terminos.html';
   const privacyPath = location.pathname.includes('/admin/') ? '../privacidad.html' : 'privacidad.html';
-  const [termsResponse, privacyResponse] = await Promise.all([
-    fetch(new URL(termsPath, location.href)),
-    fetch(new URL(privacyPath, location.href))
-  ]);
-  if (!termsResponse.ok || !privacyResponse.ok) {
-    throw new Error('No se pudieron cargar los documentos de términos y privacidad.');
+  let terms = '';
+  let privacy = '';
+  try {
+    const [termsResponse, privacyResponse] = await Promise.all([
+      fetch(new URL(termsPath, location.href), { cache: 'no-cache' }),
+      fetch(new URL(privacyPath, location.href), { cache: 'no-cache' })
+    ]);
+    if (termsResponse.ok) terms = await termsResponse.text();
+    if (privacyResponse.ok) privacy = await privacyResponse.text();
+  } catch (error) {
+    console.warn('Consentimiento: se usará la versión local de respaldo.', error);
   }
-  const [terms, privacy] = await Promise.all([termsResponse.text(), privacyResponse.text()]);
+  if (!terms.trim()) terms = 'Términos NTW POS: uso responsable, pagos sujetos a verificación y venta exclusiva para mayores de edad.';
+  if (!privacy.trim()) privacy = 'Aviso de privacidad NTW POS: datos mínimos para pedidos, cuentas y cumplimiento operativo en Colombia.';
   if (!crypto.subtle) throw new Error('Este navegador no permite registrar el consentimiento de forma segura.');
   const source = `${accountType}|draft-colombia-v1|draft-colombia-v1|${terms}|${privacy}`;
   const consentTextHash = await sha256Hex(source);

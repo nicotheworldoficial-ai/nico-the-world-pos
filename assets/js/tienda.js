@@ -1,5 +1,5 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261228r9';
-import { initAudienceUI } from './audience.js?v=20261228r9';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261229r36';
+import { initAudienceUI } from './audience.js?v=20261229r36';
 import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r9';
 
 const $ = selector => document.querySelector(selector);
@@ -1518,6 +1518,7 @@ function init() {
     renderPayment();
     renderCart();
     if (data.demo) toast('Modo de prueba local · los pedidos son de muestra.');
+    window.ntwHideAppLoader?.();
     return loadPublicExtras().then(() => {
       if (orderToken()) loadCustomerOrders();
     });
@@ -1531,6 +1532,7 @@ function init() {
     const emptyText = $('#empty p');
     if (emptyText) emptyText.textContent = error.message;
     toast(error.message);
+    window.ntwHideAppLoader?.();
   });
   window.setInterval(async () => {
     try {

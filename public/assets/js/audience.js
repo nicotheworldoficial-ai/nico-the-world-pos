@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r33';
+import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r36';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -55,6 +55,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
   function chooseRegisterType(type) {
     registerType = type === 'business' ? 'business' : 'person';
     const registering = $('#account-auth-form').dataset.mode === 'register';
+    $('#account-auth-form').dataset.registerType = registerType;
     document.querySelectorAll('[data-register-type]').forEach(button => {
       const selected = button.dataset.registerType === registerType;
       button.classList.toggle('selected', selected);
@@ -100,6 +101,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     document.querySelectorAll('[data-account-consent]').forEach(node => node.classList.toggle('hidden', !register));
     $('#account-reset').classList.toggle('hidden', register);
     chooseRegisterType('person');
+    if (!register) $('#register-business-continue')?.classList.add('hidden');
     form.elements.password.autocomplete = register ? 'new-password' : 'current-password';
     $('#account-auth-note').textContent = '';
   }
