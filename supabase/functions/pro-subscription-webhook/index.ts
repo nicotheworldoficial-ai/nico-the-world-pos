@@ -71,19 +71,40 @@ function parseProvider(url: URL, req: Request, payload: Record<string, unknown>)
 async function verifySignature(provider: string, req: Request, rawBody: string, payload: Record<string, unknown>) {
   if (provider === 'wompi') {
     const secret = Deno.env.get('WOMPI_WEBHOOK_SECRET') || '';
-    const checksum = req.headers.get('x-event-checksum') || '';
+    const signature = asObject(payload.signature);
+    const checksum = String(signature.checksum || req.headers.get('x-event-checksum') || '').trim().toLowerCase();
     const timestamp = req.headers.get('x-timestamp') || '';
-    const eventId = findValue(payload, ['id', 'transaction_id']) || findValue(payload, ['eventId']);
-    if (!secret || !checksum || !timestamp || !eventId) return false;
-    const calculated = await sha256(`${eventId}${timestamp}${secret}`);
-    return timingSafeEqual(calculated, checksum.toLower());
+    const transaction = asObject(asObject(payload.data).transaction);
+    if (!secret || !checksum) return false;
+    const properties = Array.isArray(signature.properties) ? signature.properties.map(String) : [];
+    const values = properties.length
+      ? properties.map(property => {
+          if (property === 'transaction.id') return String(transaction.id || '');
+          if (property === 'transaction.status') return String(transaction.status || '');
+          if (property === 'transaction.amount_in_cents') return String(transaction.amount_in_cents || '');
+          if (property === 'timestamp') return String(payload.timestamp || timestamp || '');
+          return findValue(payload, [property.replace('transaction.', '')]) || '';
+        })
+      : [
+          String(transaction.id || findValue(payload, ['id', 'transaction_id']) || ''),
+          String(transaction.status || findValue(payload, ['status','transaction_status']) || ''),
+          String(transaction.amount_in_cents || ''),
+          String(payload.timestamp || timestamp || '')
+        ];
+    const calculated = await sha256(`${values.join('')}${secret}`);
+    const eventId = String(transaction.id || findValue(payload, ['id', 'transaction_id']) || '');
+    const legacyCalculated = eventId && timestamp
+      ? await sha256(`${eventId}${timestamp}${secret}`)
+      : '';
+    return timingSafeEqual(calculated, checksum)
+      || (legacyCalculated ? timingSafeEqual(legacyCalculated, checksum) : false);
   }
   if (provider === 'bold') {
     const secret = Deno.env.get('BOLD_WEBHOOK_SECRET') || '';
     const signature = (req.headers.get('x-bold-signature') || req.headers.get('x-signature') || '').replace(/^sha256=/i, '');
     if (!secret || !signature) return false;
     const calculated = await hmacSha256(secret, rawBody);
-    return timingSafeEqual(calculated, signature.toLower());
+    return timingSafeEqual(calculated, String(signature || '').toLowerCase());
   }
   if (provider === 'mercado_pago') {
     const secret = Deno.env.get('MP_WEBHOOK_SECRET') || '';
@@ -104,15 +125,16 @@ async function verifySignature(provider: string, req: Request, rawBody: string, 
     ];
     for (const candidate of candidates) {
       const calculated = await hmacSha256(secret, candidate);
-      if (timingSafeEqual(calculated, signature.toLower())) return true;
+      if (timingSafeEqual(calculated, String(signature || '').toLowerCase())) return true;
     }
   }
   return false;
 }
 
 Deno.serve(async req => {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders });
-  if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
+  try {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders });
+    if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
 
   const rawBody = await req.text();
   let payload: Record<string, unknown>;
@@ -130,7 +152,7 @@ Deno.serve(async req => {
     return json({ error: 'Firma inválida' }, 401);
   }
 
-  const statusText = String(findValue(payload, ['status','state','transaction_status']) || '').toLower();
+  const statusText = String(findValue(payload, ['status','state','transaction_status']) || '').toLowerCase();
   const approved = statusText === 'approved'
     || statusText === 'paid'
     || statusText === 'succeeded'
@@ -162,7 +184,7 @@ Deno.serve(async req => {
   }
   if (!resolvedStoreId) return json({ error: 'Tienda no encontrada' }, 404);
 
-  const billingCycle = String(findValue(payload, ['billing_cycle','billingCycle','cycle']) || '').toLower();
+  const billingCycle = String(findValue(payload, ['billing_cycle','billingCycle','cycle']) || '').toLowerCase();
   const cycle = billingCycle === 'annual' ? 'annual' : 'monthly';
   const amountRaw = Number(findValue(payload, ['amount_cop','amount','transaction_amount','amount_in_cents']));
   const amountCop = provider === 'wompi' && Number.isFinite(amountRaw)
@@ -198,4 +220,7 @@ Deno.serve(async req => {
   }
   const result = await rpcResponse.json();
   return json({ received: true, reconciled: true, duplicate: Array.isArray(result) ? result[0]?.duplicate === true : false });
+  } catch {
+    return json({ error: 'Error interno del webhook' }, 500);
+  }
 });
