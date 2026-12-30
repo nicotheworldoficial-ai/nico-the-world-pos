@@ -1505,15 +1505,6 @@ async function supabasePostAction(payload) {
 
   if (payload.action === 'setEcosystemStatus') {
     if (!payload.token) throw new Error('Inicia sesión para continuar.');
-    await supabaseRequest('rpc/set_store_ecosystem_status', {
-      method: 'POST',
-      token: payload.token,
-      body: {
-        p_store_id: payload.storeId,
-        p_status: payload.status,
-        p_reason: String(payload.reason || '').slice(0, 1000)
-      }
-    });
     if (payload.status === 'active') {
       const stores = await supabaseRequest(`stores?id=eq.${payload.storeId}&select=id,requested_plan,billing_cycle`, {
         token: payload.token
@@ -1526,6 +1517,16 @@ async function supabasePostAction(payload) {
           p_store_id: payload.storeId,
           p_plan: store?.requested_plan === 'pro' ? 'pro' : 'standard',
           p_billing_cycle: store?.billing_cycle || null
+        }
+      });
+    } else {
+      await supabaseRequest('rpc/set_store_ecosystem_status', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_store_id: payload.storeId,
+          p_status: payload.status,
+          p_reason: String(payload.reason || '').slice(0, 1000)
         }
       });
     }

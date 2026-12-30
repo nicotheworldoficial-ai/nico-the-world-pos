@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r37';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r38';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -2575,6 +2575,35 @@ function init() {
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   const brandMenuButton = $('#ntw-brand-menu-button');
   const brandDropdown = $('#ntw-brand-dropdown');
+  const applySettingsPane = pane => {
+    document.querySelectorAll('.settings-tabs [data-settings-pane]').forEach(button => {
+      button.classList.toggle('active', button.dataset.settingsPane === pane);
+    });
+    document.querySelectorAll('#tab-settings > [data-settings-pane], #tab-registration-showcase[data-settings-pane]').forEach(node => {
+      const nodePane = node.dataset.settingsPane;
+      node.classList.toggle('hidden', nodePane !== pane);
+    });
+    const settingsForm = $('#settings-form');
+    if (settingsForm) {
+      settingsForm.classList.toggle('hidden', !['visual', 'payments'].includes(pane));
+      settingsForm.querySelectorAll('label').forEach(label => {
+        const field = label.querySelector('[name]');
+        const name = field?.getAttribute('name') || '';
+        const paymentFields = new Set([
+          'paymentProvider', 'paymentLink', 'paymentAccount',
+          'paymentInstructions', 'paymentReceiptWhatsapp'
+        ]);
+        label.classList.toggle('hidden', pane === 'payments'
+          ? !paymentFields.has(name)
+          : pane === 'visual'
+            ? paymentFields.has(name)
+            : true);
+      });
+    }
+  };
+  applySettingsPane('visual');
+  const upgradeButton = $('#upgrade-pro-button');
+  upgradeButton?.addEventListener('click', () => applySettingsPane('plans'));
   brandMenuButton?.addEventListener('click', () => {
     brandDropdown?.classList.toggle('hidden');
     brandMenuButton.setAttribute('aria-expanded', String(!brandDropdown?.classList.contains('hidden')));
@@ -2588,14 +2617,7 @@ function init() {
   });
   document.querySelectorAll('.settings-tabs [data-settings-pane]').forEach(button => {
     button.addEventListener('click', () => {
-      document.querySelectorAll('.settings-tabs [data-settings-pane]').forEach(tab => tab.classList.toggle('active', tab === button));
-      const pane = button.dataset.settingsPane;
-      const target = pane === 'payments'
-        ? $('#settings-form')
-        : document.querySelector(`#tab-settings [data-settings-pane="${pane}"], #tab-registration-showcase[data-settings-pane="${pane}"]`);
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      applySettingsPane(button.dataset.settingsPane);
     });
   });
   const loginLink = document.querySelector('#admin-guest-actions a');

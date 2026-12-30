@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r37';
+import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r38';
 
 function $(selector) { return document.querySelector(selector); }
 
