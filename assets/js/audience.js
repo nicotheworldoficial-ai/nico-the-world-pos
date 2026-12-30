@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r36';
+import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r37';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -10,6 +10,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
   let audience = defaultAudience === 'negocios' ? 'negocios' : 'personas';
   let registerType = 'person';
   let accountSession = null;
+  let recoveryToken = '';
 
   function setAudience(value) {
     audience = value === 'negocios' ? 'negocios' : 'personas';
@@ -267,10 +268,13 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       }
       note.textContent = 'Solicitando el enlace…';
       try {
+        const recoveryUrl = new URL(location.pathname, location.origin);
+        recoveryUrl.searchParams.set('acceso', 'login');
+        recoveryUrl.searchParams.set('tienda', storeSlug);
         await postAction({
           action: 'requestPasswordReset',
           email,
-          redirectTo: new URL(homeHref, location.href).href
+          redirectTo: recoveryUrl.href
         });
         note.textContent = 'Si el correo tiene una cuenta, recibirás instrucciones para recuperar el acceso.';
       } catch (error) {
@@ -386,6 +390,49 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
   }
 
   setAudience(audience);
+  const recoveryParams = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : location.hash);
+  if (recoveryParams.get('type') === 'recovery') {
+    recoveryToken = recoveryParams.get('access_token') || '';
+    if (recoveryToken) {
+      accountForm?.classList.add('hidden');
+      $('#account-session-status')?.classList.add('hidden');
+      $('#account-password-recovery')?.classList.remove('hidden');
+      document.body.classList.add('entry-auth-active');
+      document.documentElement.dataset.entryMode = 'login';
+      const resetForm = $('#account-password-recovery-form');
+      resetForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const password = resetForm.elements.password.value;
+        const confirmation = resetForm.elements.confirmation.value;
+        const note = $('#account-password-recovery-note');
+        if (password.length < 12) {
+          note.textContent = 'La contraseña debe tener al menos 12 caracteres.';
+          return;
+        }
+        if (password !== confirmation) {
+          note.textContent = 'Las contraseñas no coinciden.';
+          return;
+        }
+        const submit = resetForm.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        note.textContent = 'Guardando contraseña…';
+        try {
+          await postAction({ action: 'updatePassword', token: recoveryToken, password });
+          recoveryToken = '';
+          history.replaceState(null, '', `${location.pathname}${location.search}`);
+          $('#account-password-recovery')?.classList.add('hidden');
+          accountForm?.classList.remove('hidden');
+          $('#account-auth-note').textContent = 'Contraseña actualizada. Ya puedes iniciar sesión.';
+          note.textContent = 'Contraseña actualizada. Ya puedes iniciar sesión.';
+          setAuthMode('login');
+        } catch (error) {
+          note.textContent = error.message;
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+  }
   if (accountForm) {
     const requestedAccess = params.get('acceso');
     if (requestedAccess === 'login' || requestedAccess === 'registro') {

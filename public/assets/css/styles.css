@@ -498,6 +498,10 @@ html body.admin-page::after { display:none!important;content:none!important;back
 .settings-tabs{display:flex;gap:6px;margin:0 0 12px;overflow-x:auto}
 .settings-tabs button{flex:none;padding:8px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:10px}
 .settings-tabs button.active{border-color:var(--lime);color:var(--lime)}
+.upgrade-pro-button{margin-top:8px;border:1px solid color-mix(in srgb,var(--lime) 45%,var(--line));background:color-mix(in srgb,var(--lime) 8%,var(--panel));color:var(--lime)!important}
+.account-password-recovery{display:grid;gap:10px;padding:4px 0}
+.account-password-recovery form{display:grid;gap:10px}
+.account-password-recovery label{display:grid!important;gap:6px!important}
 @media(max-width:760px){.registration-showcase-grid{grid-template-columns:1fr}.registration-showcase-preview img{height:220px}}
 .admin-content { position:relative; }
 .admin-content-transitioning .admin-section { pointer-events:none; filter:saturate(.72); opacity:.72; }

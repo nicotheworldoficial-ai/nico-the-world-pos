@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r36">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r37">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261229r36"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261229r37"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -100,6 +100,7 @@
         <button class="admin-tab" data-tab="finances" data-short="Finanzas" aria-label="Finanzas y Gastos" aria-controls="tab-finances" aria-pressed="false"><span class="nav-number">10</span><span>Finanzas y Gastos</span></button>
         <button class="admin-tab" data-tab="team" data-short="Equipo" aria-label="Equipo y Usuarios" aria-controls="tab-team" aria-pressed="false"><span class="nav-number">11</span><span>Equipo / Usuarios</span></button>
         <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">12</span><span>Catálogo y Configuración</span></button>
+        <button class="admin-tab upgrade-pro-button hidden" id="upgrade-pro-button" type="button" data-open-tab="settings" aria-label="Pásate a Pro"><span class="nav-number">PRO</span><span>Pásate a Pro</span></button>
       </nav>
       <div class="admin-content">
         <div class="admin-tab-loading hidden" id="admin-tab-loading" role="status" aria-live="polite"><span></span><b>Cargando vista…</b></div>
