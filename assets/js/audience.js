@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261229r40';
+import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261229r41';
 
 function $(selector) { return document.querySelector(selector); }
 

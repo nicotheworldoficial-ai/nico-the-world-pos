@@ -225,9 +225,15 @@ Deno.serve(async req => {
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
   if (!supabaseUrl || !serviceRoleKey) return json({ error: 'Configuración de servicio incompleta' }, 500);
 
+  const payloadBillingCycle = String(findValue(payload, ['billing_cycle','billingCycle','cycle']) || '').toLowerCase();
+  const amountRaw = Number(findValue(payload, ['amount_cop','amount','transaction_amount','amount_in_cents']));
+  const amountCop = provider === 'wompi' && Number.isFinite(amountRaw)
+    ? amountRaw / 100
+    : Number.isFinite(amountRaw) ? amountRaw : 0;
   let resolvedStoreId = storeId;
+  let resolvedBillingCycle = payloadBillingCycle === 'annual' ? 'annual' : 'monthly';
   if (!resolvedStoreId) {
-    const filter = `slug=eq.${encodeURIComponent(storeSlug)}&select=id`;
+    const filter = `slug=eq.${encodeURIComponent(storeSlug)}&select=id,billing_cycle`;
     const storeResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${filter}`, {
       headers: {
         apikey: serviceRoleKey,
@@ -238,15 +244,20 @@ Deno.serve(async req => {
     if (!storeResponse.ok) return json({ error: 'No se pudo resolver la tienda' }, 400);
     const stores = await storeResponse.json();
     resolvedStoreId = Array.isArray(stores) && stores[0]?.id ? String(stores[0].id) : '';
+    resolvedBillingCycle = Array.isArray(stores) && stores[0]?.billing_cycle === 'annual'
+      ? 'annual'
+      : resolvedBillingCycle;
   }
   if (!resolvedStoreId) return json({ error: 'Tienda no encontrada' }, 404);
 
-  const billingCycle = String(findValue(payload, ['billing_cycle','billingCycle','cycle']) || '').toLowerCase();
-  const cycle = billingCycle === 'annual' ? 'annual' : 'monthly';
-  const amountRaw = Number(findValue(payload, ['amount_cop','amount','transaction_amount','amount_in_cents']));
-  const amountCop = provider === 'wompi' && Number.isFinite(amountRaw)
-    ? amountRaw / 100
-    : Number.isFinite(amountRaw) ? amountRaw : 0;
+  if (!resolvedBillingCycle) resolvedBillingCycle = 'monthly';
+  const expectedAmountCop = resolvedBillingCycle === 'annual' ? 210000 : 49000;
+  const actualAmountCop = amountCop;
+  if (actualAmountCop !== expectedAmountCop) {
+    return json({ error: 'El monto no coincide con el plan solicitado.' }, 400);
+  }
+
+  const cycle = resolvedBillingCycle;
   const paymentReference = findValue(payload, ['payment_reference','paymentReference','reference','external_reference','externalReference','id','transaction_id'])
     || `provider:${provider}`;
 
