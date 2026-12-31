@@ -2829,8 +2829,14 @@ function init() {
     const receipt = $('#pos-printing-view');
     const cash = $('#pos-cash-view');
     if (saleLayout) saleLayout.classList.toggle('hidden', pane !== 'sale');
-    if (receipt) receipt.classList.toggle('hidden', pane !== 'printing');
-    if (cash) cash.classList.toggle('hidden', pane !== 'cash');
+    if (receipt) {
+      receipt.classList.toggle('hidden', pane !== 'printing');
+      receipt.classList.toggle('active', pane === 'printing');
+    }
+    if (cash) {
+      cash.classList.toggle('hidden', pane !== 'cash');
+      cash.classList.toggle('active', pane === 'cash');
+    }
   };
   applyPosView('sale');
   document.querySelectorAll('.pos-subnav [data-pos-view]').forEach(button => {
@@ -3109,12 +3115,7 @@ function init() {
   });
   $('#refresh').addEventListener('click', () => withBusy($('#refresh'), refreshData));
   $('#pos-open-cash')?.addEventListener('click', () => {
-    document.querySelectorAll('.pos-subnav [data-pos-view]').forEach(button => {
-      button.classList.toggle('active', button.dataset.posView === 'cash');
-    });
-    document.querySelector('.pos-workspace')?.classList.add('hidden');
-    $('#pos-cash-view')?.classList.remove('hidden');
-    $('#pos-printing-view')?.classList.add('hidden');
+    applyPosView('cash');
   });
   $('#toggle-private-cash').addEventListener('click', () => {
     state.privateVisible = !state.privateVisible;
@@ -3126,7 +3127,10 @@ function init() {
     $('#toggle-private-cash').setAttribute('aria-pressed', String(state.privateVisible));
   });
   document.querySelectorAll('[data-open-tab]').forEach(button => {
-    button.addEventListener('click', () => activeTab(button.dataset.openTab));
+    button.addEventListener('click', () => {
+      if (button.dataset.openTab === 'cash' && $('#pos-cash-view')) return applyPosView('cash');
+      activeTab(button.dataset.openTab);
+    });
   });
   $('#dashboard-finance-period')?.addEventListener('change', renderFinanceOverview);
   document.querySelectorAll('[data-inventory-view]').forEach(button => {
