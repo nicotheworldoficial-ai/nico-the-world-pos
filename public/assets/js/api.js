@@ -1464,14 +1464,14 @@ async function supabaseUploadPromotionMedia(token, storeId, media) {
 
 async function supabasePostAction(payload) {
   if (payload.action === 'createWompiCheckout') {
-    if (!payload.token) throw new Error('Inicia sesión para continuar.');
+    const headers = {
+      apikey: SUPABASE_CONFIG.anonKey,
+      'Content-Type': 'application/json'
+    };
+    if (payload.token) headers.Authorization = `Bearer ${payload.token}`;
     const response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/create-wompi-checkout`, {
       method: 'POST',
-      headers: {
-        apikey: SUPABASE_CONFIG.anonKey,
-        Authorization: `Bearer ${payload.token}`,
-        'Content-Type': 'application/json'
-      },
+      headers,
       body: JSON.stringify({
         storeSlug: payload.storeSlug,
         billingCycle: payload.billingCycle,
@@ -1852,7 +1852,14 @@ async function supabasePostAction(payload) {
       throw error;
     }
     if (!session.access_token) {
-      return { confirmationRequired: true, pending: true, accountType: 'business' };
+      const storeSlug = `store-${session.user?.id ? session.user.id.replace(/-/g,'').slice(0,8) : crypto.randomUUID().replace(/-/g,'').slice(0,8)}`;
+      return {
+        confirmationRequired: true,
+        pending: true,
+        accountType: 'business',
+        storeSlug,
+        storeId: ''
+      };
     }
     const context = await supabaseStoreContext(session.access_token);
     const isMasterAccount = String(config.adminEmail || '').trim().toLowerCase() === 'ncodeworldoficial@gmail.com';

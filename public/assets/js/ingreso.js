@@ -1,11 +1,11 @@
-import { initAudienceUI } from './audience.js?v=20261229r39';
-import { loadStoreTheme } from './store-theme.js?v=20261229r39';
-import { getPublicData } from './api.js?v=20261229r39';
+import { initAudienceUI } from './audience.js?v=20261229r40';
+import { loadStoreTheme } from './store-theme.js?v=20261229r40';
+import { getPublicData } from './api.js?v=20261229r40';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
-loadStoreTheme(storeSlug).catch(() => {});
-getPublicData(storeSlug).then(data => {
+const themeReady = loadStoreTheme(storeSlug).catch(() => {});
+const publicDataReady = getPublicData(storeSlug).then(data => {
   const publicContent = data?.config?.publicHomeContent || {};
   const showcase = publicContent.registrationShowcase || {};
   const qr = publicContent.proPaymentQr || '';
@@ -42,14 +42,41 @@ getPublicData(storeSlug).then(data => {
       });
     }
   }
-}).catch(() => {}).finally(() => window.ntwHideAppLoader?.());
-initAudienceUI({
+}).catch(() => {});
+const audienceUI = initAudienceUI({
   storeSlug,
   adminHref: new URL('../admin/', location.href).href,
   homeHref: new URL('../', location.href).href,
   defaultAudience: 'personas'
 });
-window.setTimeout(() => window.ntwHideAppLoader?.(), 120);
+
+function waitForCriticalAssets(timeout = 5000) {
+  const criticalImages = [...document.querySelectorAll(
+    '.entry-header img:not([hidden]), [data-entry-store-logo]:not([hidden])'
+  )].filter(image => !image.classList.contains('hidden'));
+  const readyForImages = criticalImages.length
+    ? Promise.all(criticalImages.map(image => {
+        if (image.complete && image.naturalWidth > 0) return Promise.resolve();
+        return new Promise(resolve => {
+          image.addEventListener('load', resolve, { once: true });
+          image.addEventListener('error', resolve, { once: true });
+        });
+      }))
+    : Promise.resolve();
+  return Promise.race([
+    Promise.all([document.readyState === 'complete'
+      ? Promise.resolve()
+      : new Promise(resolve => window.addEventListener('load', resolve, { once: true })),
+      readyForImages,
+      audienceUI.sessionReady,
+      themeReady,
+      publicDataReady
+    ]),
+    new Promise(resolve => window.setTimeout(resolve, timeout))
+  ]);
+}
+
+waitForCriticalAssets().finally(() => window.ntwHideAppLoader?.());
 
 const requestedAccess = params.get('acceso');
 if (requestedAccess === 'login' || requestedAccess === 'registro') {

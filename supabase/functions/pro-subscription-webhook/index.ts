@@ -153,12 +153,69 @@ Deno.serve(async req => {
   }
 
   const statusText = String(findValue(payload, ['status','state','transaction_status']) || '').toLowerCase();
+  const eventId = findValue(payload, ['event_id','eventId','id','transaction_id'])
+    || await sha256(rawBody);
+  const rawPayloadHash = await sha256(rawBody);
   const approved = statusText === 'approved'
     || statusText === 'paid'
     || statusText === 'succeeded'
     || statusText === 'approved'
     || statusText === 'aprobado';
-  if (!approved) return json({ received: true, reconciled: false });
+  if (!approved) {
+    const rejected = ['declined','error','voided','cancelled','canceled','expired','failed','rejected'].includes(statusText);
+    if (!rejected) return json({ received: true, reconciled: false });
+    const storeId = findValue(payload, ['store_id','storeId']);
+    const storeSlug = findValue(payload, ['store_slug','storeSlug','external_reference','externalReference','reference']);
+    if (!storeId && !storeSlug) return json({ received: true, reconciled: false });
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!supabaseUrl || !serviceRoleKey) return json({ error: 'Configuración de servicio incompleta' }, 500);
+    let resolvedStoreId = storeId;
+    let rejectedBillingCycle = 'monthly';
+    if (!resolvedStoreId) {
+      const response = await fetch(`${supabaseUrl}/rest/v1/stores?slug=eq.${encodeURIComponent(storeSlug)}&select=id,billing_cycle&limit=1`, {
+        headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` }
+      });
+      const stores = await response.json();
+      resolvedStoreId = Array.isArray(stores) ? stores[0]?.id || '' : '';
+      rejectedBillingCycle = Array.isArray(stores) && stores[0]?.billing_cycle === 'annual' ? 'annual' : 'monthly';
+    }
+    if (!resolvedStoreId) return json({ received: true, reconciled: false });
+    await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${resolvedStoreId}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify({
+        plan_status: 'cancelled',
+        subscription_updated_at: new Date().toISOString()
+      })
+    });
+    await fetch(`${supabaseUrl}/rest/v1/subscription_payment_events`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=ignore-duplicates'
+      },
+      body: JSON.stringify({
+        event_id: eventId,
+        store_id: resolvedStoreId,
+        provider: 'wompi',
+        billing_cycle: rejectedBillingCycle,
+        payment_reference: findValue(payload, ['payment_reference','paymentReference','reference','external_reference','externalReference','id','transaction_id']) || '',
+        amount_cop: 0,
+        status: statusText === 'expired' ? 'expired' : 'failed',
+        raw_payload_hash: rawPayloadHash,
+        reconciled_at: null
+      })
+    });
+    return json({ received: true, reconciled: false, cancelled: true });
+  }
 
   const storeId = findValue(payload, ['store_id','storeId']);
   const storeSlug = findValue(payload, ['store_slug','storeSlug','external_reference','externalReference','reference']);
@@ -192,9 +249,6 @@ Deno.serve(async req => {
     : Number.isFinite(amountRaw) ? amountRaw : 0;
   const paymentReference = findValue(payload, ['payment_reference','paymentReference','reference','external_reference','externalReference','id','transaction_id'])
     || `provider:${provider}`;
-  const eventId = findValue(payload, ['event_id','eventId','id','transaction_id'])
-    || await sha256(rawBody);
-  const rawPayloadHash = await sha256(rawBody);
 
   const rpcResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/register_subscription_payment_event`, {
     method: 'POST',

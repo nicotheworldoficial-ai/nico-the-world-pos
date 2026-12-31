@@ -1,5 +1,5 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261229r39';
-import { initAudienceUI } from './audience.js?v=20261229r39';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261229r40';
+import { initAudienceUI } from './audience.js?v=20261229r40';
 import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r9';
 
 const $ = selector => document.querySelector(selector);
@@ -1518,10 +1518,9 @@ function init() {
     renderPayment();
     renderCart();
     if (data.demo) toast('Modo de prueba local · los pedidos son de muestra.');
-    window.ntwHideAppLoader?.();
     return loadPublicExtras().then(() => {
       if (orderToken()) loadCustomerOrders();
-    });
+    }).finally(() => finishStoreLoading());
   }).catch(error => {
     const productCount = $('#product-count');
     if (productCount) productCount.textContent = 'CATÁLOGO NO DISPONIBLE';
@@ -1532,7 +1531,7 @@ function init() {
     const emptyText = $('#empty p');
     if (emptyText) emptyText.textContent = error.message;
     toast(error.message);
-    window.ntwHideAppLoader?.();
+    finishStoreLoading();
   });
   window.setInterval(async () => {
     try {
@@ -1575,5 +1574,28 @@ function toggleDrawer(open) {
   document.body.style.overflow = open ? 'hidden' : '';
   if (open) $('#close-cart').focus();
   else toggleDrawer.previousFocus?.focus?.();
+}
+
+function finishStoreLoading(timeout = 5000) {
+  const criticalImages = [...document.querySelectorAll('.storefront-page .brand-logo:not([hidden])')]
+    .filter(image => !image.classList.contains('hidden'));
+  const imagesReady = criticalImages.length
+    ? Promise.all(criticalImages.map(image => {
+        if (image.complete && image.naturalWidth > 0) return Promise.resolve();
+        return new Promise(resolve => {
+          image.addEventListener('load', resolve, { once: true });
+          image.addEventListener('error', resolve, { once: true });
+        });
+      }))
+    : Promise.resolve();
+  return Promise.race([
+    Promise.all([
+      document.readyState === 'complete'
+        ? Promise.resolve()
+        : new Promise(resolve => window.addEventListener('load', resolve, { once: true })),
+      imagesReady
+    ]),
+    new Promise(resolve => window.setTimeout(resolve, timeout))
+  ]).finally(() => window.ntwHideAppLoader?.());
 }
 document.addEventListener('DOMContentLoaded', init);

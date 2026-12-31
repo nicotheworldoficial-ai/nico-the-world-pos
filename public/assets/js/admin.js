@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r39';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r40';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -2518,6 +2518,31 @@ function showPasswordReset() {
   $('#admin-main-nav').classList.add('hidden');
   $('#admin-guest-actions').classList.remove('hidden');
 }
+
+function finishCriticalLoading(timeout = 5000) {
+  const criticalImages = [...document.querySelectorAll(
+    '.admin-page .brand img:not([hidden]), .admin-page [data-admin-header-mark] img:not([hidden]), .admin-page .login-mark img:not([hidden])'
+  )].filter(image => !image.classList.contains('hidden'));
+  const imagesReady = criticalImages.length
+    ? Promise.all(criticalImages.map(image => {
+        if (image.complete && image.naturalWidth > 0) return Promise.resolve();
+        return new Promise(resolve => {
+          image.addEventListener('load', resolve, { once: true });
+          image.addEventListener('error', resolve, { once: true });
+        });
+      }))
+    : Promise.resolve();
+  return Promise.race([
+    Promise.all([
+      document.readyState === 'complete'
+        ? Promise.resolve()
+        : new Promise(resolve => window.addEventListener('load', resolve, { once: true })),
+      imagesReady
+    ]),
+    new Promise(resolve => window.setTimeout(resolve, timeout))
+  ]).finally(() => window.ntwHideAppLoader?.());
+}
+
 function showOnboarding() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || params.get('ecosistema') || 'nico-the-world';
@@ -4851,10 +4876,10 @@ function init() {
   initialLoad.then(() => {
     if (recoveryToken) showPasswordReset();
     else if (state.token) refreshData().then(showAdmin).catch(() => showLogin());
-    window.ntwHideAppLoader?.();
+    finishCriticalLoading();
   }).catch(error => {
     showLogin(error.message);
-    window.ntwHideAppLoader?.();
+    finishCriticalLoading();
   });
   window.setInterval(() => {
     if (state.token && !document.hidden && $('#tab-dashboard').classList.contains('active')) {

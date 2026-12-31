@@ -30,7 +30,6 @@ Deno.serve(async req => {
   }
 
   const authorization = req.headers.get('Authorization') || '';
-  if (!authorization.startsWith('Bearer ')) return json({ error: 'Inicia sesión para continuar.' }, 401);
 
   let payload: Record<string, unknown>;
   try {
@@ -39,14 +38,17 @@ Deno.serve(async req => {
     return json({ error: 'Payload inválido.' }, 400);
   }
 
-  const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    headers: {
-      apikey: anonKey,
-      Authorization: authorization
-    }
-  });
-  if (!userResponse.ok) return json({ error: 'Sesión vencida.' }, 401);
-  const user = await userResponse.json();
+  let user = null;
+  if (authorization.startsWith('Bearer ')) {
+    const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        apikey: anonKey,
+        Authorization: authorization
+      }
+    });
+    if (!userResponse.ok) return json({ error: 'Sesión vencida.' }, 401);
+    user = await userResponse.json();
+  }
   const storeSlug = String(payload.storeSlug || '').trim().toLowerCase();
   const billingCycle = payload.billingCycle === 'annual' ? 'annual' : 'monthly';
   const amountInCents = billingCycle === 'annual' ? 21000000 : 4900000;
@@ -66,19 +68,21 @@ Deno.serve(async req => {
   if (!store?.id) return json({ error: 'Negocio no encontrado.' }, 404);
   if (store.requested_plan !== 'pro') return json({ error: 'La tienda no tiene una solicitud Pro.' }, 409);
 
-  const memberResponse = await fetch(
-    `${supabaseUrl}/rest/v1/store_members?store_id=eq.${store.id}&user_id=eq.${encodeURIComponent(user.id)}&select=role&limit=1`,
-    {
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        Accept: 'application/json'
+  if (user) {
+    const memberResponse = await fetch(
+      `${supabaseUrl}/rest/v1/store_members?store_id=eq.${store.id}&user_id=eq.${encodeURIComponent(user.id)}&select=role&limit=1`,
+      {
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          Accept: 'application/json'
+        }
       }
+    );
+    const members = await memberResponse.json();
+    if (!Array.isArray(members) || !members[0] || !['owner','admin'].includes(members[0].role)) {
+      return json({ error: 'Solo el propietario puede iniciar el pago.' }, 403);
     }
-  );
-  const members = await memberResponse.json();
-  if (!Array.isArray(members) || !members[0] || !['owner','admin'].includes(members[0].role)) {
-    return json({ error: 'Solo el propietario puede iniciar el pago.' }, 403);
   }
 
   const reference = `NTW-${store.slug}-${billingCycle}-${crypto.randomUUID()}`;
@@ -110,6 +114,14 @@ Deno.serve(async req => {
   );
   if (!updateResponse.ok) return json({ error: 'No se pudo reservar el pago.' }, 502);
 
+  const query = new URLSearchParams({
+    'public-key': publicKey,
+    currency,
+    'amount-in-cents': String(amountInCents),
+    reference,
+    'signature:integrity': integrity,
+    'redirect-url': redirectUrl
+  });
   return json({
     publicKey,
     reference,
@@ -117,6 +129,7 @@ Deno.serve(async req => {
     currency,
     integrity,
     redirectUrl,
+    checkoutUrl: `https://checkout.wompi.co/p/?${query}`,
     expirationTime: null
   });
 });

@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261229r39';
+import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261229r40';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -11,6 +11,8 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
   let registerType = 'person';
   let accountSession = null;
   let recoveryToken = '';
+  let resolveSessionReady;
+  const sessionReady = new Promise(resolve => { resolveSessionReady = resolve; });
 
   function setAudience(value) {
     audience = value === 'negocios' ? 'negocios' : 'personas';
@@ -162,6 +164,18 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     document.querySelectorAll('[data-register-type]').forEach(button => {
       button.addEventListener('click', () => chooseRegisterType(button.dataset.registerType));
     });
+    const startWompiCheckout = async (billingCycle, checkoutStoreSlug) => {
+      const checkout = await postAction({
+        action: 'createWompiCheckout',
+        token: sessionStorage.getItem(businessTokenKey) || '',
+        storeSlug: checkoutStoreSlug || storeSlug,
+        billingCycle,
+        redirectUrl: new URL(location.pathname, location.origin).href
+          + `?acceso=login&tienda=${encodeURIComponent(checkoutStoreSlug || storeSlug)}`
+      });
+      if (!checkout.checkoutUrl) throw new Error('Wompi no devolvió un enlace de checkout.');
+      location.assign(checkout.checkoutUrl);
+    };
     const continueBusinessRegistration = async () => {
       const form = $('#account-auth-form');
       const plan = form.elements.requestedPlan?.value || 'standard';
@@ -222,6 +236,10 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           }
         });
         if (result.confirmationRequired) {
+          if (plan === 'pro' && paymentMethod === 'virtual') {
+            await startWompiCheckout(billingCycle, result.storeSlug);
+            return;
+          }
           if (note) note.textContent = 'Negocio registrado. Confirma el correo para activar el acceso pendiente.';
           return;
         }
@@ -256,6 +274,9 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           const money = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(price);
           summary.textContent = `${billingCycle === 'annual' ? 'Plan anual' : 'Plan mensual'} Pro · ${money}. Tras confirmar el pago, la solicitud pasa a conciliación y queda en espera de activación manual del administrador; nunca se activa automáticamente.`;
         }
+        if (paymentMethod === 'virtual') {
+          await startWompiCheckout(billingCycle, result.storeSlug || storeSlug);
+        }
         return;
       }
       location.assign(adminHref);
@@ -275,38 +296,15 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       if (note) note.textContent = 'Abriendo checkout seguro de Wompi…';
       try {
         const token = sessionStorage.getItem(businessTokenKey);
-        if (!token) throw new Error('La sesión del negocio venció. Inicia sesión e intenta de nuevo.');
         const checkout = await postAction({
           action: 'createWompiCheckout',
-          token,
+          token: token || '',
           storeSlug,
           billingCycle,
           redirectUrl: new URL(location.pathname, location.origin).href + `?acceso=login&tienda=${encodeURIComponent(storeSlug)}`
         });
-        if (!window.WidgetCheckout) {
-          await new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = 'https://checkout.wompi.co/widget.js';
-            script.onload = resolve;
-            script.onerror = () => reject(new Error('No se pudo cargar el checkout de Wompi.'));
-            document.head.append(script);
-          });
-        }
-        const widget = new window.WidgetCheckout({
-          currency: checkout.currency,
-          amountInCents: checkout.amountInCents,
-          reference: checkout.reference,
-          publicKey: checkout.publicKey,
-          signature: { integrity: checkout.integrity },
-          redirectUrl: checkout.redirectUrl
-        });
-        widget.open(result => {
-          if (result?.transaction?.status === 'APPROVED') {
-            if (note) note.textContent = 'Pago recibido. La solicitud permanece en conciliación hasta la aprobación manual.';
-            return;
-          }
-          if (note) note.textContent = 'El pago no fue aprobado. Puedes intentar de nuevo cuando estés listo.';
-        });
+        if (!checkout.checkoutUrl) throw new Error('Wompi no devolvió un enlace de checkout.');
+        location.assign(checkout.checkoutUrl);
       } catch (error) {
         if (note) note.textContent = error.message;
         button.disabled = false;
@@ -454,7 +452,8 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       .catch(error => {
         sessionStorage.removeItem(businessTokenKey);
         console.warn('No se pudo restaurar la sesión de negocio.', error);
-      });
+      })
+      .finally(() => resolveSessionReady());
   } else if (storedToken) {
     postAction({ action: 'customerSession', token: storedToken, storeSlug })
       .then(result => {
@@ -467,7 +466,10 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       .catch(error => {
         sessionStorage.removeItem(accountKey);
         console.warn('No se pudo restaurar la sesión de cliente.', error);
-      });
+      })
+      .finally(() => resolveSessionReady());
+  } else {
+    resolveSessionReady();
   }
 
   setAudience(audience);
@@ -520,5 +522,5 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       openAccount(requestedAccess === 'registro' ? 'register' : 'login');
     }
   }
-  return { setAudience, getAudience: () => audience, openAccount, setAccountSession };
+  return { setAudience, getAudience: () => audience, openAccount, setAccountSession, sessionReady };
 }
