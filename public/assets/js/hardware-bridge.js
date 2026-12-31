@@ -79,6 +79,7 @@ export async function tryPrintViaLocalBridge(sale) {
       : 80,
     receiptNumber: String(sale.saleId || sale.id || '').slice(0, 40),
     total: Math.max(0, Number(sale.total) || 0),
+    observation: String(sale.observation || '').slice(0, 500),
     items
   });
 }

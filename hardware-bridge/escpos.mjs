@@ -54,6 +54,10 @@ function validateReceipt(receipt) {
     throw new TypeError('Formato de recibo no válido.');
   }
   if (![58, 80].includes(Number(receipt.paperWidth))) throw new TypeError('Ancho de papel no válido.');
+  if (receipt.observation !== undefined
+    && (typeof receipt.observation !== 'string' || receipt.observation.length > 500)) {
+    throw new TypeError('Observación del recibo no válida.');
+  }
   if (!Array.isArray(receipt.items) || receipt.items.length < 1 || receipt.items.length > MAX_ITEMS) {
     throw new TypeError('La cantidad de líneas del recibo no es válida.');
   }
@@ -89,14 +93,20 @@ export function buildReceiptBytes(receipt) {
   command(0x1b, 0x45, 0x00);
   add(`Recibo: ${printable(receipt.receiptNumber, 40) || 'POS'}`);
   command(0x1b, 0x61, 0x00);
-  add('-'.repeat(width));
+  add('.'.repeat(width));
 
   for (const item of receipt.items) {
     add(`${item.quantity} x ${item.name || 'Producto'}${item.variant ? ` / ${item.variant}` : ''}`);
     amountLine(`${money(assertAmount(item.unitPrice, 'Precio unitario'))} c/u`, money(assertAmount(item.total, 'Subtotal')));
   }
 
-  add('-'.repeat(width));
+  const observation = printable(receipt.observation || '', 500);
+  if (observation) {
+    add('.'.repeat(width));
+    add('OBSERVACION');
+    for (const line of wrapLine(observation, width)) add(line);
+  }
+  add('.'.repeat(width));
   command(0x1b, 0x45, 0x01);
   amountLine('TOTAL', money(assertAmount(receipt.total, 'Total')));
   command(0x1b, 0x45, 0x00);

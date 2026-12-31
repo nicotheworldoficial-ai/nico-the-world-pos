@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r44">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r46">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261231r45"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261231r46"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -214,6 +214,7 @@
               <div class="pos-status-controls">
                 <label class="pos-location-control">Vende desde<select id="pos-location" required></select></label>
                 <label class="pos-location-control">Despacha desde<select id="pos-fulfillment-location" required></select></label>
+                <button class="button button-outline pos-sound-toggle" id="pos-sound-toggle" type="button" aria-label="Silenciar sonidos" aria-pressed="true">🔊</button>
                 <button class="button button-outline" id="pos-open-cash" type="button">Caja y cierres →</button>
               </div>
               <nav class="pos-quick-actions" aria-label="Accesos rápidos de caja">
@@ -224,7 +225,7 @@
             </header>
             <div class="pos-layout">
               <section class="panel-card pos-catalog-panel" aria-labelledby="pos-catalog-title">
-                <div class="pos-panel-heading"><div><div class="eyebrow">CATÁLOGO DE LA SEDE</div><h2 id="pos-catalog-title">Agrega productos</h2></div><span class="pos-key-hint" id="pos-result-count" role="status" aria-live="polite">Lector USB: escanea y presiona Enter</span></div>
+                <div class="pos-panel-heading"><div><div class="eyebrow">CATÁLOGO DE LA SEDE</div><h2 id="pos-catalog-title">Agrega productos</h2></div><div><span class="pos-key-hint" id="pos-result-count" role="status" aria-live="polite">Lector USB: escanea y presiona Enter</span><small class="pos-shortcut-hint">F1 Buscar · F2 Cobrar · F3 Nuevo ticket</small></div></div>
                 <div class="pos-search-row">
                   <label class="pos-search-wrap"><span aria-hidden="true">⌕</span><input id="pos-sku-entry" type="search" autocomplete="off" aria-label="Buscar producto o escanear SKU o código de barras" placeholder="Nombre, SKU o código de barras…"><kbd>/</kbd></label>
                   <button class="button button-outline scan-button" data-open-scanner="pos-sku-entry" type="button" aria-label="Escanear con cámara">Cámara</button>
@@ -237,18 +238,25 @@
                 <div class="pos-panel-heading pos-cart-heading"><div><div class="eyebrow">VENTA EN CURSO</div><h2>Carrito <span class="pos-cart-count" id="pos-cart-count">0</span></h2></div><label class="pos-sale-type">Precio<select id="pos-type"><option>Detal</option><option>Mayorista</option></select></label></div>
                 <div class="pos-cash-guard hidden" id="pos-cash-guard"><p>Abre caja para habilitar el cobro de esta venta.</p><button class="button button-outline" data-open-tab="cash" type="button">Abrir caja →</button></div>
                 <div id="pos-lines" class="pos-cart-lines"></div>
-                <div class="pos-customer-fields"><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador"></label><label>WhatsApp<input id="pos-phone" inputmode="tel" placeholder="Opcional"></label></div>
-                <label class="pos-payment-method">Método de pago<select id="pos-method"><option value="Efectivo">Efectivo</option><option value="Tarjeta POS">Datáfono / tarjeta POS</option><option value="QR">QR</option><option value="Transferencia">Transferencia</option><option value="Nequi">Nequi</option><option value="Bancolombia">Bancolombia</option><option value="Crédito">Crédito</option></select></label>
-                <label id="payment-provider-wrap" class="hidden">Perfil del datáfono (referencia manual)<input id="payment-provider-profile" maxlength="80" placeholder="Bold · terminal tienda"></label>
-                <label id="payment-reference-wrap" class="hidden">Referencia / autorización<input id="payment-reference" maxlength="160"></label>
-                <label id="payment-voucher-wrap" class="hidden">Comprobante privado (obligatorio para QR/transferencia)<input id="payment-voucher" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><small>Se guarda en almacenamiento privado y solo contabilidad/administración puede consultarlo.</small></label>
-                <p class="form-note" id="payment-review-note" role="status"></p>
-                <label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label>
                 <div class="pos-total"><span>Total a cobrar</span><strong id="pos-total">$0</strong></div>
-                <button class="button button-lime full-button pos-submit" type="submit">Confirmar venta</button>
+                <button class="button button-lime full-button pos-submit" id="pos-open-payment" type="button">Cobrar · F2</button>
+                <button class="button button-outline full-button pos-new-ticket" id="pos-new-ticket" type="button">Nuevo ticket · F3</button>
               </section>
             </div>
           </form>
+          <dialog class="app-dialog pos-payment-dialog" id="pos-payment-dialog" aria-labelledby="pos-payment-title">
+            <div class="dialog-heading"><div><div class="eyebrow">CONFIRMAR Y REGISTRAR</div><h2 id="pos-payment-title">Cobro de venta · F2</h2></div><button type="button" class="icon-button" id="pos-payment-close" aria-label="Volver al carrito">×</button></div>
+            <div class="pos-customer-fields"><label>Cliente / negocio<input id="pos-customer" placeholder="Venta mostrador" autocomplete="off"></label><label>WhatsApp<input id="pos-phone" inputmode="tel" placeholder="Opcional" autocomplete="tel"></label></div>
+            <label class="pos-payment-method">Método de pago<select id="pos-method"><option value="Efectivo">Efectivo</option><option value="Tarjeta POS">Datáfono / tarjeta POS</option><option value="QR">QR</option><option value="Transferencia">Transferencia</option><option value="Nequi">Nequi</option><option value="Bancolombia">Bancolombia</option><option value="Crédito">Crédito</option></select></label>
+            <label id="payment-provider-wrap" class="hidden">Perfil del datáfono (referencia manual)<input id="payment-provider-profile" maxlength="80" placeholder="Bold · terminal tienda"></label>
+            <label id="payment-reference-wrap" class="hidden">Referencia / autorización<input id="payment-reference" maxlength="160"></label>
+            <label id="payment-voucher-wrap" class="hidden">Comprobante privado (obligatorio para QR/transferencia)<input id="payment-voucher" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><small>Se guarda en almacenamiento privado y solo contabilidad/administración puede consultarlo.</small></label>
+            <label class="pos-observation-field">Observaciones para el ticket<textarea id="pos-sale-note" maxlength="500" rows="3" placeholder="Opcional · instrucción o detalle de la venta"></textarea></label>
+            <p class="form-note" id="payment-review-note" role="status"></p>
+            <label class="hidden" id="credit-client-wrap">Cliente de crédito<select id="credit-client"></select></label>
+            <div class="pos-total pos-payment-total"><span>Total a cobrar</span><strong id="pos-payment-total">$0</strong></div>
+            <div class="dialog-actions"><button class="button button-outline" id="pos-payment-cancel" type="button">Volver al carrito</button><button class="button button-lime pos-submit" id="pos-submit" type="submit" form="pos-form">Confirmar venta</button></div>
+          </dialog>
           <div id="receipt" class="receipt hidden"></div>
         </section>
         <section class="admin-section" id="tab-credit">

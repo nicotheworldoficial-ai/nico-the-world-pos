@@ -52,11 +52,16 @@ test('sends a validated thermal receipt through the configured adapter', async (
       headers: headers(),
       body: JSON.stringify({
         version: 1, format: 'receipt', paperWidth: 58, receiptNumber: 'V-1', total: 12500,
+        observation: 'Entrega en portería\nLlamar antes de salir',
         items: [{ name: 'Cafe con leche', variant: '', quantity: 1, unitPrice: 12500, total: 12500 }]
       })
     });
     assert.equal(response.status, 200);
     assert.match(output.toString('ascii'), /Cafe con leche/);
+    assert.match(output.toString('ascii'), /OBSERVACION/);
+    assert.match(output.toString('ascii'), /Entrega en porteria/);
+    assert.match(output.toString('ascii'), /Llamar antes\nde salir/);
+    assert.match(output.toString('ascii'), /\.{20,}/);
     assert.match(output.toString('ascii'), /TOTAL/);
   });
 });

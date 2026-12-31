@@ -1088,6 +1088,9 @@ html[data-theme="oscuro"] .wholesale-band { border-color: var(--line); backgroun
 @media print {
   @page receipt-58 { size: 58mm auto; margin: 3mm; }
   @page receipt-80 { size: 80mm auto; margin: 4mm; }
+  body.admin-page #receipt { width: 320px; max-width: 100%; padding: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  body.admin-page #receipt p { margin: 0; padding: 4px 0; border-bottom: 1px dotted #64748b; overflow-wrap: anywhere; }
+  body.admin-page #receipt .receipt-observation { white-space: pre-wrap; }
   body.admin-page[data-receipt-paper-width="58"] #receipt { page: receipt-58; width: 52mm; max-width: 52mm; }
   body.admin-page[data-receipt-paper-width="80"] #receipt { page: receipt-80; width: 72mm; max-width: 72mm; }
   body.admin-page[data-receipt-paper-width="58"] #receipt p { font-size: 8pt; }
@@ -2983,12 +2986,24 @@ html { scroll-padding-top:88px; }
 .pos-customer-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pos-checkout label:not(.pos-sale-type){margin:8px 0;color:var(--muted);font-size:9px;font-weight:600}
 .pos-checkout input,.pos-checkout select{height:36px;margin-top:4px;padding-inline:9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font-size:10px}
+.pos-sound-toggle{min-width:40px;padding-inline:9px;font-size:16px}
+.pos-shortcut-hint{display:block;margin-top:4px;color:var(--muted);font:8px var(--mono)}
+.pos-new-ticket{min-height:38px;margin-top:7px}
 .pos-payment-method{display:block}
 .pos-total{margin-top:11px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .pos-total span{color:var(--muted);font-size:10px}
 .pos-total strong{font:800 24px var(--display)}
 .pos-submit{min-height:48px;margin-top:10px;border-radius:9px;font-size:12px}
 .pos-submit:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.pos-payment-dialog{width:min(540px,calc(100vw - 24px));padding:20px;overflow:auto}
+.pos-payment-dialog .dialog-heading{display:flex;align-items:flex-start;justify-content:space-between}
+.pos-payment-dialog label{display:grid;gap:5px;margin:10px 0;color:var(--muted);font-size:10px;font-weight:600}
+.pos-payment-dialog input,.pos-payment-dialog select,.pos-payment-dialog textarea{width:100%;min-height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);font:11px var(--sans)}
+.pos-payment-dialog textarea{min-height:78px;resize:vertical;line-height:1.45}
+.pos-payment-dialog .pos-customer-fields{gap:10px}
+.pos-payment-dialog .pos-total{margin-top:14px}
+.pos-payment-dialog .dialog-actions{align-items:center}
+.pos-payment-dialog .pos-submit{min-height:42px;margin:0}
 .pos-workspace :focus-visible{outline:2px solid var(--brand-primary,var(--lime));outline-offset:2px}
 html[data-theme="claro"] .pos-session strong.is-open{color:#3f6212}
 html[data-theme="claro"] .pos-session strong.is-closed{color:#a8322c}
@@ -3003,6 +3018,7 @@ html[data-theme="claro"] .pos-cash-guard p{color:#8a5a10}
   .pos-status-controls{display:grid;grid-template-columns:1fr 1fr;align-items:end}
   .pos-location-control{min-width:0}
   .pos-status-controls .button{grid-column:1/-1;width:100%}
+  .pos-status-controls .pos-sound-toggle{grid-column:1/-1;width:100%}
   .pos-catalog-panel,.pos-checkout{padding:12px}
   .pos-panel-heading h2{font-size:16px}
   .pos-key-hint{display:none}
@@ -3014,6 +3030,10 @@ html[data-theme="claro"] .pos-cash-guard p{color:#8a5a10}
   .pos-product-copy h3{font-size:10px}
   .pos-cash-guard{align-items:flex-start;flex-direction:column}
   .pos-cash-guard .button{width:100%}
+  .pos-payment-dialog{padding:15px}
+  .pos-payment-dialog .pos-customer-fields{grid-template-columns:1fr}
+  .pos-payment-dialog .dialog-actions{align-items:stretch;flex-direction:column-reverse}
+  .pos-payment-dialog .dialog-actions .button{width:100%}
 }
 .supplier-workflow-card{display:grid;gap:14px;margin-top:18px}
 .supplier-workflow-card>.panel-title{margin:0}

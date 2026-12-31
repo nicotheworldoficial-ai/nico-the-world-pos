@@ -139,6 +139,7 @@ create table if not exists public.sales (
   customer_id uuid references public.customers(id),
   customer_name text,
   customer_phone text,
+  observation text not null default '',
   sale_type text not null check (sale_type in ('Detal', 'Mayorista')),
   payment_method text not null check (payment_method in ('Efectivo', 'Nequi', 'Bancolombia', 'Crédito')),
   payment_status text not null default 'Pagado' check (payment_status in ('Pagado', 'Pendiente')),

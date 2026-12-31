@@ -1,12 +1,12 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261231r45';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261231r46';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
-import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
+import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261231r46';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
 import { loadStoreTheme } from './store-theme.js?v=20261228r12';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, registrationVouchers: [], demo: false, posItems: [], posCategory: 'all', receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
+const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, registrationVouchers: [], demo: false, posItems: [], posCategory: 'all', posSoundEnabled: true, receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
@@ -27,6 +27,8 @@ let scannerBusy = false;
 let pickupMap = null;
 let pickupMapMarker = null;
 let pickupMapPromise = null;
+let posAudioContext = null;
+let posAudioUnavailableNotified = false;
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
@@ -393,6 +395,17 @@ function exportAdminReport(kind) {
       Total: sale.total,
       Ganancia: sale.profit
     }));
+    const now = new Date();
+    const todaysSales = data.sales.filter(sale => new Date(sale.date).toDateString() === now.toDateString());
+    rows.push({
+      Fecha: now.toLocaleDateString('es-CO'),
+      Venta: 'TOTAL DEL DÍA',
+      Cliente: '',
+      Metodo: '',
+      Estado: '',
+      Total: todaysSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0),
+      Ganancia: todaysSales.reduce((sum, sale) => sum + Number(sale.profit || 0), 0)
+    });
   } else if (kind === 'expenses') {
     rows = (data.expenses || []).map(expense => ({
       Fecha: expense.date,
@@ -416,7 +429,7 @@ function exportAdminReport(kind) {
   if (!rows.length) return toast('No hay datos para exportar.');
   const sheet = XLSX.utils.json_to_sheet(rows);
   const csv = XLSX.utils.sheet_to_csv(sheet);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -878,9 +891,79 @@ function addPosProduct(sku) {
     if (product.availabilityMode !== 'bajo_pedido' && existing.quantity >= available) return toast('No hay suficiente stock en la sede de despacho.');
     existing.quantity++;
   } else state.posItems.push({ sku: product.sku, variant, quantity: 1 });
+  playPosTone(800, 0.1);
   $('#pos-sku-entry').value = '';
   $('#pos-product').value = product.sku;
   renderPosProducts();
+}
+function renderPosSoundToggle() {
+  const button = $('#pos-sound-toggle');
+  if (!button) return;
+  button.textContent = state.posSoundEnabled ? '🔊' : '🔇';
+  button.setAttribute('aria-label', state.posSoundEnabled ? 'Silenciar sonidos' : 'Activar sonidos');
+  button.setAttribute('aria-pressed', String(state.posSoundEnabled));
+  button.title = state.posSoundEnabled ? 'Silenciar sonidos del POS' : 'Activar sonidos del POS';
+}
+function playPosTone(frequency, duration) {
+  if (!state.posSoundEnabled) return;
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) return;
+  try {
+    posAudioContext ||= new AudioContextConstructor();
+    if (posAudioContext.state === 'suspended') {
+      posAudioContext.resume().catch(error => console.warn('No se pudo reanudar el audio del POS.', error));
+    }
+    const oscillator = posAudioContext.createOscillator();
+    const gain = posAudioContext.createGain();
+    const start = posAudioContext.currentTime;
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.exponentialRampToValueAtTime(0.14, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(posAudioContext.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration);
+  } catch (error) {
+    if (!posAudioUnavailableNotified) {
+      console.warn('No se pudo reproducir el sonido sintético del POS.', error);
+      posAudioUnavailableNotified = true;
+    }
+  }
+}
+function openPosPayment() {
+  if (!state.posItems.length) {
+    playPosTone(200, 0.2);
+    toast('Agrega por lo menos un producto antes de cobrar.');
+    return;
+  }
+  const dialog = $('#pos-payment-dialog');
+  if (dialog && !dialog.open) dialog.showModal();
+}
+function resetPosTicket({ confirmDiscard = false, hideReceipt = true } = {}) {
+  if (confirmDiscard && state.posItems.length
+    && !window.confirm('¿Descartar los productos del carrito e iniciar un ticket nuevo?')) return false;
+  state.posItems = [];
+  state.posCategory = 'all';
+  $('#pos-sku-entry').value = '';
+  $('#pos-customer').value = '';
+  $('#pos-phone').value = '';
+  $('#pos-sale-note').value = '';
+  $('#payment-provider-profile').value = '';
+  $('#payment-reference').value = '';
+  $('#payment-voucher').value = '';
+  $('#credit-client').value = '';
+  $('#pos-method').value = 'Efectivo';
+  $('#pos-method').dispatchEvent(new Event('change'));
+  const dialog = $('#pos-payment-dialog');
+  if (dialog.open) dialog.close();
+  if (hideReceipt) {
+    $('#receipt').classList.add('hidden');
+    $('#receipt').replaceChildren();
+  }
+  renderPosProducts();
+  return true;
 }
 function renderPosLines() {
   const products = currentData().products;
@@ -902,6 +985,7 @@ function calculatePosTotal() {
     return sum + (product ? Number(type === 'Mayorista' ? product.wholesale : product.retail) * item.quantity : 0);
   }, 0);
   $('#pos-total').textContent = money(total);
+  $('#pos-payment-total').textContent = money(total);
 }
 function renderSettings() {
   const form = $('#settings-form');
@@ -2338,6 +2422,7 @@ async function readImportFile(file) {
 }
 function receiptMarkup(sale) {
   const lines = sale.products || [];
+  const observation = String(sale.observation || '').trim();
   const config = currentData().config || {};
   const logo = config.logo
     ? `<img src="${esc(config.logo)}" alt="">`
@@ -2351,7 +2436,7 @@ function receiptMarkup(sale) {
   return `<div class="receipt-brand">${logo}<div><b>${esc(config.storeName || 'Nico the World')}</b><small>${taxLabel}: ${esc(taxId)} · ${esc(address)}</small><small>${esc(config.whatsapp || '')}</small></div></div>
     <h3>Venta registrada ✓</h3><p><b>Factura ${esc(sale.invoiceNumber || sale.saleId || sale.id)}</b> · ${esc(sale.customer || 'Venta mostrador')}</p>
     ${lines.map(item => `<p>${esc(item.sku)} · ${esc(item.name)} · ${esc(item.variant)} · ${esc(item.packLabel || 'Unidad')}${item.promoTag ? ` · ${esc(item.promoTag)}` : ''} × ${item.quantity} = ${money(item.subtotal)}${item.discountAmount > 0 ? ` · descuento ${money(item.discountAmount)}` : ''}${item.warrantyMonthsSnapshot ? ` · Garantía ${Number(item.warrantyMonthsSnapshot)} meses` : ' · Sin garantía'}${item.warrantyNotesSnapshot ? ` (${esc(item.warrantyNotesSnapshot)})` : ''}</p>`).join('')}
-    <p><b>Total ${money(sale.total)}</b></p><p>${voucherSupport}</p><p class="receipt-internal">Ganancia interna: ${money(sale.profit)}</p>
+    <p><b>Total ${money(sale.total)}</b></p>${observation ? `<p class="receipt-observation"><b>Observación</b><br>${esc(observation).replace(/\r?\n/g, '<br>')}</p>` : ''}<p>${voucherSupport}</p><p class="receipt-internal">Ganancia interna: ${money(sale.profit)}</p>
     <div class="receipt-actions"><button class="button button-outline" id="receipt-print">Imprimir recibo</button><button class="button button-outline" id="receipt-bridge-print">Imprimir en térmica ↗</button><button class="button button-outline" id="receipt-open-drawer">Abrir cajón ↗</button><button class="button button-outline" id="receipt-whatsapp">Enviar recibo por WhatsApp ↗</button></div>`;
 }
 function sendReceipt(sale) {
@@ -2654,6 +2739,23 @@ async function loadPublicConfig(businessRegistrationRequested = false) {
 function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  try {
+    state.posSoundEnabled = localStorage.getItem('ntw-pos-sound') !== 'off';
+  } catch (error) {
+    console.warn('No se pudo leer la preferencia de sonido del POS.', error);
+  }
+  renderPosSoundToggle();
+  $('#pos-sound-toggle')?.addEventListener('click', () => {
+    const enabled = !state.posSoundEnabled;
+    try {
+      localStorage.setItem('ntw-pos-sound', enabled ? 'on' : 'off');
+    } catch (error) {
+      console.warn('No se pudo guardar la preferencia de sonido del POS.', error);
+      toast('No se pudo guardar la preferencia de sonido en este navegador.');
+    }
+    state.posSoundEnabled = enabled;
+    renderPosSoundToggle();
+  });
   const promotions = $('#tab-promotions');
   if (promotions) {
     promotions.className = 'inventory-view';
@@ -3695,6 +3797,10 @@ function init() {
     if (!sku) return toast('Busca un producto o escanea su código.');
     addPosProduct(sku);
   });
+  $('#pos-open-payment').addEventListener('click', openPosPayment);
+  $('#pos-payment-close').addEventListener('click', () => $('#pos-payment-dialog').close());
+  $('#pos-payment-cancel').addEventListener('click', () => $('#pos-payment-dialog').close());
+  $('#pos-new-ticket').addEventListener('click', () => resetPosTicket({ confirmDiscard: true }));
   $('#pos-product-grid').addEventListener('click', event => {
     const button = event.target.closest('[data-pos-add-product]');
     if (button && !button.disabled) addPosProduct(button.dataset.posAddProduct);
@@ -3773,9 +3879,24 @@ function init() {
   });
   $('#pos-type').addEventListener('change', renderPosProducts);
   document.addEventListener('keydown', event => {
+    if (!$('#tab-pos').classList.contains('active') || $('#pos-form').classList.contains('hidden')) return;
+    if (['F1', 'F2', 'F3'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      const target = event.target instanceof Element ? event.target : null;
+      const isEditingText = target?.matches('input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select,[contenteditable="true"]')
+        && !target.matches('#pos-sku-entry');
+      if (isEditingText) return;
+      if (event.key === 'F1') {
+        if (!$('#pos-payment-dialog').open) $('#pos-sku-entry').focus();
+      } else if (event.key === 'F2') {
+        openPosPayment();
+      } else {
+        resetPosTicket({ confirmDiscard: true });
+      }
+      return;
+    }
     if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey
-      || event.target.matches('input,textarea,select,[contenteditable="true"]')
-      || !$('#tab-pos').classList.contains('active')) return;
+      || event.target.matches('input,textarea,select,[contenteditable="true"]')) return;
     event.preventDefault();
     $('#pos-sku-entry').focus();
   });
@@ -3793,9 +3914,12 @@ function init() {
   });
   $('#pos-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const button = event.currentTarget.querySelector('button[type=submit],button:not([type])');
+    const button = event.submitter || $('#pos-submit');
     await withBusy(button, async () => {
-      if (!state.posItems.length) throw new Error('Agrega por lo menos un producto.');
+      if (!state.posItems.length) {
+        playPosTone(200, 0.2);
+        throw new Error('Agrega por lo menos un producto.');
+      }
       const paymentMethod = $('#pos-method').value;
       const manualReview = ['Tarjeta POS', 'QR', 'Transferencia', 'Nequi', 'Bancolombia'].includes(paymentMethod);
       const voucherFile = $('#payment-voucher').files?.[0] || null;
@@ -3817,6 +3941,7 @@ function init() {
       const request = {
         action: 'sale', saleType: $('#pos-type').value, paymentMethod,
         customer: $('#pos-customer').value.trim() || 'Venta mostrador', phone: $('#pos-phone').value.trim(),
+        observation: $('#pos-sale-note').value.trim(),
         clientId: paymentMethod === 'Crédito' ? $('#credit-client').value : '',
         items: state.posItems,
         cashSessionId: state.cashSessionId,
@@ -3828,6 +3953,7 @@ function init() {
       };
       if (!state.cashSessionId) throw new Error('Abre la caja antes de registrar una venta.');
       const sale = await mutate(request);
+      playPosTone(1200, 0.3);
       if (voucherUpload?.id && sale.saleUuid) {
         await bindPrivatePaymentVoucher({ token: state.token, voucherId: voucherUpload.id, saleId: sale.saleUuid });
       }
@@ -3846,7 +3972,9 @@ function init() {
       });
       const receipt = {
         ...sale, id: sale.saleId || sale.id, customer: sale.customer || request.customer,
-        phone: sale.phone || request.phone, products: receiptItems, total: sale.total, profit: sale.profit
+        phone: sale.phone || request.phone, observation: request.observation,
+        observationPersisted: sale.observationPersisted,
+        products: receiptItems, total: sale.total, profit: sale.profit
       };
       $('#receipt').innerHTML = receiptMarkup(receipt);
       $('#receipt').classList.remove('hidden');
@@ -3882,11 +4010,11 @@ function init() {
           }
         }
       };
-      state.posItems = [];
-      $('#pos-customer').value = '';
-      $('#pos-phone').value = '';
+      resetPosTicket({ hideReceipt: false });
       await refreshData();
-      toast(`Venta ${receipt.id} registrada.`);
+      toast(receipt.observation && receipt.observationPersisted === false
+        ? `Venta ${receipt.id} registrada. Falta aplicar la migración SQL para guardar la observación.`
+        : `Venta ${receipt.id} registrada.`);
     });
   });
   $('#new-client').addEventListener('click', () => { $('#client-form').reset(); $('#client-dialog').showModal(); });

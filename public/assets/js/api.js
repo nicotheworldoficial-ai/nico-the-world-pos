@@ -975,6 +975,7 @@ async function supabaseAdminData(token) {
     locationId: row.location_id || '',
     fulfillmentLocationId: row.fulfillment_location_id || row.location_id || '',
     fulfillmentStatus: row.fulfillment_status || 'completado',
+    observation: row.observation || '',
     date: row.created_at,
     customer: row.customer_name || 'Venta mostrador',
     phone: row.customer_phone || '',
@@ -2893,25 +2894,37 @@ async function supabasePostAction(payload) {
       return { closed: true };
     }
     case 'sale': {
-      const data = await supabaseRequest('rpc/register_sale_atomic', {
-        method: 'POST',
-        token: payload.token,
-        body: {
-          p_store_id: storeId,
-          p_customer_id: payload.clientId || null,
-          p_sale_type: payload.saleType,
-          p_payment_method: payload.paymentMethod,
-          p_items: payload.items,
-          p_cash_session_id: payload.cashSessionId || null,
-          p_location_id: payload.locationId,
-          p_fulfillment_location_id: payload.fulfillmentLocationId,
-          p_payment_metadata: {
-            reference: String(payload.paymentReference || '').trim(),
-            provider_profile: String(payload.providerProfile || '').trim(),
-            voucher_url: String(payload.voucherUrl || '').trim()
-          }
-        }
-      });
+      const request = {
+        p_store_id: storeId,
+        p_customer_id: payload.clientId || null,
+        p_sale_type: payload.saleType,
+        p_payment_method: payload.paymentMethod,
+        p_items: payload.items,
+        p_cash_session_id: payload.cashSessionId || null,
+        p_location_id: payload.locationId,
+        p_fulfillment_location_id: payload.fulfillmentLocationId,
+        p_payment_metadata: {
+          reference: String(payload.paymentReference || '').trim(),
+          provider_profile: String(payload.providerProfile || '').trim(),
+          voucher_url: String(payload.voucherUrl || '').trim()
+        },
+        p_observation: String(payload.observation || '').trim().slice(0, 500)
+      };
+      let data;
+      let observationPersisted = true;
+      try {
+        data = await supabaseRequest('rpc/register_sale_atomic', {
+          method: 'POST', token: payload.token, body: request
+        });
+      } catch (error) {
+        if (!isMissingFunctionError(error, 'register_sale_atomic')) throw error;
+        const legacyRequest = { ...request };
+        delete legacyRequest.p_observation;
+        data = await supabaseRequest('rpc/register_sale_atomic', {
+          method: 'POST', token: payload.token, body: legacyRequest
+        });
+        observationPersisted = false;
+      }
       return {
         saleId: data.sale_number || data.sale_id,
         id: data.sale_number || data.sale_id,
@@ -2922,7 +2935,9 @@ async function supabasePostAction(payload) {
         total: Number(data.total) || 0,
         cost: Number(data.supplier_cost_total) || 0,
         profit: Number(data.gross_profit) || 0,
-        paymentStatus: data.payment_status
+        paymentStatus: data.payment_status,
+        observation: request.p_observation,
+        observationPersisted
       };
     }
     case 'saveExpense': {
