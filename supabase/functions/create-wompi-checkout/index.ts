@@ -1,3 +1,5 @@
+import { canStartWompiCheckout, getWompiAmountInCents } from '../_shared/wompi-validation.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -50,11 +52,12 @@ Deno.serve(async req => {
     user = await userResponse.json();
   }
   const storeSlug = String(payload.storeSlug || '').trim().toLowerCase();
-  const billingCycle = payload.billingCycle === 'annual' ? 'annual' : 'monthly';
-  const amountInCents = billingCycle === 'annual' ? 21000000 : 4900000;
+  const billingCycle = String(payload.billingCycle || '').toLowerCase();
+  const amountInCents = getWompiAmountInCents(billingCycle);
+  if (!amountInCents) return json({ error: 'Ciclo de facturación inválido.' }, 400);
 
   const storeResponse = await fetch(
-    `${supabaseUrl}/rest/v1/stores?slug=eq.${encodeURIComponent(storeSlug)}&select=id,slug,name,requested_plan,ecosystem_status,plan_status&limit=1`,
+    `${supabaseUrl}/rest/v1/stores?slug=eq.${encodeURIComponent(storeSlug)}&select=id,slug,name,requested_plan,ecosystem_status,plan_status,payment_provider,billing_cycle&limit=1`,
     {
       headers: {
         apikey: serviceRoleKey,
@@ -63,10 +66,13 @@ Deno.serve(async req => {
       }
     }
   );
+  if (!storeResponse.ok) return json({ error: 'No se pudo consultar el negocio.' }, 502);
   const stores = await storeResponse.json();
   const store = Array.isArray(stores) ? stores[0] : stores;
   if (!store?.id) return json({ error: 'Negocio no encontrado.' }, 404);
-  if (store.requested_plan !== 'pro') return json({ error: 'La tienda no tiene una solicitud Pro.' }, 409);
+  if (!canStartWompiCheckout(store, billingCycle)) {
+    return json({ error: 'La tienda no tiene una solicitud Pro pendiente para ese ciclo.' }, 409);
+  }
 
   if (user) {
     const memberResponse = await fetch(
@@ -93,15 +99,21 @@ Deno.serve(async req => {
     return json({ error: 'URL de retorno inválida.' }, 400);
   }
 
+  const updateParams = new URLSearchParams({
+    id: `eq.${store.id}`,
+    requested_plan: 'eq.pro',
+    plan_status: 'eq.pending_payment',
+    billing_cycle: `eq.${billingCycle}`
+  });
   const updateResponse = await fetch(
-    `${supabaseUrl}/rest/v1/stores?id=eq.${store.id}`,
+    `${supabaseUrl}/rest/v1/stores?${updateParams}`,
     {
       method: 'PATCH',
       headers: {
         apikey: serviceRoleKey,
         Authorization: `Bearer ${serviceRoleKey}`,
         'Content-Type': 'application/json',
-        Prefer: 'return=minimal'
+        Prefer: 'return=representation'
       },
       body: JSON.stringify({
         plan_status: 'pending_payment',
@@ -113,6 +125,33 @@ Deno.serve(async req => {
     }
   );
   if (!updateResponse.ok) return json({ error: 'No se pudo reservar el pago.' }, 502);
+  const updatedStores = await updateResponse.json();
+  if (!Array.isArray(updatedStores) || updatedStores.length !== 1) {
+    return json({ error: 'La solicitud de pago cambió; vuelve a intentarlo.' }, 409);
+  }
+
+  const persistedParams = new URLSearchParams({
+    payment_provider_ref: `eq.${reference}`,
+    select: 'id,slug,requested_plan,plan_status,payment_provider,payment_provider_ref,billing_cycle',
+    limit: '2'
+  });
+  const persistedResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${persistedParams}`, {
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      Accept: 'application/json'
+    }
+  });
+  if (!persistedResponse.ok) return json({ error: 'No se pudo confirmar la referencia del pago.' }, 502);
+  const persistedStores = await persistedResponse.json();
+  const persistedStore = Array.isArray(persistedStores) ? persistedStores[0] : null;
+  if (persistedStores.length !== 1 || persistedStore?.id !== store.id
+      || persistedStore.payment_provider !== 'wompi'
+      || persistedStore.plan_status !== 'pending_payment'
+      || persistedStore.billing_cycle !== billingCycle
+      || persistedStore.payment_provider_ref !== reference) {
+    return json({ error: 'No se pudo confirmar la referencia del pago.' }, 409);
+  }
 
   const query = new URLSearchParams({
     'public-key': publicKey,

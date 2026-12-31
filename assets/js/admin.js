@@ -997,12 +997,10 @@ function renderSettings() {
   form.elements.paymentAccount.value = config.paymentAccount || '';
   form.elements.paymentInstructions.value = config.paymentInstructions || '';
   form.elements.paymentReceiptWhatsapp.checked = config.paymentReceiptWhatsapp !== false;
-  form.elements.paymentLink.value = config.paymentLink || '';
   const hasPro = config.plan === 'pro' || config.masterAccount === true;
   document.querySelectorAll('#settings-form [data-pro-feature]').forEach(label => {
-    const canClearExistingPaymentLink = label.dataset.proFeature === 'bold-payments' && Boolean(config.paymentLink);
-    label.querySelectorAll('input,select,textarea,button').forEach(control => { control.disabled = !hasPro && !canClearExistingPaymentLink; });
-    label.classList.toggle('feature-locked', !hasPro && !canClearExistingPaymentLink);
+    label.querySelectorAll('input,select,textarea,button').forEach(control => { control.disabled = !hasPro; });
+    label.classList.toggle('feature-locked', !hasPro);
   });
   [...form.elements.paymentProvider.options].forEach(option => {
     option.disabled = option.value === 'stripe' || (!hasPro && option.value !== 'manual');
@@ -2541,26 +2539,31 @@ function showPasswordReset() {
   $('#admin-guest-actions').classList.remove('hidden');
 }
 
-function finishCriticalLoading(timeout = 5000) {
-  const criticalImages = [...document.querySelectorAll(
-    '.admin-page .brand img:not([hidden]), .admin-page [data-admin-header-mark] img:not([hidden]), .admin-page .login-mark img:not([hidden])'
-  )].filter(image => !image.classList.contains('hidden'));
-  const imagesReady = criticalImages.length
-    ? Promise.all(criticalImages.map(image => {
-        if (image.complete && image.naturalWidth > 0) return Promise.resolve();
-        return new Promise(resolve => {
+function finishCriticalLoading(startupPromise, timeout = 5000) {
+  const pageReady = document.readyState === 'complete'
+    ? Promise.resolve()
+    : new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+  const appReady = Promise.all([startupPromise, pageReady]).then(async () => {
+    const criticalImages = [...document.querySelectorAll(
+      '.admin-page .brand img:not([hidden]), .admin-page [data-admin-header-mark] img:not([hidden]), .admin-page .login-mark img:not([hidden])'
+    )].filter(image => !image.classList.contains('hidden'));
+    await Promise.all(criticalImages.map(async image => {
+      if (!image.complete) {
+        await new Promise(resolve => {
           image.addEventListener('load', resolve, { once: true });
           image.addEventListener('error', resolve, { once: true });
         });
-      }))
-    : Promise.resolve();
+      }
+      if (!image.naturalWidth || typeof image.decode !== 'function') return;
+      try {
+        await image.decode();
+      } catch (error) {
+        console.warn('No se pudo decodificar una imagen crítica del panel:', error);
+      }
+    }));
+  });
   return Promise.race([
-    Promise.all([
-      document.readyState === 'complete'
-        ? Promise.resolve()
-        : new Promise(resolve => window.addEventListener('load', resolve, { once: true })),
-      imagesReady
-    ]),
+    appReady,
     new Promise(resolve => window.setTimeout(resolve, timeout))
   ]).finally(() => window.ntwHideAppLoader?.());
 }
@@ -2689,7 +2692,7 @@ function init() {
         const field = label.querySelector('[name]');
         const name = field?.getAttribute('name') || '';
         const paymentFields = new Set([
-          'paymentProvider', 'paymentLink', 'paymentAccount',
+          'paymentProvider', 'paymentAccount',
           'paymentInstructions', 'paymentReceiptWhatsapp'
         ]);
         label.classList.toggle('hidden', pane === 'payments'
@@ -4851,7 +4854,7 @@ function init() {
       const saveResult = await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
-      const verifiedFields = ['theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'requireCustomerDetails', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentLink'];
+      const verifiedFields = ['theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'requireCustomerDetails', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions'];
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
       const presentationMismatch = JSON.stringify(saved.seasonalPresentation || {}) !== JSON.stringify(config.seasonalPresentation || {});
       const homeContentMismatch = saveResult.publicHomeContentSaved
@@ -4971,16 +4974,23 @@ function init() {
     if (sale) sendReceipt(sale);
   });
   $('#sales-search')?.addEventListener('input', renderSalesHistory);
-  const initialLoad = recoveryToken
-    ? Promise.resolve()
-    : loadPublicConfig(queryParams.get('registro') === 'negocio');
-  initialLoad.then(() => {
-    if (recoveryToken) showPasswordReset();
-    else if (state.token) refreshData().then(showAdmin).catch(() => showLogin());
-    finishCriticalLoading();
-  }).catch(error => {
-    showLogin(error.message);
-    finishCriticalLoading();
+  const startupPromise = (async () => {
+    try {
+      if (recoveryToken) {
+        showPasswordReset();
+        return;
+      }
+      await loadPublicConfig(queryParams.get('registro') === 'negocio');
+      if (state.token) {
+        await refreshData();
+        showAdmin();
+      }
+    } catch (error) {
+      showLogin(error.message);
+    }
+  })();
+  void finishCriticalLoading(startupPromise).catch(error => {
+    console.error('No se pudo completar la carga crítica del panel:', error);
   });
   window.setInterval(() => {
     if (state.token && !document.hidden && $('#tab-dashboard').classList.contains('active')) {

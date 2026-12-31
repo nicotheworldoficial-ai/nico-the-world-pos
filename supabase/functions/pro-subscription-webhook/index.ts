@@ -1,3 +1,5 @@
+import { matchesPendingWompiPayment, matchesWompiPayment } from '../_shared/wompi-validation.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-event-checksum, x-timestamp, x-bold-signature, x-signature, x-request-id',
@@ -153,14 +155,147 @@ Deno.serve(async req => {
   }
 
   const statusText = String(findValue(payload, ['status','state','transaction_status']) || '').toLowerCase();
-  const eventId = findValue(payload, ['event_id','eventId','id','transaction_id'])
-    || await sha256(rawBody);
+  const wompiTransaction = asObject(asObject(payload.data).transaction);
+  const eventId = provider === 'wompi'
+    ? String(wompiTransaction.id || findValue(payload, ['event_id','eventId','id','transaction_id']) || await sha256(rawBody))
+    : findValue(payload, ['event_id','eventId','id','transaction_id']) || await sha256(rawBody);
   const rawPayloadHash = await sha256(rawBody);
   const approved = statusText === 'approved'
     || statusText === 'paid'
     || statusText === 'succeeded'
-    || statusText === 'approved'
     || statusText === 'aprobado';
+
+  if (provider === 'wompi') {
+    const wompiStatus = String(wompiTransaction.status || '').toLowerCase();
+    const wompiApproved = ['approved','paid','succeeded','aprobado'].includes(wompiStatus);
+    const wompiRejected = ['declined','error','voided','cancelled','canceled','expired','failed','rejected'].includes(wompiStatus);
+    if (!wompiApproved && !wompiRejected) return json({ received: true, reconciled: false });
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    if (!supabaseUrl || !serviceRoleKey) return json({ error: 'Configuración de servicio incompleta' }, 500);
+
+    const paymentReference = String(wompiTransaction.reference || '').trim();
+    const payment = {
+      reference: paymentReference,
+      amountInCents: Number(wompiTransaction.amount_in_cents),
+      currency: String(wompiTransaction.currency || '')
+    };
+    if (!payment.reference) return json({ error: 'Referencia de pago faltante' }, 400);
+
+    const storeParams = new URLSearchParams({
+      payment_provider_ref: `eq.${payment.reference}`,
+      select: 'id,slug,requested_plan,plan_status,payment_provider,payment_provider_ref,billing_cycle',
+      limit: '2'
+    });
+    const storeResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${storeParams}`, {
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        Accept: 'application/json'
+      }
+    });
+    if (!storeResponse.ok) return json({ error: 'No se pudo resolver la referencia del pago' }, 502);
+    const stores = await storeResponse.json();
+    if (!Array.isArray(stores) || stores.length !== 1) {
+      return json({ error: 'Referencia de pago no encontrada' }, 404);
+    }
+    const store = stores[0];
+    const claimedStoreId = findValue(payload, ['store_id','storeId']);
+    const payloadCycle = String(findValue(payload, ['billing_cycle','billingCycle','cycle']) || '').toLowerCase();
+    if ((claimedStoreId && claimedStoreId !== String(store.id))
+        || (payloadCycle && payloadCycle !== store.billing_cycle)
+        || !matchesWompiPayment(store, payment)) {
+      return json({ error: 'Referencia, ciclo, estado o monto del pago no coincide' }, 409);
+    }
+    if (!matchesPendingWompiPayment(store, payment)) {
+      return json({ received: true, reconciled: false, stale: true });
+    }
+
+    const billingCycle = store.billing_cycle;
+    const amountCop = payment.amountInCents / 100;
+    if (wompiRejected) {
+      const eventResponse = await fetch(`${supabaseUrl}/rest/v1/subscription_payment_events`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=ignore-duplicates'
+        },
+        body: JSON.stringify({
+          event_id: eventId,
+          store_id: store.id,
+          provider: 'wompi',
+          billing_cycle: billingCycle,
+          payment_reference: payment.reference,
+          amount_cop: amountCop,
+          status: wompiStatus === 'expired' ? 'expired' : 'failed',
+          raw_payload_hash: rawPayloadHash,
+          reconciled_at: null
+        })
+      });
+      if (!eventResponse.ok) return json({ error: 'No se pudo registrar el rechazo del pago' }, 502);
+
+      const updateParams = new URLSearchParams({
+        id: `eq.${store.id}`,
+        requested_plan: 'eq.pro',
+        plan_status: 'eq.pending_payment',
+        payment_provider: 'eq.wompi',
+        payment_provider_ref: `eq.${payment.reference}`,
+        billing_cycle: `eq.${billingCycle}`
+      });
+      const updateResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${updateParams}`, {
+        method: 'PATCH',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify({
+          plan_status: 'cancelled',
+          subscription_updated_at: new Date().toISOString()
+        })
+      });
+      if (!updateResponse.ok) return json({ error: 'No se pudo cancelar la solicitud rechazada' }, 502);
+      const updatedStores = await updateResponse.json();
+      if (!Array.isArray(updatedStores) || updatedStores.length !== 1) {
+        return json({ received: true, reconciled: false, stale: true });
+      }
+      return json({ received: true, reconciled: false, cancelled: true });
+    }
+
+    const rpcResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/register_subscription_payment_event`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        p_store_id: store.id,
+        p_provider: 'wompi',
+        p_billing_cycle: billingCycle,
+        p_amount_cop: amountCop,
+        p_event_id: eventId,
+        p_payment_reference: payment.reference,
+        p_raw_payload_hash: rawPayloadHash
+      })
+    });
+    if (rpcResponse.status === 409) return json({ received: true, reconciled: true, duplicate: true });
+    if (!rpcResponse.ok) {
+      const errorText = await rpcResponse.text();
+      return json({ error: 'No se pudo conciliar el pago', detail: errorText }, 502);
+    }
+    const result = await rpcResponse.json();
+    return json({
+      received: true,
+      reconciled: true,
+      duplicate: Array.isArray(result) ? result[0]?.duplicate === true : false
+    });
+  }
+
   if (!approved) {
     const rejected = ['declined','error','voided','cancelled','canceled','expired','failed','rejected'].includes(statusText);
     if (!rejected) return json({ received: true, reconciled: false });
