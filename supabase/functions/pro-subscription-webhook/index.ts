@@ -185,7 +185,7 @@ Deno.serve(async req => {
 
     const storeParams = new URLSearchParams({
       payment_provider_ref: `eq.${payment.reference}`,
-      select: 'id,slug,requested_plan,plan_status,payment_provider,payment_provider_ref,billing_cycle',
+      select: 'id,slug,requested_plan,plan_status,subscription_payment_provider,payment_provider_ref,billing_cycle',
       limit: '2'
     });
     const storeResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${storeParams}`, {
@@ -215,55 +215,36 @@ Deno.serve(async req => {
     const billingCycle = store.billing_cycle;
     const amountCop = payment.amountInCents / 100;
     if (wompiRejected) {
-      const eventResponse = await fetch(`${supabaseUrl}/rest/v1/subscription_payment_events`, {
+      const failureResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/register_subscription_payment_failure`, {
         method: 'POST',
         headers: {
           apikey: serviceRoleKey,
           Authorization: `Bearer ${serviceRoleKey}`,
           'Content-Type': 'application/json',
-          Prefer: 'resolution=ignore-duplicates'
         },
         body: JSON.stringify({
-          event_id: eventId,
-          store_id: store.id,
-          provider: 'wompi',
-          billing_cycle: billingCycle,
-          payment_reference: payment.reference,
-          amount_cop: amountCop,
-          status: wompiStatus === 'expired' ? 'expired' : 'failed',
-          raw_payload_hash: rawPayloadHash,
-          reconciled_at: null
+          p_store_id: store.id,
+          p_provider: 'wompi',
+          p_billing_cycle: billingCycle,
+          p_amount_cop: amountCop,
+          p_event_id: eventId,
+          p_payment_reference: payment.reference,
+          p_payment_status: wompiStatus === 'expired' ? 'expired' : 'failed',
+          p_raw_payload_hash: rawPayloadHash
         })
       });
-      if (!eventResponse.ok) return json({ error: 'No se pudo registrar el rechazo del pago' }, 502);
-
-      const updateParams = new URLSearchParams({
-        id: `eq.${store.id}`,
-        requested_plan: 'eq.pro',
-        plan_status: 'eq.pending_payment',
-        payment_provider: 'eq.wompi',
-        payment_provider_ref: `eq.${payment.reference}`,
-        billing_cycle: `eq.${billingCycle}`
-      });
-      const updateResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${updateParams}`, {
-        method: 'PATCH',
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify({
-          plan_status: 'cancelled',
-          subscription_updated_at: new Date().toISOString()
-        })
-      });
-      if (!updateResponse.ok) return json({ error: 'No se pudo cancelar la solicitud rechazada' }, 502);
-      const updatedStores = await updateResponse.json();
-      if (!Array.isArray(updatedStores) || updatedStores.length !== 1) {
-        return json({ received: true, reconciled: false, stale: true });
+      if (failureResponse.status === 409) return json({ received: true, reconciled: false, cancelled: true, duplicate: true });
+      if (!failureResponse.ok) {
+        const errorText = await failureResponse.text();
+        return json({ error: 'No se pudo registrar el rechazo del pago', detail: errorText }, 502);
       }
-      return json({ received: true, reconciled: false, cancelled: true });
+      const result = await failureResponse.json();
+      return json({
+        received: true,
+        reconciled: false,
+        cancelled: true,
+        duplicate: Array.isArray(result) ? result[0]?.duplicate === true : false
+      });
     }
 
     const rpcResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/register_subscription_payment_event`, {
@@ -296,130 +277,102 @@ Deno.serve(async req => {
     });
   }
 
-  if (!approved) {
-    const rejected = ['declined','error','voided','cancelled','canceled','expired','failed','rejected'].includes(statusText);
-    if (!rejected) return json({ received: true, reconciled: false });
-    const storeId = findValue(payload, ['store_id','storeId']);
-    const storeSlug = findValue(payload, ['store_slug','storeSlug','external_reference','externalReference','reference']);
-    if (!storeId && !storeSlug) return json({ received: true, reconciled: false });
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-    if (!supabaseUrl || !serviceRoleKey) return json({ error: 'Configuración de servicio incompleta' }, 500);
-    let resolvedStoreId = storeId;
-    let rejectedBillingCycle = 'monthly';
-    if (!resolvedStoreId) {
-      const response = await fetch(`${supabaseUrl}/rest/v1/stores?slug=eq.${encodeURIComponent(storeSlug)}&select=id,billing_cycle&limit=1`, {
-        headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` }
-      });
-      const stores = await response.json();
-      resolvedStoreId = Array.isArray(stores) ? stores[0]?.id || '' : '';
-      rejectedBillingCycle = Array.isArray(stores) && stores[0]?.billing_cycle === 'annual' ? 'annual' : 'monthly';
-    }
-    if (!resolvedStoreId) return json({ received: true, reconciled: false });
-    await fetch(`${supabaseUrl}/rest/v1/stores?id=eq.${resolvedStoreId}`, {
-      method: 'PATCH',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal'
-      },
-      body: JSON.stringify({
-        plan_status: 'cancelled',
-        subscription_updated_at: new Date().toISOString()
-      })
-    });
-    await fetch(`${supabaseUrl}/rest/v1/subscription_payment_events`, {
-      method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=ignore-duplicates'
-      },
-      body: JSON.stringify({
-        event_id: eventId,
-        store_id: resolvedStoreId,
-        provider: 'wompi',
-        billing_cycle: rejectedBillingCycle,
-        payment_reference: findValue(payload, ['payment_reference','paymentReference','reference','external_reference','externalReference','id','transaction_id']) || '',
-        amount_cop: 0,
-        status: statusText === 'expired' ? 'expired' : 'failed',
-        raw_payload_hash: rawPayloadHash,
-        reconciled_at: null
-      })
-    });
-    return json({ received: true, reconciled: false, cancelled: true });
-  }
-
-  const storeId = findValue(payload, ['store_id','storeId']);
-  const storeSlug = findValue(payload, ['store_slug','storeSlug','external_reference','externalReference','reference']);
-  if (!storeId && !storeSlug) return json({ error: 'Referencia de tienda faltante' }, 400);
-
+  const rejected = ['declined','error','voided','cancelled','canceled','expired','failed','rejected'].includes(statusText);
+  if (!approved && !rejected) return json({ received: true, reconciled: false });
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
   if (!supabaseUrl || !serviceRoleKey) return json({ error: 'Configuración de servicio incompleta' }, 500);
 
-  const payloadBillingCycle = String(findValue(payload, ['billing_cycle','billingCycle','cycle']) || '').toLowerCase();
-  const amountRaw = Number(findValue(payload, ['amount_cop','amount','transaction_amount','amount_in_cents']));
-  const amountCop = provider === 'wompi' && Number.isFinite(amountRaw)
-    ? amountRaw / 100
-    : Number.isFinite(amountRaw) ? amountRaw : 0;
-  let resolvedStoreId = storeId;
-  let resolvedBillingCycle = payloadBillingCycle === 'annual' ? 'annual' : 'monthly';
-  if (!resolvedStoreId) {
-    const filter = `slug=eq.${encodeURIComponent(storeSlug)}&select=id,billing_cycle`;
-    const storeResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${filter}`, {
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        Accept: 'application/json'
-      }
-    });
-    if (!storeResponse.ok) return json({ error: 'No se pudo resolver la tienda' }, 400);
-    const stores = await storeResponse.json();
-    resolvedStoreId = Array.isArray(stores) && stores[0]?.id ? String(stores[0].id) : '';
-    resolvedBillingCycle = Array.isArray(stores) && stores[0]?.billing_cycle === 'annual'
-      ? 'annual'
-      : resolvedBillingCycle;
+  const paymentReference = String(findValue(payload, [
+    'payment_reference', 'paymentReference', 'reference', 'external_reference', 'externalReference'
+  ]) || '').trim();
+  const billingCycle = String(findValue(payload, ['billing_cycle','billingCycle','cycle']) || '').toLowerCase();
+  const amountInCents = Number(findValue(payload, ['amount_in_cents']));
+  const amountCop = Number.isFinite(amountInCents) && amountInCents > 0
+    ? amountInCents / 100
+    : Number(findValue(payload, ['amount_cop','amount','transaction_amount']));
+  const currency = String(findValue(payload, ['currency','currency_code']) || '').toUpperCase();
+  if (!paymentReference || !['monthly', 'annual'].includes(billingCycle) || !Number.isFinite(amountCop)) {
+    return json({ error: 'Referencia, ciclo o monto de pago faltante' }, 400);
   }
-  if (!resolvedStoreId) return json({ error: 'Tienda no encontrada' }, 404);
-
-  if (!resolvedBillingCycle) resolvedBillingCycle = 'monthly';
-  const expectedAmountCop = resolvedBillingCycle === 'annual' ? 210000 : 49000;
-  const actualAmountCop = amountCop;
-  if (actualAmountCop !== expectedAmountCop) {
+  const expectedAmountCop = billingCycle === 'annual' ? 210000 : 49000;
+  if (amountCop !== expectedAmountCop || (currency && currency !== 'COP')) {
     return json({ error: 'El monto no coincide con el plan solicitado.' }, 400);
   }
 
-  const cycle = resolvedBillingCycle;
-  const paymentReference = findValue(payload, ['payment_reference','paymentReference','reference','external_reference','externalReference','id','transaction_id'])
-    || `provider:${provider}`;
+  const storeParams = new URLSearchParams({
+    payment_provider_ref: `eq.${paymentReference}`,
+    select: 'id,slug,requested_plan,plan_status,subscription_payment_provider,payment_provider_ref,billing_cycle',
+    limit: '2'
+  });
+  const storeResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${storeParams}`, {
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      Accept: 'application/json'
+    }
+  });
+  if (!storeResponse.ok) return json({ error: 'No se pudo resolver la referencia del pago' }, 502);
+  const stores = await storeResponse.json();
+  if (!Array.isArray(stores) || stores.length !== 1) {
+    return json({ error: 'Referencia de pago no encontrada' }, 404);
+  }
+  const store = stores[0];
+  const claimedStoreId = findValue(payload, ['store_id','storeId']);
+  const claimedStoreSlug = findValue(payload, ['store_slug','storeSlug']);
+  if ((claimedStoreId && claimedStoreId !== String(store.id))
+      || (claimedStoreSlug && claimedStoreSlug !== store.slug)
+      || store.requested_plan !== 'pro'
+      || store.plan_status !== 'pending_payment'
+      || store.subscription_payment_provider !== provider
+      || store.payment_provider_ref !== paymentReference
+      || store.billing_cycle !== billingCycle) {
+    return json({ error: 'Referencia, ciclo, estado o proveedor de pago no coincide' }, 409);
+  }
 
-  const rpcResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/register_subscription_payment_event`, {
+  const rpcName = rejected
+    ? 'register_subscription_payment_failure'
+    : 'register_subscription_payment_event';
+  const rpcResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/${rpcName}`, {
     method: 'POST',
     headers: {
       apikey: serviceRoleKey,
       Authorization: `Bearer ${serviceRoleKey}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({
-      p_store_id: resolvedStoreId,
-      p_provider: provider,
-      p_billing_cycle: cycle,
-      p_amount_cop: amountCop,
-      p_event_id: eventId,
-      p_payment_reference: paymentReference,
-      p_raw_payload_hash: rawPayloadHash
-    })
+    body: JSON.stringify(rejected
+      ? {
+          p_store_id: store.id,
+          p_provider: provider,
+          p_billing_cycle: billingCycle,
+          p_amount_cop: amountCop,
+          p_event_id: eventId,
+          p_payment_reference: paymentReference,
+          p_payment_status: statusText === 'expired' ? 'expired' : 'failed',
+          p_raw_payload_hash: rawPayloadHash
+        }
+      : {
+          p_store_id: store.id,
+          p_provider: provider,
+          p_billing_cycle: billingCycle,
+          p_amount_cop: amountCop,
+          p_event_id: eventId,
+          p_payment_reference: paymentReference,
+          p_raw_payload_hash: rawPayloadHash
+        })
   });
-  if (rpcResponse.status === 409) return json({ received: true, reconciled: true, duplicate: true });
+  if (rpcResponse.status === 409) return json({ received: true, reconciled: !rejected, duplicate: true });
   if (!rpcResponse.ok) {
     const errorText = await rpcResponse.text();
-    return json({ error: 'No se pudo conciliar el pago', detail: errorText }, 502);
+    return json({ error: rejected ? 'No se pudo registrar el rechazo' : 'No se pudo conciliar el pago', detail: errorText }, 502);
   }
   const result = await rpcResponse.json();
-  return json({ received: true, reconciled: true, duplicate: Array.isArray(result) ? result[0]?.duplicate === true : false });
+  return json({
+    received: true,
+    reconciled: !rejected,
+    cancelled: rejected,
+    duplicate: Array.isArray(result) ? result[0]?.duplicate === true : false
+  });
   } catch {
     return json({ error: 'Error interno del webhook' }, 500);
   }

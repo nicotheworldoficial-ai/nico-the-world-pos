@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r46">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r49">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261231r47"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261231r49"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -581,7 +581,8 @@
             <div class="palette-presets span-two" role="group" aria-label="Paletas suaves con contraste validado"><span>Paletas legibles</span><button class="small-action" data-palette="soft-blue" type="button">Azul</button><button class="small-action" data-palette="soft-magenta" type="button">Magenta</button><button class="small-action" data-palette="soft-red" type="button">Rojo</button><button class="small-action" data-palette="soft-smoke" type="button">Humo</button><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button><button class="small-action" data-palette="high-contrast" type="button">Alto contraste</button></div>
             <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
-            <label>Pasarela virtual<select name="paymentProvider"><option value="manual">QR / Cuenta Móvil</option><option value="wompi">Wompi</option><option value="bold">Bold · enlace externo Pro</option><option value="stripe" disabled>Stripe (configuración anterior)</option></select><small>Usa Wompi para pago virtual o configuración QR para consignación manual.</small></label>
+            <label>Pasarela de la tienda<select name="paymentProvider"><option value="manual">QR / Nequi / transferencia manual</option><option value="wompi">Wompi · pasarela virtual</option><option value="bold" hidden>Bold · configuración heredada</option></select><small>Wompi puede ofrecer QR, Nequi, Bancolombia o tarjeta según los medios habilitados en la cuenta del comercio. La consignación manual no depende de la integración virtual; los enlaces Bold ya configurados se conservan.</small></label>
+            <p class="form-note span-two payment-gateway-status" id="wompi-config-status" data-settings-content="payments" role="status" aria-live="polite">La validación del servidor nunca muestra credenciales. No hay tokenización ni cobros recurrentes habilitados.</p>
             <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
             <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions"></textarea></label>
             <label><input name="paymentReceiptWhatsapp" type="checkbox"> Solicitar comprobante por WhatsApp</label>

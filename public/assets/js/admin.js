@@ -987,6 +987,39 @@ function calculatePosTotal() {
   $('#pos-total').textContent = money(total);
   $('#pos-payment-total').textContent = money(total);
 }
+let wompiConfigCheckSequence = 0;
+function refreshWompiConfigurationStatus(config = currentData().config || {}) {
+  const status = $('#wompi-config-status');
+  if (!status) return;
+  const provider = $('#settings-form [name="paymentProvider"]')?.value || 'manual';
+  const sequence = ++wompiConfigCheckSequence;
+  if (provider !== 'wompi') {
+    status.textContent = provider === 'bold'
+      ? 'Se conserva la configuración heredada de Bold. No hay prueba de 14 días ni cobros recurrentes habilitados.'
+      : 'La transferencia / QR manual no depende de la pasarela virtual. La prueba de 14 días y el cobro recurrente no están habilitados.';
+    status.classList.remove('warning');
+    return;
+  }
+  if (config.masterAccount !== true) {
+    status.textContent = 'Wompi está centralizado en la cuenta maestra. Este estado no revela ni valida credenciales desde una cuenta hija.';
+    status.classList.add('warning');
+    return;
+  }
+  status.textContent = 'Validando configuración segura del servidor…';
+  status.classList.remove('warning');
+  postAction({ action: 'wompiConfigurationStatus', token: state.token })
+    .then(result => {
+      if (sequence !== wompiConfigCheckSequence) return;
+      status.textContent = `${result.message} Métodos disponibles (QR, Nequi, Bancolombia o tarjeta) dependen de la habilitación en Wompi.`;
+      status.classList.toggle('warning', result.configured !== true);
+    })
+    .catch(error => {
+      if (sequence !== wompiConfigCheckSequence) return;
+      status.textContent = `No se pudo validar la configuración de Wompi: ${error.message}`;
+      status.classList.add('warning');
+    });
+}
+
 function renderSettings() {
   const form = $('#settings-form');
   const config = currentData().config || {};
@@ -1078,6 +1111,8 @@ function renderSettings() {
   form.elements.primaryColor.value = config.primaryColor || '#334155';
   form.elements.accentColor.value = config.accentColor || '#C8F169';
   form.elements.paymentProvider.value = config.paymentProvider || 'manual';
+  const legacyBoldOption = form.elements.paymentProvider.querySelector('option[value="bold"]');
+  if (legacyBoldOption) legacyBoldOption.hidden = config.paymentProvider !== 'bold';
   form.elements.paymentAccount.value = config.paymentAccount || '';
   form.elements.paymentInstructions.value = config.paymentInstructions || '';
   form.elements.paymentReceiptWhatsapp.checked = config.paymentReceiptWhatsapp !== false;
@@ -1087,8 +1122,9 @@ function renderSettings() {
     label.classList.toggle('feature-locked', !hasPro);
   });
   [...form.elements.paymentProvider.options].forEach(option => {
-    option.disabled = option.value === 'stripe' || (!hasPro && option.value !== 'manual');
+    option.disabled = !hasPro && option.value !== 'manual' && option.value !== config.paymentProvider;
   });
+  refreshWompiConfigurationStatus(config);
   renderPlanOverview();
   renderSuppliers();
   document.querySelectorAll('[data-store-name]').forEach(node => { node.textContent = config.storeName || 'Nico the World'; });
@@ -1185,6 +1221,13 @@ function renderEcosystemStores() {
         : 'Sin ciclo';
     const provider = store.paymentProvider ? String(store.paymentProvider) : 'Sin proveedor';
     const paymentReference = store.paymentReference ? String(store.paymentReference) : 'Sin referencia';
+    const hasProMembership = store.plan === 'pro'
+      || store.requestedPlan === 'pro'
+      || store.wasPro === true
+      || ['pending_payment', 'pending_approval'].includes(store.planStatus);
+    const membershipActive = store.plan === 'pro'
+      && store.planStatus === 'active'
+      && (!store.planExpiresAt || new Date(store.planExpiresAt) > new Date());
     const state = store.status === 'active' ? 'Activo'
       : store.status === 'pending' ? 'Pendiente de aprobación'
         : store.status === 'suspended' ? 'Suspendido'
@@ -1198,6 +1241,7 @@ function renderEcosystemStores() {
         ? 'Alta posterior al corte de jerarquía'
         : 'Origen de alta no confirmado';
     const parentSlug = store.parentStoreSlug || currentData().config?.slug || 'no disponible';
+    const sourceLabel = store.sourceStoreSlug ? ` · Enlace de origen: ${esc(store.sourceStoreSlug)}` : '';
     const memberLabel = store.memberCount === 0
       ? 'Sin filas de membresía'
       : `${store.memberCount} fila(s) en store_members`;
@@ -1212,11 +1256,22 @@ function renderEcosystemStores() {
             ? `Operativa hasta ${fmtDate(store.activeUntil)}`
             : 'Operativa sin vencimiento';
     const statusClass = store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive';
-    const vouchers = state.registrationVouchers.filter(voucher => voucher.storeId === store.storeId);
+    const vouchers = isRootAccount
+      ? state.registrationVouchers.filter(voucher => voucher.storeId === store.storeId)
+      : [];
     const voucherMarkup = vouchers.length
       ? vouchers.map(voucher => `<small>Comprobante: ${esc(voucher.originalName || voucher.reference || 'voucher')} · ${esc(voucher.status)} ${voucher.url ? `· <a href="${esc(voucher.url)}" target="_blank" rel="noopener">Abrir</a>` : ''}${voucher.status === 'pending_approval' ? ` · <button class="text-button" type="button" data-registration-voucher-status="approved" data-voucher-id="${esc(voucher.id)}">Aprobar comprobante</button><button class="text-button" type="button" data-registration-voucher-status="rejected" data-voucher-id="${esc(voucher.id)}">Rechazar</button>` : ''}</small>`).join('')
-      : '<small>Comprobante: no adjunto</small>';
-    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small><small>Pago: ${esc(paymentStatus)} · ${esc(billing)} · ${esc(provider)} · Referencia: ${esc(paymentReference)}</small>${voucherMarkup}</div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status === 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Rechazar</button>` : ''}${store.status !== 'deleted' && store.status !== 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
+      : isRootAccount ? '<small>Comprobante: no adjunto</small>' : '';
+    const membershipLabel = hasProMembership
+      ? `Membresía Pro ${membershipActive ? 'activa' : `· ${esc(paymentStatus)}`}`
+      : 'Sin membresía Pro activa';
+    const paymentDetails = isRootAccount
+      ? `<small>Pago: ${esc(paymentStatus)} · ${esc(billing)} · ${esc(provider)} · Referencia: ${esc(paymentReference)}</small>${voucherMarkup}`
+      : `<small>${membershipLabel}</small>`;
+    const lifecycleActions = hasProMembership
+      ? `<small>${isRootAccount ? 'Gestiona la membresía en Clientes / CRM → Membresías.' : 'Membresía de solo lectura; solo la cuenta maestra puede cambiarla.'}</small>`
+      : `<button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status === 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Rechazar</button>` : ''}${store.status !== 'deleted' && store.status !== 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}`;
+    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)}${sourceLabel} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small>${paymentDetails}</div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions">${lifecycleActions}</div></article>`;
   };
   const storeCards = storesWithMembers.map(renderStoreCard).join('');
   const unverifiedCards = nonQaMemberlessStores.map(renderStoreCard).join('');
@@ -1244,11 +1299,15 @@ function renderMemberships() {
     const active = store.plan === 'pro'
       && status === 'active'
       && (!store.planExpiresAt || new Date(store.planExpiresAt) > new Date());
+    const canActivate = !active && status === 'pending_approval';
     const action = active
-      ? 'Desactivar'
-      : 'Activar';
-    const nextStatus = active ? 'inactive' : 'active';
-    return `<tr><td><b>${esc(store.companyName)}</b>${esc(wasPro)}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}</td><td>${esc(status)} · ${esc(store.plan || 'standard')}</td><td>${esc(expires)}</td><td><button class="small-action" data-membership-status="${nextStatus}" data-membership-store="${esc(store.storeId)}">${action}</button></td></tr>`;
+      ? `<button class="small-action" data-membership-status="inactive" data-membership-store="${esc(store.storeId)}">Desactivar</button>`
+      : canActivate
+        ? `<button class="small-action" data-membership-status="active" data-membership-store="${esc(store.storeId)}">Activar</button>`
+        : status === 'pending_payment'
+          ? 'Esperando pago conciliado'
+          : 'Requiere una nueva solicitud de pago';
+    return `<tr><td><b>${esc(store.companyName)}</b>${esc(wasPro)}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}</td><td>${esc(status)} · ${esc(store.plan || 'standard')}</td><td>${esc(expires)}</td><td>${action}</td></tr>`;
   }).join('') || '<tr><td colspan="5">No hay membresías registradas.</td></tr>';
 }
 function renderPurchaseRelationships() {
@@ -2793,22 +2852,33 @@ function init() {
     const settingsForm = $('#settings-form');
     if (settingsForm) {
       settingsForm.classList.toggle('hidden', !['visual', 'payments'].includes(pane));
-      settingsForm.querySelectorAll('label').forEach(label => {
-        const field = label.querySelector('[name]');
-        const name = field?.getAttribute('name') || '';
-        const paymentFields = new Set([
-          'paymentProvider', 'paymentAccount',
-          'paymentInstructions', 'paymentReceiptWhatsapp'
-        ]);
-        label.classList.toggle('hidden', pane === 'payments'
-          ? !paymentFields.has(name)
-          : pane === 'visual'
-            ? paymentFields.has(name)
-            : true);
+      const paymentFields = new Set([
+        'paymentProvider', 'paymentAccount',
+        'paymentInstructions', 'paymentReceiptWhatsapp'
+      ]);
+      settingsForm.querySelectorAll(':scope > *').forEach(node => {
+        if (!node.dataset.settingsContent) {
+          if (node.classList.contains('hidden')) {
+            node.dataset.settingsContent = 'locked';
+          } else if (node.id === 'settings-note' || node.matches('button[type="submit"]')) {
+            node.dataset.settingsContent = 'shared';
+          } else {
+            const names = [...node.querySelectorAll('[name]')].map(control => control.getAttribute('name'));
+            node.dataset.settingsContent = names.some(name => paymentFields.has(name))
+              ? 'payments'
+              : 'visual';
+          }
+        }
+        const content = node.dataset.settingsContent;
+        node.classList.toggle('hidden', content === 'locked'
+          || (content !== 'shared' && content !== pane));
       });
     }
   };
   applySettingsPane('visual');
+  $('#settings-form [name="paymentProvider"]')?.addEventListener('change', () => {
+    refreshWompiConfigurationStatus(currentData().config || {});
+  });
   const applyCrmPane = pane => {
     document.querySelectorAll('.crm-subnav [data-crm-pane]').forEach(button => {
       button.classList.toggle('active', button.dataset.crmPane === pane);

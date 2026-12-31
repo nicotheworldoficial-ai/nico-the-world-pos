@@ -59,7 +59,7 @@ async function pendingVoucherKey(email) {
   return `email-${hash}`;
 }
 
-async function uploadPendingManualQrVoucher(token, expectedStoreSlug, email, parentStoreSlug) {
+async function uploadPendingManualQrVoucher(token, expectedStoreSlug, email) {
   const emailKey = await pendingVoucherKey(email);
   let pending = await getPendingVoucher(emailKey);
   if (!pending && expectedStoreSlug) pending = await getPendingVoucher(expectedStoreSlug);
@@ -68,8 +68,7 @@ async function uploadPendingManualQrVoucher(token, expectedStoreSlug, email, par
   const account = await postAction({ action: 'resolveAccountContext', token });
   if (account.accountType !== 'business' || !account.storeId
     || account.storeSlug !== expectedStoreSlug
-    || (pending.storeSlug && pending.storeSlug !== account.storeSlug)
-    || pending.parentStoreSlug !== parentStoreSlug) {
+    || (pending.storeSlug && pending.storeSlug !== account.storeSlug)) {
     throw new Error('Inicia sesión con el correo del negocio que adjuntó el comprobante para completar la carga privada.');
   }
   const file = new File([pending.file], pending.fileName, { type: pending.fileType });
@@ -210,10 +209,8 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     }).format(Number(value) || 0);
     const monthly = $('#monthly-plan-price');
     const annual = $('#annual-plan-price');
-    const trial = $('#trial-plan-note');
     if (monthly) monthly.textContent = `${money(settings.monthlyPrice)} / mes`;
     if (annual) annual.textContent = `${money(settings.annualPrice)} / año`;
-    if (trial) trial.textContent = `Incluye ${settings.trialDays} días de prueba al vincular un medio de pago.`;
   }).catch(() => {});
 
   const accountForm = $('#account-auth-form');
@@ -331,20 +328,14 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           }
         });
         if (result.confirmationRequired) {
-          if (plan === 'pro' && paymentMethod === 'virtual') {
-            await startWompiCheckout(billingCycle, result.storeSlug);
-            return;
-          }
           if (plan === 'pro' && paymentMethod === 'manual_qr' && voucherFile) {
             const pending = await getPendingVoucher(deferredVoucherKey);
             if (!pending) throw new Error('El registro se creó, pero no se pudo recuperar el comprobante conservado.');
-            if (result.storeSlug) {
-              await savePendingVoucher({ ...pending, key: result.storeSlug, storeSlug: result.storeSlug });
-              await deletePendingVoucher(deferredVoucherKey);
-            }
-            if (note) note.textContent = 'Negocio registrado. Confirma el correo y luego inicia sesión desde este mismo navegador: el comprobante quedó conservado y se subirá al bucket privado al validar la cuenta.';
+            if (note) note.textContent = 'Negocio registrado. Confirma el correo y luego inicia sesión: el comprobante sigue protegido en este navegador y se subirá al bucket privado al validar la cuenta.';
+          } else if (plan === 'pro' && paymentMethod === 'virtual') {
+            if (note) note.textContent = 'Negocio registrado. Confirma el correo y luego inicia sesión para continuar al checkout seguro de Wompi.';
           } else if (note) {
-            note.textContent = 'Negocio registrado. Confirma el correo para activar el acceso pendiente.';
+            note.textContent = 'Negocio registrado en Estándar sin cobro. Confirma el correo para continuar con la revisión de la cuenta.';
           }
           return;
         }
@@ -385,15 +376,18 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         }
         return;
       }
+      if (result.ecosystemStatus === 'pending') {
+        setAccountSession({ accountType: 'business', storeSlug: result.storeSlug || '' });
+        accountForm.classList.add('hidden');
+        $('#account-session-status').classList.remove('hidden');
+        $('#account-session-name').textContent = result.storeSlug || businessName;
+        const sessionNote = $('#account-session-note');
+        if (sessionNote) sessionNote.textContent = 'El registro Estándar quedó guardado sin cobro y está pendiente de aprobación de la cuenta maestra.';
+        return;
+      }
       location.assign(adminHref);
     };
     $('#register-business-continue')?.addEventListener('click', continueBusinessRegistration);
-    $('#business-payment-standard')?.addEventListener('click', () => {
-      const next = new URLSearchParams(location.search).get('next');
-      const params = new URLSearchParams({ registro: 'negocio', ecosistema: storeSlug, plan: 'standard' });
-      if (next) params.set('next', next);
-      location.assign(`${adminHref}?${params}`);
-    });
     $('#business-payment-continue')?.addEventListener('click', async () => {
       const button = $('#business-payment-continue');
       const note = $('#account-auth-note');
@@ -405,7 +399,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         const checkout = await postAction({
           action: 'createWompiCheckout',
           token: token || '',
-          storeSlug,
+          storeSlug: accountSession?.storeSlug || storeSlug,
           billingCycle,
           redirectUrl: new URL(location.pathname, location.origin).href + `?acceso=login&tienda=${encodeURIComponent(storeSlug)}`
         });
@@ -507,13 +501,44 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         }
         if (result.accountType === 'business') {
           sessionStorage.setItem(businessTokenKey, result.token);
-          setAccountSession({ accountType: 'business', isRoot: result.isRoot === true, storeSlug: result.storeSlug || '' });
+          setAccountSession({
+            accountType: 'business',
+            isRoot: result.isRoot === true,
+            storeSlug: result.storeSlug || '',
+            planStatus: result.planStatus,
+            requestedPlan: result.requestedPlan
+          });
           await uploadPendingManualQrVoucher(
             result.token,
             result.storeSlug || '',
-            result.email || accountForm.elements.email.value.trim(),
-            storeSlug
+            result.email || accountForm.elements.email.value.trim()
           );
+          const sessionNote = $('#account-session-note');
+          if (!result.isRoot && result.planStatus === 'pending_payment' && result.requestedPlan === 'pro') {
+            accountForm.classList.add('hidden');
+            $('#account-session-status').classList.remove('hidden');
+            $('#account-session-name').textContent = result.storeSlug || 'Negocio Pro';
+            if (sessionNote) sessionNote.textContent = 'Correo confirmado. Continúa al checkout seguro para registrar el pago de Pro.';
+            const stage = $('#business-payment-stage');
+            if (stage) stage.classList.remove('hidden');
+            const continueButton = $('#business-payment-continue');
+            if (continueButton) continueButton.disabled = false;
+            return;
+          }
+          if (!result.isRoot && result.planStatus === 'pending_approval') {
+            accountForm.classList.add('hidden');
+            $('#account-session-status').classList.remove('hidden');
+            $('#account-session-name').textContent = result.storeSlug || 'Negocio';
+            if (sessionNote) sessionNote.textContent = 'La solicitud está pendiente de revisión de la cuenta maestra. No se realizará un cobro automático.';
+            return;
+          }
+          if (!result.isRoot && result.ecosystemStatus === 'pending') {
+            accountForm.classList.add('hidden');
+            $('#account-session-status').classList.remove('hidden');
+            $('#account-session-name').textContent = result.storeSlug || 'Negocio';
+            if (sessionNote) sessionNote.textContent = 'El registro Estándar quedó guardado sin cobro y está pendiente de aprobación de la cuenta maestra.';
+            return;
+          }
           const next = params.get('next');
           const nextUrl = next ? new URL(next, location.href) : null;
           location.assign(nextUrl?.origin === location.origin ? nextUrl.href : adminHref);
@@ -559,12 +584,40 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     postAction({ action: 'resolveAccountContext', token: businessToken })
       .then(result => {
         if (result.accountType !== 'business') throw new Error('La sesión no pertenece a una cuenta de Negocio.');
-        setAccountSession({ accountType: 'business', isRoot: result.isRoot === true, storeSlug: result.storeSlug || '' });
-        return uploadPendingManualQrVoucher(businessToken, result.storeSlug || '', result.email || '', storeSlug)
+        setAccountSession({
+          accountType: 'business',
+          isRoot: result.isRoot === true,
+          storeSlug: result.storeSlug || '',
+          planStatus: result.planStatus,
+          requestedPlan: result.requestedPlan
+        });
+        return uploadPendingManualQrVoucher(businessToken, result.storeSlug || '', result.email || '')
           .catch(error => {
             const note = $('#account-auth-note');
             if (note) note.textContent = `Sesión válida; el comprobante sigue conservado y no pudo subirse todavía: ${error.message}`;
             console.warn('No se pudo completar la carga privada del comprobante QR.', error);
+          })
+          .then(() => {
+            if (result.isRoot) return;
+            const sessionNote = $('#account-session-note');
+            if (result.planStatus === 'pending_payment' && result.requestedPlan === 'pro') {
+              accountForm.classList.add('hidden');
+              $('#account-session-status').classList.remove('hidden');
+              $('#account-session-name').textContent = result.storeSlug || 'Negocio Pro';
+              if (sessionNote) sessionNote.textContent = 'Continúa al checkout seguro para registrar el pago de Pro.';
+              $('#business-payment-stage')?.classList.remove('hidden');
+              $('#business-payment-continue').disabled = false;
+            } else if (result.planStatus === 'pending_approval') {
+              accountForm.classList.add('hidden');
+              $('#account-session-status').classList.remove('hidden');
+              $('#account-session-name').textContent = result.storeSlug || 'Negocio';
+              if (sessionNote) sessionNote.textContent = 'La solicitud está pendiente de revisión de la cuenta maestra. No se realizará un cobro automático.';
+            } else if (result.ecosystemStatus === 'pending') {
+              accountForm.classList.add('hidden');
+              $('#account-session-status').classList.remove('hidden');
+              $('#account-session-name').textContent = result.storeSlug || 'Negocio';
+              if (sessionNote) sessionNote.textContent = 'El registro Estándar quedó guardado sin cobro y está pendiente de aprobación de la cuenta maestra.';
+            }
           });
       })
       .catch(error => {

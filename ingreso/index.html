@@ -7,8 +7,8 @@
   <title>Ingreso | Nico the World</title>
   <script>window.ntwHideAppLoader=function(){document.body?.classList.remove('app-loading');var loader=document.querySelector('.app-loading-screen');if(loader)loader.remove();};setTimeout(function(){window.ntwHideAppLoader?.();},8000);</script>
   <style>html,body{background:#101110!important;color-scheme:dark}body.app-loading>*:not(.app-loading-screen){visibility:hidden!important}.app-loading-screen{position:fixed!important;inset:0!important;z-index:99999!important;display:grid!important;place-content:center!important;background:#101110!important;color:#f8fafc!important;text-align:center!important}.app-loading-screen span{width:38px;height:38px;margin:auto;border:3px solid #30332e;border-top-color:#c8f169;border-radius:50%;animation:ntw-loader-spin .75s linear infinite}@keyframes ntw-loader-spin{to{transform:rotate(360deg)}}body.entry-page{color:#f8fafc}.entry-header .brand-logo,.entry-header [data-entry-store-logo]{width:40px!important;height:40px!important;max-width:40px!important;max-height:40px!important;object-fit:contain!important}</style>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r46">
-  <script type="module" src="../assets/js/ingreso.js?v=20261231r46"></script>
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r49">
+  <script type="module" src="../assets/js/ingreso.js?v=20261231r49"></script>
 </head>
 <body class="entry-page app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Preparando acceso…</small></div>
@@ -80,7 +80,11 @@
               <legend>Facturación Pro</legend>
               <label><input type="radio" name="billingCycle" value="monthly" checked><strong id="monthly-plan-price">$49.000 / mes</strong></label>
               <label><input type="radio" name="billingCycle" value="annual"><strong id="annual-plan-price">$210.000 / año</strong></label>
-              <small id="trial-plan-note">Incluye 14 días de prueba al vincular un medio de pago. El cobro se gestiona desde la cuenta maestra de Nico the World.</small>
+              <small>Los pagos Pro son iniciados por el negocio y conciliados desde la cuenta maestra. No hay cobro automático mensual o anual.</small>
+            </fieldset>
+            <fieldset class="business-trial-picker" id="business-trial-picker" disabled>
+              <legend>Prueba de 14 días</legend>
+              <label><input type="checkbox" disabled><strong>No habilitada aún</strong><small>Requiere tokenización y cobro recurrente verificados con Wompi. No se solicitan ni almacenan datos de tarjeta.</small></label>
             </fieldset>
             <fieldset class="business-payment-method-picker hidden" id="business-payment-method-picker">
               <legend>Método de pago Pro</legend>
@@ -108,7 +112,6 @@
             <h3 id="business-payment-title">Completa el pago seguro</h3>
             <p id="business-payment-summary">Tras aprobarse el pago, la solicitud quedará en conciliación y luego en espera de activación manual del administrador. No se activa sola.</p>
             <button class="button button-lime full-button" type="button" id="business-payment-continue" disabled>Continuar con pasarela segura</button>
-            <button class="text-button full-button" type="button" id="business-payment-standard">Continuar en Estándar sin pagar</button>
           </section>
           <label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label>
           <label>Contraseña<input name="password" type="password" minlength="12" autocomplete="current-password" required><small>Mínimo 12 caracteres.</small></label>
@@ -119,7 +122,7 @@
           <button class="text-button full-button hidden" id="account-resend-confirmation" type="button">Reenviar correo de confirmación</button>
           <p class="form-note" id="account-auth-note" role="status" aria-live="polite"></p>
         </form>
-        <div class="account-session hidden" id="account-session-status"><p>Sesión activa como <b id="account-session-name"></b>.</p><button class="button button-outline full-button" id="account-logout" type="button">Cerrar sesión</button></div>
+        <div class="account-session hidden" id="account-session-status"><p>Sesión activa como <b id="account-session-name"></b>.</p><p class="form-note" id="account-session-note" role="status" aria-live="polite"></p><button class="button button-outline full-button" id="account-logout" type="button">Cerrar sesión</button></div>
         <section class="account-password-recovery hidden" id="account-password-recovery" aria-labelledby="account-password-recovery-title">
           <div class="dialog-heading"><div><div class="eyebrow">RECUPERAR CONTRASEÑA</div><h2 id="account-password-recovery-title">Define una contraseña nueva</h2></div></div>
           <form id="account-password-recovery-form">

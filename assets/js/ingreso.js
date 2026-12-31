@@ -152,7 +152,13 @@ function setBusinessPlan(plan) {
     input.closest('label')?.classList.toggle('selected', input.value === normalized);
   });
   document.querySelector('#business-payment-stage')?.classList.add('hidden');
-  document.querySelector('#register-business-continue')?.classList.remove('hidden');
+  const continueButton = document.querySelector('#register-business-continue');
+  continueButton?.classList.remove('hidden');
+  if (continueButton) {
+    continueButton.textContent = normalized === 'standard'
+      ? 'Completar registro →'
+      : 'Continuar con el pago →';
+  }
 }
 
 document.querySelectorAll('[name="requestedPlan"]').forEach(input => {

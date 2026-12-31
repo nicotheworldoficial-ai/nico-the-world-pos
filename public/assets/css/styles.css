@@ -2744,6 +2744,12 @@ html { scroll-padding-top:88px; }
 .business-plan-picker small { margin-top:5px; color:var(--muted); line-height:1.35; }
 .business-registration-fields { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .business-registration-fields label { display:grid; gap:5px; color:var(--muted); font-size:10px; }
+.business-trial-picker { display:grid; gap:8px; margin:8px 0 12px; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--panel2); }
+.business-trial-picker legend { padding:0 6px; color:var(--muted); font:9px var(--mono); }
+.business-trial-picker label { display:grid; grid-template-columns:auto 1fr; gap:4px 8px; align-items:start; }
+.business-trial-picker input { grid-row:1/3; width:auto!important; height:auto!important; margin:2px 0 0; }
+.business-trial-picker small { grid-column:2; color:var(--muted); }
+.payment-gateway-status { padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--panel2); }
 .business-billing-picker { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 12px; padding:0; border:0; }
 .business-billing-picker legend { grid-column:1/-1; margin-bottom:6px; color:var(--muted); font:9px var(--mono); }
 .business-billing-picker label { min-height:58px; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }

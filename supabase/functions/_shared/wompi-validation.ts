@@ -9,7 +9,7 @@ interface WompiStore {
   slug: string;
   requested_plan: string | null;
   plan_status: string | null;
-  payment_provider: string | null;
+  subscription_payment_provider: string | null;
   payment_provider_ref: string | null;
   billing_cycle: string | null;
 }
@@ -43,7 +43,7 @@ export function matchesWompiPayment(store: WompiStore, payment: WompiPayment): b
     : '';
 
   return store.requested_plan === 'pro'
-    && store.payment_provider === 'wompi'
+    && store.subscription_payment_provider === 'wompi'
     && store.payment_provider_ref === payment.reference
     && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(referenceSuffix)
     && Number.isInteger(payment.amountInCents)

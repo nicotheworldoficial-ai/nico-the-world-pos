@@ -32,6 +32,7 @@ Deno.serve(async req => {
   }
 
   const authorization = req.headers.get('Authorization') || '';
+  if (!authorization.startsWith('Bearer ')) return json({ error: 'Inicia sesión para continuar.' }, 401);
 
   let payload: Record<string, unknown>;
   try {
@@ -40,24 +41,36 @@ Deno.serve(async req => {
     return json({ error: 'Payload inválido.' }, 400);
   }
 
-  let user = null;
-  if (authorization.startsWith('Bearer ')) {
-    const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: {
-        apikey: anonKey,
-        Authorization: authorization
-      }
-    });
-    if (!userResponse.ok) return json({ error: 'Sesión vencida.' }, 401);
-    user = await userResponse.json();
-  }
+  const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: {
+      apikey: anonKey,
+      Authorization: authorization
+    }
+  });
+  if (!userResponse.ok) return json({ error: 'Sesión vencida.' }, 401);
+  const user = await userResponse.json();
   const storeSlug = String(payload.storeSlug || '').trim().toLowerCase();
   const billingCycle = String(payload.billingCycle || '').toLowerCase();
   const amountInCents = getWompiAmountInCents(billingCycle);
   if (!amountInCents) return json({ error: 'Ciclo de facturación inválido.' }, 400);
 
+  const rootResponse = await fetch(
+    `${supabaseUrl}/rest/v1/stores?slug=eq.nico-the-world&select=id&limit=1`,
+    {
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        Accept: 'application/json'
+      }
+    }
+  );
+  if (!rootResponse.ok) return json({ error: 'No se pudo validar la cuenta maestra.' }, 502);
+  const rootStores = await rootResponse.json();
+  const rootStoreId = Array.isArray(rootStores) ? rootStores[0]?.id : null;
+  if (!rootStoreId) return json({ error: 'No se encontró la cuenta maestra.' }, 503);
+
   const storeResponse = await fetch(
-    `${supabaseUrl}/rest/v1/stores?slug=eq.${encodeURIComponent(storeSlug)}&select=id,slug,name,requested_plan,ecosystem_status,plan_status,payment_provider,billing_cycle&limit=1`,
+    `${supabaseUrl}/rest/v1/stores?slug=eq.${encodeURIComponent(storeSlug)}&select=id,slug,name,requested_plan,ecosystem_status,ecosystem_parent_store_id,plan_status,billing_cycle&limit=1`,
     {
       headers: {
         apikey: serviceRoleKey,
@@ -70,25 +83,27 @@ Deno.serve(async req => {
   const stores = await storeResponse.json();
   const store = Array.isArray(stores) ? stores[0] : stores;
   if (!store?.id) return json({ error: 'Negocio no encontrado.' }, 404);
+  if (store.ecosystem_parent_store_id !== rootStoreId) {
+    return json({ error: 'Los pagos de membresía Pro se administran desde el ecosistema maestro.' }, 403);
+  }
   if (!canStartWompiCheckout(store, billingCycle)) {
     return json({ error: 'La tienda no tiene una solicitud Pro pendiente para ese ciclo.' }, 409);
   }
 
-  if (user) {
-    const memberResponse = await fetch(
-      `${supabaseUrl}/rest/v1/store_members?store_id=eq.${store.id}&user_id=eq.${encodeURIComponent(user.id)}&select=role&limit=1`,
-      {
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-          Accept: 'application/json'
-        }
+  const memberResponse = await fetch(
+    `${supabaseUrl}/rest/v1/store_members?store_id=eq.${store.id}&user_id=eq.${encodeURIComponent(user.id)}&select=role&limit=1`,
+    {
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        Accept: 'application/json'
       }
-    );
-    const members = await memberResponse.json();
-    if (!Array.isArray(members) || !members[0] || !['owner','admin'].includes(members[0].role)) {
-      return json({ error: 'Solo el propietario puede iniciar el pago.' }, 403);
     }
+  );
+  if (!memberResponse.ok) return json({ error: 'No se pudo validar el propietario del negocio.' }, 502);
+  const members = await memberResponse.json();
+  if (!Array.isArray(members) || !members[0] || members[0].role !== 'owner') {
+    return json({ error: 'Solo el propietario puede iniciar el pago.' }, 403);
   }
 
   const reference = `NTW-${store.slug}-${billingCycle}-${crypto.randomUUID()}`;
@@ -117,7 +132,7 @@ Deno.serve(async req => {
       },
       body: JSON.stringify({
         plan_status: 'pending_payment',
-        payment_provider: 'wompi',
+        subscription_payment_provider: 'wompi',
         payment_provider_ref: reference,
         billing_cycle: billingCycle,
         subscription_updated_at: new Date().toISOString()
@@ -132,7 +147,7 @@ Deno.serve(async req => {
 
   const persistedParams = new URLSearchParams({
     payment_provider_ref: `eq.${reference}`,
-    select: 'id,slug,requested_plan,plan_status,payment_provider,payment_provider_ref,billing_cycle',
+    select: 'id,slug,requested_plan,plan_status,subscription_payment_provider,payment_provider_ref,billing_cycle',
     limit: '2'
   });
   const persistedResponse = await fetch(`${supabaseUrl}/rest/v1/stores?${persistedParams}`, {
@@ -146,7 +161,7 @@ Deno.serve(async req => {
   const persistedStores = await persistedResponse.json();
   const persistedStore = Array.isArray(persistedStores) ? persistedStores[0] : null;
   if (persistedStores.length !== 1 || persistedStore?.id !== store.id
-      || persistedStore.payment_provider !== 'wompi'
+      || persistedStore.subscription_payment_provider !== 'wompi'
       || persistedStore.plan_status !== 'pending_payment'
       || persistedStore.billing_cycle !== billingCycle
       || persistedStore.payment_provider_ref !== reference) {

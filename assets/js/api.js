@@ -107,7 +107,7 @@ async function supabaseStoreContext(token) {
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
-  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings', 'allow_retail_sales', 'allow_wholesale_boxes', 'show_wholesale_in_storefront', 'plan_status', 'billing_cycle', 'trial_ends_at', 'current_period_end', 'grace_until', 'payment_provider_ref', 'subscription_updated_at', 'tax_id_type', 'tax_id', 'main_address'];
+  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings', 'allow_retail_sales', 'allow_wholesale_boxes', 'show_wholesale_in_storefront', 'plan_status', 'requested_plan', 'billing_cycle', 'trial_ends_at', 'current_period_end', 'grace_until', 'subscription_payment_provider', 'ecosystem_status', 'active', 'payment_provider_ref', 'subscription_updated_at', 'tax_id_type', 'tax_id', 'main_address'];
   const missingStoreFields = new Set();
   let stores;
   while (true) {
@@ -145,6 +145,23 @@ async function supabaseResolvedAccount(token) {
   const context = Array.isArray(rows) ? rows[0] : rows;
   if (!context?.account_type) throw new Error('No se pudo resolver el tipo de cuenta.');
   return { user, context };
+}
+
+async function supabaseAccountSubscriptionState(token, context) {
+  if (context.account_type !== 'business' || !context.active_store_id) return {};
+  const rows = await supabaseRequest(
+    `stores?id=eq.${encodeURIComponent(context.active_store_id)}&select=plan_status,requested_plan,billing_cycle,ecosystem_status,active`,
+    { token }
+  );
+  const store = rows?.[0];
+  if (!store) throw new Error('No se pudo validar el estado de registro del negocio.');
+  return {
+    planStatus: store.plan_status || '',
+    requestedPlan: store.requested_plan || '',
+    billingCycle: store.billing_cycle || '',
+    ecosystemStatus: store.ecosystem_status || '',
+    storeActive: store.active === true
+  };
 }
 
 function publicTenantSlug() {
@@ -1252,23 +1269,28 @@ async function supabaseAdminData(token) {
       storeId: row.store_id,
       slug: row.store_slug,
       name: row.store_name,
+      sourceStoreId: row.registration_source_store_id || '',
+      sourceStoreSlug: row.registration_source_store_slug || '',
       status: row.ecosystem_status,
       plan: row.plan,
       planExpiresAt: row.plan_expires_at || '',
       planStatus: row.plan_status || '',
+      requestedPlan: row.requested_plan || '',
       billingCycle: row.billing_cycle || '',
       paymentProvider: row.payment_provider || '',
       paymentReference: row.payment_provider_ref || '',
       wasPro: row.was_pro === true,
       ownerEmail: row.owner_email || '',
-      wasPro: row.was_pro === true,
       approvedAt: row.approved_at || '',
       memberCount: Number(row.member_count ?? row.active_member_count) || 0,
       createdAt: row.created_at || '',
       parentStoreId: row.parent_store_id || '',
       parentStoreSlug: row.parent_store_slug || '',
       predatesHierarchy: typeof row.predates_hierarchy === 'boolean' ? row.predates_hierarchy : null,
-      storeActive: typeof row.is_store_active === 'boolean' ? row.is_store_active : null,
+      storeActive: typeof row.is_store_active === 'boolean'
+        ? row.is_store_active
+        : typeof row.active === 'boolean' ? row.active : null,
+      ecosystemStatus: row.ecosystem_status || '',
       activeUntil: row.active_until || ''
     })),
     memberships: (membershipRows || []).map(row => ({
@@ -1507,15 +1529,32 @@ async function supabasePostAction(payload) {
     if (!response.ok) throw new Error(data.error || 'No se pudo iniciar el pago con Wompi.');
     return data;
   }
+  if (payload.action === 'wompiConfigurationStatus') {
+    if (!payload.token) throw new Error('Inicia sesión con la cuenta maestra para consultar Wompi.');
+    const response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/wompi-configuration-status`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${payload.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'No se pudo validar la configuración de Wompi.');
+    return data;
+  }
   if (payload.action === 'resolveAccountContext') {
     if (!payload.token) throw new Error('Inicia sesión para continuar.');
     const { context, user } = await supabaseResolvedAccount(payload.token);
+    const subscription = await supabaseAccountSubscriptionState(payload.token, context);
     return {
       accountType: context.account_type,
       isRoot: context.is_root === true,
       storeId: context.active_store_id || '',
       storeSlug: context.active_store_slug || '',
-      email: user.email || ''
+      email: user.email || '',
+      ...subscription
     };
   }
 
@@ -1551,17 +1590,29 @@ async function supabasePostAction(payload) {
   if (payload.action === 'setEcosystemStatus') {
     if (!payload.token) throw new Error('Inicia sesión para continuar.');
     if (payload.status === 'active') {
-      const stores = await supabaseRequest(`stores?id=eq.${payload.storeId}&select=id,requested_plan,billing_cycle`, {
+      if (context.isRoot !== true) {
+        await supabaseRequest('rpc/set_store_ecosystem_status', {
+          method: 'POST',
+          token: payload.token,
+          body: { p_store_id: payload.storeId, p_status: 'active', p_reason: '' }
+        });
+        return { updated: true };
+      }
+      const stores = await supabaseRequest(`stores?id=eq.${payload.storeId}&select=id,requested_plan,plan,was_pro,billing_cycle`, {
         token: payload.token
       });
       const store = Array.isArray(stores) ? stores[0] : stores;
+      if (!store) throw new Error('No se encontró el negocio que se quiere activar.');
+      const hasProMembership = store.plan === 'pro'
+        || store.requested_plan === 'pro'
+        || store.was_pro === true;
       await supabaseRequest('rpc/approve_business_registration', {
         method: 'POST',
         token: payload.token,
         body: {
           p_store_id: payload.storeId,
-          p_plan: store?.requested_plan === 'pro' ? 'pro' : 'standard',
-          p_billing_cycle: store?.billing_cycle || null
+          p_plan: hasProMembership ? 'pro' : 'standard',
+          p_billing_cycle: store.billing_cycle || null
         }
       });
     } else {
@@ -1721,12 +1772,14 @@ async function supabasePostAction(payload) {
     if (!session.access_token) throw new Error('Correo o contraseña incorrectos.');
     const { context } = await supabaseResolvedAccount(session.access_token);
     if (context.account_type === 'business') {
+      const subscription = await supabaseAccountSubscriptionState(session.access_token, context);
       return {
         token: session.access_token,
         email: session.user?.email || payload.email,
         accountType: 'business',
         isRoot: context.is_root === true,
-        storeSlug: context.active_store_slug || ''
+        storeSlug: context.active_store_slug || '',
+        ...subscription
       };
     }
     const storeSlug = String(payload.storeSlug || '').trim().toLowerCase();
@@ -1902,7 +1955,6 @@ async function supabasePostAction(payload) {
         tax_id_type: String(config.taxIdType || ''),
         tax_id: String(config.taxId || '').trim(),
         main_address: String(config.mainAddress || '').trim(),
-        requested_plan: ['standard','pro'].includes(config.requestedPlan) ? config.requestedPlan : 'standard',
         currency: config.currency || 'COP',
         logo_url: logoUrl,
         theme: serializeStoreTheme(config.theme, config.seasonalMode, config.seasonalPresentation),
@@ -1927,21 +1979,7 @@ async function supabasePostAction(payload) {
           instructions: config.paymentInstructions || '',
           receipt_whatsapp: config.paymentReceiptWhatsapp !== false
         },
-        onboarding_complete: true,
-        requested_plan: ['standard','pro'].includes(config.requestedPlan) ? config.requestedPlan : 'standard',
-        plan_status: config.requestedPlan === 'pro'
-          ? (config.paymentMethod === 'manual_qr' ? 'pending_approval' : 'pending_payment')
-          : 'standard',
-        subscription_updated_at: new Date().toISOString(),
-        billing_cycle: config.requestedPlan === 'pro'
-          ? (config.billingCycle === 'annual' ? 'annual' : 'monthly')
-          : null,
-        payment_provider: config.requestedPlan === 'pro'
-          ? (config.paymentMethod === 'manual_qr' ? 'manual_qr' : 'manual')
-          : 'manual',
-        payment_provider_ref: config.requestedPlan === 'pro'
-          ? String(config.paymentReference || '').trim().slice(0,255)
-          : ''
+        onboarding_complete: true
       };
     let updatedStores;
     try {
@@ -1954,12 +1992,10 @@ async function supabasePostAction(payload) {
     } catch (error) {
       if (!isMissingColumnError(error, 'tax_id_type')
         && !isMissingColumnError(error, 'tax_id')
-        && !isMissingColumnError(error, 'main_address')
-        && !isMissingColumnError(error, 'requested_plan')) throw error;
+        && !isMissingColumnError(error, 'main_address')) throw error;
       delete businessStoreBody.tax_id_type;
       delete businessStoreBody.tax_id;
       delete businessStoreBody.main_address;
-      delete businessStoreBody.requested_plan;
       updatedStores = await supabaseRequest(`stores?id=eq.${context.store.id}&select=id`, {
         method: 'PATCH',
         token: session.access_token,
@@ -1974,7 +2010,10 @@ async function supabasePostAction(payload) {
       configured: true,
       token: session.access_token,
       storeId: context.store.id,
-      storeSlug: context.store.slug
+      storeSlug: context.store.slug,
+      ecosystemStatus: context.store.ecosystem_status || '',
+      requestedPlan: context.store.requested_plan || '',
+      planStatus: context.store.plan_status || ''
     };
   }
 
