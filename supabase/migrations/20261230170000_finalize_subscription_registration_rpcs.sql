@@ -17,6 +17,12 @@ alter table public.stores drop constraint if exists stores_payment_provider_chec
 alter table public.stores add constraint stores_payment_provider_check
   check (payment_provider in ('manual','stripe','bold','wompi','mercado_pago','manual_qr'));
 
+update public.platform_subscription_settings
+set monthly_price=49000,
+    annual_price=210000,
+    updated_at=now()
+where id=true;
+
 create table if not exists public.store_subscription_events (
   id uuid primary key default gen_random_uuid(),
   store_id uuid not null references public.stores(id) on delete cascade,
@@ -65,6 +71,86 @@ create index if not exists subscription_payment_events_store_status_idx
   on public.subscription_payment_events(store_id,status,received_at desc);
 create index if not exists subscription_payment_events_reference_idx
   on public.subscription_payment_events(payment_reference,received_at desc);
+
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values (
+  'subscription-registration-vouchers',
+  'subscription-registration-vouchers',
+  false,
+  10485760,
+  array['image/jpeg','image/png','image/webp','application/pdf']
+)
+on conflict (id) do update set
+  public=false,
+  file_size_limit=excluded.file_size_limit,
+  allowed_mime_types=excluded.allowed_mime_types;
+
+create table if not exists public.subscription_registration_vouchers (
+  id uuid primary key default gen_random_uuid(),
+  store_id uuid not null references public.stores(id) on delete cascade,
+  storage_path text not null,
+  original_name text not null default '',
+  mime_type text not null default '',
+  file_hash text not null default '',
+  reference text not null default '',
+  status text not null default 'pending_approval'
+    check (status in ('pending_approval','approved','rejected')),
+  uploaded_by uuid references auth.users(id),
+  created_at timestamptz not null default now(),
+  reviewed_by uuid references auth.users(id),
+  reviewed_at timestamptz
+);
+
+create index if not exists subscription_registration_vouchers_store_status_idx
+  on public.subscription_registration_vouchers(store_id,status,created_at desc);
+
+alter table public.subscription_registration_vouchers enable row level security;
+drop policy if exists subscription_registration_vouchers_owner_insert on public.subscription_registration_vouchers;
+create policy subscription_registration_vouchers_owner_insert
+on public.subscription_registration_vouchers for insert to authenticated
+with check (
+  uploaded_by=auth.uid()
+  and public.is_store_admin(store_id)
+);
+drop policy if exists subscription_registration_vouchers_owner_read on public.subscription_registration_vouchers;
+create policy subscription_registration_vouchers_owner_read
+on public.subscription_registration_vouchers for select to authenticated
+using (public.is_store_admin(store_id));
+drop policy if exists subscription_registration_vouchers_master_update on public.subscription_registration_vouchers;
+create policy subscription_registration_vouchers_master_update
+on public.subscription_registration_vouchers for update to authenticated
+using (public.is_ntw_master())
+with check (public.is_ntw_master());
+
+drop policy if exists subscription_registration_vouchers_object_insert on storage.objects;
+create policy subscription_registration_vouchers_object_insert
+on storage.objects for insert to authenticated
+with check (
+  bucket_id='subscription-registration-vouchers'
+  and exists (
+    select 1 from public.store_members member
+    where member.store_id::text=(storage.foldername(name))[1]
+      and member.user_id=auth.uid()
+      and member.role in ('owner','admin')
+  )
+);
+drop policy if exists subscription_registration_vouchers_object_read on storage.objects;
+create policy subscription_registration_vouchers_object_read
+on storage.objects for select to authenticated
+using (
+  bucket_id='subscription-registration-vouchers'
+  and (
+    public.is_ntw_master()
+    or exists (
+      select 1 from public.store_members member
+      where member.store_id::text=(storage.foldername(name))[1]
+        and member.user_id=auth.uid()
+    )
+  )
+);
+
+revoke all on public.subscription_registration_vouchers from public,anon,authenticated;
+grant select,insert,update on public.subscription_registration_vouchers to authenticated;
 
 alter table public.subscription_payment_events enable row level security;
 revoke all on public.subscription_payment_events from public, anon;

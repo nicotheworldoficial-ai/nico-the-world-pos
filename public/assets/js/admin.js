@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r38';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r39';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -6,7 +6,7 @@ import { loadStoreTheme } from './store-theme.js?v=20261228r12';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, demo: false, posItems: [], posCategory: 'all', receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
+const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, registrationVouchers: [], demo: false, posItems: [], posCategory: 'all', receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
@@ -1129,7 +1129,11 @@ function renderEcosystemStores() {
             ? `Operativa hasta ${fmtDate(store.activeUntil)}`
             : 'Operativa sin vencimiento';
     const statusClass = store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive';
-    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small><small>Pago: ${esc(paymentStatus)} · ${esc(billing)} · ${esc(provider)} · Referencia: ${esc(paymentReference)}</small></div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status !== 'deleted' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
+    const vouchers = state.registrationVouchers.filter(voucher => voucher.storeId === store.storeId);
+    const voucherMarkup = vouchers.length
+      ? vouchers.map(voucher => `<small>Comprobante: ${esc(voucher.originalName || voucher.reference || 'voucher')} · ${esc(voucher.status)} ${voucher.url ? `· <a href="${esc(voucher.url)}" target="_blank" rel="noopener">Abrir</a>` : ''}</small>`).join('')
+      : '<small>Comprobante: no adjunto</small>';
+    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small><small>Pago: ${esc(paymentStatus)} · ${esc(billing)} · ${esc(provider)} · Referencia: ${esc(paymentReference)}</small>${voucherMarkup}</div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status === 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Rechazar</button>` : ''}${store.status !== 'deleted' && store.status !== 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
   };
   const storeCards = storesWithMembers.map(renderStoreCard).join('');
   const unverifiedCards = nonQaMemberlessStores.map(renderStoreCard).join('');
@@ -2540,7 +2544,26 @@ function showAdmin() {
   const upgradeButton = $('#upgrade-pro-button');
   const config = currentData().config || {};
   upgradeButton?.classList.toggle('hidden', config.masterAccount === true || config.plan === 'pro');
+  $('#master-plan-payment-media')?.classList.toggle('hidden', config.masterAccount !== true);
+  const qrForm = $('#master-plan-payment-form');
+  if (qrForm && config.masterAccount === true) {
+    qrForm.elements.qrUrl.value = config.publicHomeContent?.proPaymentQr || '';
+    qrForm.elements.instructions.value = config.publicHomeContent?.proPaymentInstructions || '';
+    const preview = $('#master-plan-payment-preview');
+    if (preview) {
+      preview.src = config.publicHomeContent?.proPaymentQr || '';
+      preview.hidden = !config.publicHomeContent?.proPaymentQr;
+    }
+  }
   ensureRegistrationShowcaseEditor();
+  if (config.masterAccount === true) {
+    postAction({ action: 'getRegistrationVouchers', token: state.token })
+      .then(result => {
+        state.registrationVouchers = Array.isArray(result.vouchers) ? result.vouchers : [];
+        renderEcosystemStores();
+      })
+      .catch(error => console.warn('No se pudieron cargar comprobantes de registro.', error));
+  }
   const allowedTabs = operationalRole === 'inventario'
     ? new Set(['inventory'])
     : operationalRole === 'contabilidad'
@@ -2604,6 +2627,49 @@ function init() {
   applySettingsPane('visual');
   const upgradeButton = $('#upgrade-pro-button');
   upgradeButton?.addEventListener('click', () => applySettingsPane('plans'));
+  const masterPlanPaymentForm = $('#master-plan-payment-form');
+  masterPlanPaymentForm?.elements.qrUrl?.addEventListener('input', () => {
+    const preview = $('#master-plan-payment-preview');
+    if (!preview) return;
+    preview.src = masterPlanPaymentForm.elements.qrUrl.value.trim();
+    preview.hidden = !preview.src;
+  });
+  masterPlanPaymentForm?.elements.qrFile?.addEventListener('change', () => {
+    const file = masterPlanPaymentForm.elements.qrFile.files?.[0];
+    const preview = $('#master-plan-payment-preview');
+    if (file && preview) {
+      preview.src = URL.createObjectURL(file);
+      preview.hidden = false;
+    }
+  });
+  masterPlanPaymentForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = $('#master-plan-payment-status');
+    try {
+      let qrUrl = masterPlanPaymentForm.elements.qrUrl.value.trim();
+      const file = masterPlanPaymentForm.elements.qrFile.files?.[0];
+      if (file) {
+        status.textContent = 'Subiendo QR…';
+        qrUrl = await uploadImage(file, 'pro-payment-qr');
+        masterPlanPaymentForm.elements.qrUrl.value = qrUrl;
+        masterPlanPaymentForm.elements.qrFile.value = '';
+      }
+      status.textContent = 'Guardando QR e instrucciones…';
+      const showcase = currentData().config?.publicHomeContent?.registrationShowcase || {};
+      await mutate({
+        action: 'saveRegistrationShowcase',
+        showcase,
+        proPaymentQr: qrUrl,
+        proPaymentInstructions: masterPlanPaymentForm.elements.instructions.value.trim()
+      });
+      await refreshData();
+      status.textContent = 'QR e instrucciones guardados.';
+      toast('Pago Pro actualizado.');
+    } catch (error) {
+      status.textContent = error.message || 'No se pudo guardar el QR.';
+      toast(status.textContent);
+    }
+  });
   brandMenuButton?.addEventListener('click', () => {
     brandDropdown?.classList.toggle('hidden');
     brandMenuButton.setAttribute('aria-expanded', String(!brandDropdown?.classList.contains('hidden')));

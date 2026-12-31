@@ -502,6 +502,7 @@ html body.admin-page::after { display:none!important;content:none!important;back
 .account-password-recovery{display:grid;gap:10px;padding:4px 0}
 .account-password-recovery form{display:grid;gap:10px}
 .account-password-recovery label{display:grid!important;gap:6px!important}
+.master-plan-payment-media img{max-width:220px;width:100%;max-height:220px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff}
 @media(max-width:760px){.registration-showcase-grid{grid-template-columns:1fr}.registration-showcase-preview img{height:220px}}
 .admin-content { position:relative; }
 .admin-content-transitioning .admin-section { pointer-events:none; filter:saturate(.72); opacity:.72; }

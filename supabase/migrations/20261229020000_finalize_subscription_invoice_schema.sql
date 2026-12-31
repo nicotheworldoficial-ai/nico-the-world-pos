@@ -56,7 +56,7 @@ create table if not exists public.platform_subscription_settings (
   id boolean primary key default true check (id),
   currency text not null default 'COP',
   monthly_price numeric(14,2) not null default 49000 check (monthly_price >= 0),
-  annual_price numeric(14,2) not null default 490000 check (annual_price >= 0),
+  annual_price numeric(14,2) not null default 210000 check (annual_price >= 0),
   trial_days integer not null default 14 check (trial_days between 0 and 365),
   grace_days integer not null default 2 check (grace_days between 0 and 30),
   updated_at timestamptz not null default now()
@@ -65,7 +65,7 @@ create table if not exists public.platform_subscription_settings (
 insert into public.platform_subscription_settings (
   id,currency,monthly_price,annual_price,trial_days,grace_days
 ) values (
-  true,'COP',49000,490000,14,2
+  true,'COP',49000,210000,14,2
 ) on conflict (id) do nothing;
 
 alter table public.platform_subscription_settings enable row level security;

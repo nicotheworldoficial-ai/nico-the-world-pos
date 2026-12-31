@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#101110">
   <title>Ingreso | Nico the World</title>
   <script>window.ntwHideAppLoader=function(){document.body?.classList.remove('app-loading');var loader=document.querySelector('.app-loading-screen');if(loader)loader.remove();};setTimeout(function(){window.ntwHideAppLoader?.();},8000);</script>
-  <style>html{background:#101110;color-scheme:dark}body.entry-page{background:#101110;color:#f8fafc}body.entry-page *{box-sizing:border-box}</style>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r38">
-  <script type="module" src="../assets/js/ingreso.js?v=20261229r38"></script>
+  <style>html,body{background:#101110!important;color-scheme:dark}body.app-loading>*:not(.app-loading-screen){visibility:hidden!important}.app-loading-screen{position:fixed!important;inset:0!important;z-index:99999!important;display:grid!important;place-content:center!important;background:#101110!important;color:#f8fafc!important;text-align:center!important}.app-loading-screen span{width:38px;height:38px;margin:auto;border:3px solid #30332e;border-top-color:#c8f169;border-radius:50%;animation:ntw-loader-spin .75s linear infinite}@keyframes ntw-loader-spin{to{transform:rotate(360deg)}}body.entry-page{color:#f8fafc}</style>
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r39">
+  <script type="module" src="../assets/js/ingreso.js?v=20261229r39"></script>
 </head>
 <body class="entry-page app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Preparando acceso…</small></div>
@@ -79,7 +79,7 @@
             <fieldset class="business-billing-picker hidden" id="business-billing-picker">
               <legend>Facturación Pro</legend>
               <label><input type="radio" name="billingCycle" value="monthly" checked><strong id="monthly-plan-price">$49.000 / mes</strong></label>
-              <label><input type="radio" name="billingCycle" value="annual"><strong id="annual-plan-price">$490.000 / año</strong></label>
+              <label><input type="radio" name="billingCycle" value="annual"><strong id="annual-plan-price">$210.000 / año</strong></label>
               <small id="trial-plan-note">Incluye 14 días de prueba al vincular un medio de pago. El cobro se gestiona desde la cuenta maestra de Nico the World.</small>
             </fieldset>
             <fieldset class="business-payment-method-picker hidden" id="business-payment-method-picker">
@@ -91,6 +91,7 @@
               <img data-pro-payment-qr alt="QR de pago Pro" hidden>
               <p data-pro-payment-instructions>Consulta a la cuenta maestra las instrucciones de consignación.</p>
               <label>Referencia o número de comprobante (opcional)<input name="paymentReference" maxlength="255" autocomplete="off" placeholder="Referencia, ID o número de comprobante"></label>
+              <label>Imagen del comprobante (obligatorio para revisión manual)<input name="paymentVoucherFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></label>
               <small>Al continuar, la solicitud quedará en <b>pending_approval</b>. La activación ocurre únicamente después de revisión manual.</small>
             </section>
             <div class="business-registration-fields">
@@ -111,10 +112,11 @@
           </section>
           <label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label>
           <label>Contraseña<input name="password" type="password" minlength="12" autocomplete="current-password" required><small>Mínimo 12 caracteres.</small></label>
-          <button class="button button-outline full-button hidden" type="button" id="register-business-continue">Continuar como Negocio →</button>
+          <button class="button button-outline full-button hidden" type="button" id="register-business-continue">Continuar con el pago →</button>
           <div class="dialog-actions"><button class="button button-lime" id="account-submit">Iniciar sesión</button></div>
           <button class="text-button full-button" id="account-cancel" type="button">Cancelar</button>
           <button class="text-button full-button" id="account-reset" type="button">Olvidé mi contraseña</button>
+          <button class="text-button full-button hidden" id="account-resend-confirmation" type="button">Reenviar correo de confirmación</button>
           <p class="form-note" id="account-auth-note" role="status" aria-live="polite"></p>
         </form>
         <div class="account-session hidden" id="account-session-status"><p>Sesión activa como <b id="account-session-name"></b>.</p><button class="button button-outline full-button" id="account-logout" type="button">Cerrar sesión</button></div>

@@ -1463,6 +1463,25 @@ async function supabaseUploadPromotionMedia(token, storeId, media) {
 }
 
 async function supabasePostAction(payload) {
+  if (payload.action === 'createWompiCheckout') {
+    if (!payload.token) throw new Error('Inicia sesión para continuar.');
+    const response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/create-wompi-checkout`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${payload.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        storeSlug: payload.storeSlug,
+        billingCycle: payload.billingCycle,
+        redirectUrl: payload.redirectUrl
+      })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'No se pudo iniciar el pago con Wompi.');
+    return data;
+  }
   if (payload.action === 'resolveAccountContext') {
     if (!payload.token) throw new Error('Inicia sesión para continuar.');
     const { context } = await supabaseResolvedAccount(payload.token);
@@ -1639,6 +1658,24 @@ async function supabasePostAction(payload) {
     const redirectTo = new URL(payload.redirectTo || location.pathname, location.origin).href;
     await supabaseAuth(`recover?redirect_to=${encodeURIComponent(redirectTo)}`, { email });
     return { requested: true };
+  }
+
+  if (payload.action === 'resendConfirmation') {
+    const email = String(payload.email || '').trim().toLowerCase();
+    if (!email.includes('@')) throw new Error('Ingresa un correo válido.');
+    const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/resend`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ type: 'signup', email })
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(detail.error_description || detail.msg || 'No se pudo reenviar la confirmación.');
+    }
+    return { resent: true };
   }
 
   if (payload.action === 'updatePassword') {
@@ -1896,7 +1933,12 @@ async function supabasePostAction(payload) {
     if (updatedStores?.length !== 1) {
       throw new Error('La cuenta se creó, pero Supabase no confirmó la configuración. Revisa el rol de propietario y las migraciones aplicadas.');
     }
-    return { configured: true, token: session.access_token };
+    return {
+      configured: true,
+      token: session.access_token,
+      storeId: context.store.id,
+      storeSlug: context.store.slug
+    };
   }
 
   if (payload.action === 'logout') {
@@ -1913,6 +1955,45 @@ async function supabasePostAction(payload) {
   const context = await supabaseStoreContext(payload.token);
   const storeId = context.store.id;
   switch (payload.action) {
+    case 'getRegistrationVouchers': {
+      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'ncodeworldoficial@gmail.com') {
+        throw new Error('Solo la cuenta padre puede consultar comprobantes de registro.');
+      }
+      const rows = await supabaseRequest('subscription_registration_vouchers?select=*&order=created_at.desc', {
+        token: payload.token
+      });
+      const vouchers = await Promise.all((rows || []).map(async row => {
+        let url = '';
+        try {
+          const response = await fetch(
+            `${SUPABASE_CONFIG.url}/storage/v1/object/sign/subscription-registration-vouchers/${row.storage_path}`,
+            {
+              method: 'POST',
+              headers: {
+                apikey: SUPABASE_CONFIG.anonKey,
+                Authorization: `Bearer ${payload.token}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ expiresIn: 3600 })
+            }
+          );
+          const data = await response.json().catch(() => ({}));
+          url = data.signedURL || data.signed_url || '';
+        } catch {}
+        return {
+          id: row.id,
+          storeId: row.store_id,
+          storagePath: row.storage_path,
+          originalName: row.original_name || '',
+          mimeType: row.mime_type || '',
+          reference: row.reference || '',
+          status: row.status || 'pending_approval',
+          url,
+          createdAt: row.created_at || ''
+        };
+      }));
+      return { vouchers };
+    }
     case 'setStorePlan': {
       const plan = payload.plan === 'pro' ? 'pro' : 'standard';
       const expiresAt = plan === 'pro' ? payload.planExpiresAt : null;
@@ -2859,13 +2940,13 @@ export async function getPlatformSubscriptionSettings() {
     return {
       currency: row?.currency || 'COP',
       monthlyPrice: Number(row?.monthly_price) || 49000,
-      annualPrice: Number(row?.annual_price) || 490000,
+      annualPrice: Number(row?.annual_price) || 210000,
       trialDays: Number(row?.trial_days) || 14,
       graceDays: Number(row?.grace_days) || 2
     };
   } catch (error) {
     if (isMissingFunctionError(error, 'get_platform_subscription_settings')) {
-      return { currency: 'COP', monthlyPrice: 49000, annualPrice: 490000, trialDays: 14, graceDays: 2 };
+      return { currency: 'COP', monthlyPrice: 49000, annualPrice: 210000, trialDays: 14, graceDays: 2 };
     }
     throw error;
   }
@@ -3383,6 +3464,51 @@ export async function uploadPrivatePaymentVoucher({ token, storeId, intentId, sa
     }
   });
   const voucher = Array.isArray(vouchers) ? vouchers[0] : vouchers;
+  return { id: voucher?.id || '', path };
+}
+
+export async function uploadRegistrationVoucher({ token, storeId, file, reference = '' }) {
+  if (!SUPABASE_CONFIG.url || !SUPABASE_CONFIG.anonKey) throw new Error('Supabase no está configurado.');
+  if (!storeId || !file) throw new Error('Faltan datos del comprobante.');
+  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+  if (!allowed.has(file.type)) throw new Error('El comprobante debe ser JPG, PNG, WebP o PDF.');
+  if (file.size > 10 * 1024 * 1024) throw new Error('El comprobante supera 10 MiB.');
+  const extension = file.name.includes('.')
+    ? file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '')
+    : 'bin';
+  const path = `${storeId}/${crypto.randomUUID()}.${extension || 'bin'}`;
+  const uploadResponse = await fetch(
+    `${SUPABASE_CONFIG.url}/storage/v1/object/subscription-registration-vouchers/${path}`,
+    {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${token}`,
+        'x-upsert': 'false',
+        'Content-Type': file.type
+      },
+      body: file
+    }
+  );
+  if (!uploadResponse.ok) {
+    const detail = await uploadResponse.text();
+    throw new Error(detail || 'No se pudo guardar el comprobante de registro.');
+  }
+  const user = await supabaseUser(token);
+  const rows = await supabaseRequest('subscription_registration_vouchers?select=id', {
+    method: 'POST',
+    token,
+    headersExtra: { Prefer: 'return=representation' },
+    body: {
+      store_id: storeId,
+      storage_path: path,
+      original_name: file.name.slice(0, 180),
+      mime_type: file.type,
+      reference: String(reference).slice(0, 160),
+      uploaded_by: user.id
+    }
+  });
+  const voucher = Array.isArray(rows) ? rows[0] : rows;
   return { id: voucher?.id || '', path };
 }
 

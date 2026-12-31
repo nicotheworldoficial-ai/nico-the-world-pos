@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction } from './api.js?v=20261229r38';
+import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261229r39';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -101,6 +101,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     form.elements.phone.closest('label')?.classList.toggle('hidden', !register);
     document.querySelectorAll('[data-account-consent]').forEach(node => node.classList.toggle('hidden', !register));
     $('#account-reset').classList.toggle('hidden', register);
+    $('#account-resend-confirmation')?.classList.add('hidden');
     chooseRegisterType('person');
     if (!register) $('#register-business-continue')?.classList.add('hidden');
     form.elements.password.autocomplete = register ? 'new-password' : 'current-password';
@@ -174,6 +175,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       const billingCycle = form.elements.billingCycle?.value || 'monthly';
       const paymentMethod = form.elements.paymentMethod?.value || 'manual_qr';
       const paymentReference = form.elements.paymentReference?.value.trim() || '';
+      const voucherFile = form.elements.paymentVoucherFile?.files?.[0] || null;
       if (!businessName || !taxId || !businessPhone || !businessAddress) {
         const note = $('#account-auth-note');
         if (note) note.textContent = 'Completa nombre del negocio, identificación, WhatsApp y dirección de sede.';
@@ -187,6 +189,11 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       if (!form.elements.businessConsentAccepted?.checked) {
         const note = $('#account-auth-note');
         if (note) note.textContent = 'Acepta términos y aviso de privacidad para registrar el negocio.';
+        return;
+      }
+      if (plan === 'pro' && paymentMethod === 'manual_qr' && !voucherFile) {
+        const note = $('#account-auth-note');
+        if (note) note.textContent = 'Adjunta el comprobante de la consignación para enviar la solicitud manual.';
         return;
       }
       const note = $('#account-auth-note');
@@ -219,6 +226,14 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           return;
         }
         if (result.token) sessionStorage.setItem(businessTokenKey, result.token);
+        if (plan === 'pro' && paymentMethod === 'manual_qr' && result.storeId && voucherFile) {
+          await uploadRegistrationVoucher({
+            token: result.token,
+            storeId: result.storeId,
+            file: voucherFile,
+            reference: paymentReference
+          });
+        }
       } catch (error) {
         if (note) note.textContent = error.message;
         if (submit) submit.disabled = false;
@@ -232,9 +247,11 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         }
         const stage = document.querySelector('#business-payment-stage');
         if (stage) stage.classList.remove('hidden');
+        const checkoutButton = document.querySelector('#business-payment-continue');
+        if (checkoutButton) checkoutButton.disabled = false;
         const summary = document.querySelector('#business-payment-summary');
         if (summary) {
-          const settings = window.__ntwSubscriptionSettings || { monthlyPrice: 49000, annualPrice: 490000, trialDays: 14 };
+          const settings = window.__ntwSubscriptionSettings || { monthlyPrice: 49000, annualPrice: 210000, trialDays: 14 };
           const price = billingCycle === 'annual' ? settings.annualPrice : settings.monthlyPrice;
           const money = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(price);
           summary.textContent = `${billingCycle === 'annual' ? 'Plan anual' : 'Plan mensual'} Pro · ${money}. Tras confirmar el pago, la solicitud pasa a conciliación y queda en espera de activación manual del administrador; nunca se activa automáticamente.`;
@@ -249,6 +266,51 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       const params = new URLSearchParams({ registro: 'negocio', ecosistema: storeSlug, plan: 'standard' });
       if (next) params.set('next', next);
       location.assign(`${adminHref}?${params}`);
+    });
+    $('#business-payment-continue')?.addEventListener('click', async () => {
+      const button = $('#business-payment-continue');
+      const note = $('#account-auth-note');
+      const billingCycle = accountForm.elements.billingCycle?.value || 'monthly';
+      button.disabled = true;
+      if (note) note.textContent = 'Abriendo checkout seguro de Wompi…';
+      try {
+        const token = sessionStorage.getItem(businessTokenKey);
+        if (!token) throw new Error('La sesión del negocio venció. Inicia sesión e intenta de nuevo.');
+        const checkout = await postAction({
+          action: 'createWompiCheckout',
+          token,
+          storeSlug,
+          billingCycle,
+          redirectUrl: new URL(location.pathname, location.origin).href + `?acceso=login&tienda=${encodeURIComponent(storeSlug)}`
+        });
+        if (!window.WidgetCheckout) {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://checkout.wompi.co/widget.js';
+            script.onload = resolve;
+            script.onerror = () => reject(new Error('No se pudo cargar el checkout de Wompi.'));
+            document.head.append(script);
+          });
+        }
+        const widget = new window.WidgetCheckout({
+          currency: checkout.currency,
+          amountInCents: checkout.amountInCents,
+          reference: checkout.reference,
+          publicKey: checkout.publicKey,
+          signature: { integrity: checkout.integrity },
+          redirectUrl: checkout.redirectUrl
+        });
+        widget.open(result => {
+          if (result?.transaction?.status === 'APPROVED') {
+            if (note) note.textContent = 'Pago recibido. La solicitud permanece en conciliación hasta la aprobación manual.';
+            return;
+          }
+          if (note) note.textContent = 'El pago no fue aprobado. Puedes intentar de nuevo cuando estés listo.';
+        });
+      } catch (error) {
+        if (note) note.textContent = error.message;
+        button.disabled = false;
+      }
     });
     document.querySelectorAll('[data-auth-mode]').forEach(button => {
       button.addEventListener('click', () => setAuthMode(button.dataset.authMode));
@@ -355,9 +417,28 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         $('#account-session-status').classList.remove('hidden');
         note.textContent = '';
       } catch (error) {
-        note.textContent = error.message;
+        const needsConfirmation = /email not confirmed|correo no confirmado/i.test(error.message);
+        note.textContent = needsConfirmation
+          ? 'Tu correo aún no está confirmado. Revisa bandeja de entrada y Spam, o solicita un nuevo enlace.'
+          : error.message;
+        $('#account-resend-confirmation')?.classList.toggle('hidden', !needsConfirmation);
       } finally {
         submit.disabled = false;
+      }
+    });
+    $('#account-resend-confirmation')?.addEventListener('click', async () => {
+      const email = accountForm.elements.email.value.trim();
+      const note = $('#account-auth-note');
+      if (!email) {
+        note.textContent = 'Escribe tu correo para reenviar la confirmación.';
+        return;
+      }
+      note.textContent = 'Reenviando confirmación…';
+      try {
+        await postAction({ action: 'resendConfirmation', email });
+        note.textContent = 'Correo de confirmación reenviado. Revisa bandeja de entrada y Spam.';
+      } catch (error) {
+        note.textContent = error.message;
       }
     });
   }
