@@ -1008,6 +1008,7 @@ async function supabaseAdminData(token) {
   const mappedCustomers = (customers || []).map(row => ({
     id: row.id,
     name: row.name,
+    kind: row.customer_kind === 'empresa' ? 'empresa' : 'final',
     phone: row.phone || '',
     limit: Number(row.credit_limit) || 0,
     balance: Number(row.balance) || 0,
@@ -1250,6 +1251,9 @@ async function supabaseAdminData(token) {
       billingCycle: row.billing_cycle || '',
       paymentProvider: row.payment_provider || '',
       paymentReference: row.payment_provider_ref || '',
+      wasPro: row.was_pro === true,
+      ownerEmail: row.owner_email || '',
+      wasPro: row.was_pro === true,
       approvedAt: row.approved_at || '',
       memberCount: Number(row.member_count ?? row.active_member_count) || 0,
       createdAt: row.created_at || '',
@@ -1962,6 +1966,43 @@ async function supabasePostAction(payload) {
   const context = await supabaseStoreContext(payload.token);
   const storeId = context.store.id;
   switch (payload.action) {
+    case 'setMembershipStatus': {
+      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'ncodeworldoficial@gmail.com') {
+        throw new Error('Solo la cuenta padre puede cambiar membresías.');
+      }
+      const active = payload.active === true;
+      const rows = await supabaseRequest(`stores?id=eq.${payload.storeId}&select=id,requested_plan,was_pro,plan_status`, {
+        token: payload.token
+      });
+      const store = Array.isArray(rows) ? rows[0] : rows;
+      if (!store?.id) throw new Error('Cuenta no encontrada.');
+      const body = active
+        ? {
+            plan: store.was_pro === true || store.requested_plan === 'pro' ? 'pro' : 'standard',
+            plan_status: store.was_pro === true || store.requested_plan === 'pro' ? 'active' : 'standard',
+            plan_expires_at: store.was_pro === true || store.requested_plan === 'pro'
+              ? new Date(Date.now() + 365 * 86400000).toISOString()
+              : null,
+            was_pro: store.was_pro === true || store.requested_plan === 'pro',
+            ecosystem_status: 'active',
+            active: true
+          }
+        : {
+            plan: 'standard',
+            plan_status: 'inactive',
+            was_pro: store.plan_status === 'active' || store.was_pro === true,
+            ecosystem_status: 'suspended',
+            active: false
+          };
+      const updated = await supabaseRequest(`stores?id=eq.${payload.storeId}&select=id`, {
+        method: 'PATCH',
+        token: payload.token,
+        headersExtra: { Prefer: 'return=representation' },
+        body
+      });
+      if (updated?.length !== 1) throw new Error('No se pudo actualizar la membresía.');
+      return { updated: true };
+    }
     case 'getRegistrationVouchers': {
       if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'ncodeworldoficial@gmail.com') {
         throw new Error('Solo la cuenta padre puede consultar comprobantes de registro.');
@@ -2470,6 +2511,7 @@ async function supabasePostAction(payload) {
         balance: Number(client.balance) || 0,
         due_date: client.dueDate || null,
         notes: client.notes || '',
+        customer_kind: client.customerKind === 'empresa' ? 'empresa' : 'final',
         tags: []
       };
       const rows = client.id
@@ -2485,6 +2527,7 @@ async function supabasePostAction(payload) {
         client: {
           id: saved.id,
           name: saved.name,
+          kind: saved.customer_kind === 'empresa' ? 'empresa' : 'final',
           phone: saved.phone || '',
           limit: Number(saved.credit_limit) || 0,
           balance: Number(saved.balance) || 0,

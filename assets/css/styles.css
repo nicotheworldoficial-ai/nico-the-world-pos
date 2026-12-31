@@ -498,6 +498,11 @@ html body.admin-page::after { display:none!important;content:none!important;back
 .settings-tabs{display:flex;gap:6px;margin:0 0 12px;overflow-x:auto}
 .settings-tabs button{flex:none;padding:8px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:10px}
 .settings-tabs button.active{border-color:var(--lime);color:var(--lime)}
+.inventory-subnav,.pos-subnav,.crm-subnav{display:flex;gap:6px;margin:0 0 12px;overflow-x:auto}
+.inventory-subnav button,.pos-subnav button{flex:none;padding:8px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:10px}
+.inventory-subnav button.active,.inventory-subnav button.selected,.pos-subnav button.active{border-color:var(--lime);color:var(--lime)}
+.inventory-view,.pos-view,.crm-pane{display:none}
+.inventory-view.active,.pos-view.active,.crm-pane:not(.hidden){display:block}
 .upgrade-pro-button{margin-top:8px;border:1px solid color-mix(in srgb,var(--lime) 45%,var(--line));background:color-mix(in srgb,var(--lime) 8%,var(--panel));color:var(--lime)!important}
 .account-password-recovery{display:grid;gap:10px;padding:4px 0}
 .account-password-recovery form{display:grid;gap:10px}

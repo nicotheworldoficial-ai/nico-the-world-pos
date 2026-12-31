@@ -17,6 +17,13 @@ alter table public.stores drop constraint if exists stores_payment_provider_chec
 alter table public.stores add constraint stores_payment_provider_check
   check (payment_provider in ('manual','stripe','bold','wompi','mercado_pago','manual_qr'));
 
+alter table public.stores
+  add column if not exists was_pro boolean not null default false;
+
+alter table public.customers
+  add column if not exists customer_kind text not null default 'final'
+    check (customer_kind in ('final','empresa'));
+
 update public.platform_subscription_settings
 set monthly_price=49000,
     annual_price=210000,
@@ -373,6 +380,7 @@ $$;
 revoke all on function public.register_manual_qr_subscription_request(uuid,text) from public,anon;
 grant execute on function public.register_manual_qr_subscription_request(uuid,text) to authenticated;
 
+drop function if exists public.get_ecosystem_registration_queue();
 create or replace function public.get_ecosystem_registration_queue()
 returns table (
   store_id uuid,
@@ -387,7 +395,9 @@ returns table (
   plan text,
   plan_expires_at timestamptz,
   approved_at timestamptz,
-  active_member_count bigint
+  active_member_count bigint,
+  owner_email text,
+  was_pro boolean
 )
 language plpgsql
 stable
@@ -407,7 +417,13 @@ begin
     child.requested_plan,child.plan_status,child.billing_cycle,
     child.payment_provider,child.payment_provider_ref,
     child.plan,child.plan_expires_at,child.approved_at,
-    (select count(*) from public.store_members m where m.store_id=child.id)
+    (select count(*) from public.store_members m where m.store_id=child.id),
+    (select u.email
+      from public.store_members m
+      join auth.users u on u.id=m.user_id
+      where m.store_id=child.id and m.role='owner'
+      order by m.created_at asc limit 1),
+    child.was_pro
   from public.stores child
   where child.ecosystem_parent_store_id=v_owner_store_id
   order by child.created_at desc;
@@ -432,6 +448,8 @@ begin
   end if;
   update public.stores
   set plan_status='cancelled',
+      plan='standard',
+      was_pro=true,
       subscription_updated_at=now()
   where requested_plan='pro'
     and plan_status='pending_payment'
@@ -444,5 +462,35 @@ $$;
 revoke all on function public.expire_pending_subscription_payments(integer) from public,anon,authenticated;
 grant execute on function public.expire_pending_subscription_payments(integer) to service_role;
 grant execute on function public.expire_pending_subscription_payments(integer) to authenticated;
+
+create or replace function public.expire_pro_memberships()
+returns bigint
+language plpgsql
+security definer
+set search_path = pg_catalog, public, auth, pg_temp
+as $$
+declare
+  v_count bigint;
+begin
+  if current_setting('request.jwt.claim.role', true) is distinct from 'service_role'
+    and not public.is_ntw_master() then
+    raise exception 'Solo la cuenta maestra puede expirar membresías';
+  end if;
+  update public.stores
+  set plan='standard',
+      plan_status='inactive',
+      was_pro=true,
+      subscription_updated_at=now()
+  where plan='pro'
+    and plan_expires_at is not null
+    and plan_expires_at < now();
+  get diagnostics v_count=row_count;
+  return v_count;
+end;
+$$;
+
+revoke all on function public.expire_pro_memberships() from public,anon,authenticated;
+grant execute on function public.expire_pro_memberships() to service_role;
+grant execute on function public.expire_pro_memberships() to authenticated;
 
 notify pgrst,'reload schema';

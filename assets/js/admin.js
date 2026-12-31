@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r41';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r43';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -700,7 +700,7 @@ function addReceptionItem() {
 function renderCredit() {
   const data = currentData();
   const clients = data.clients;
-  $('#credit-rows').innerHTML = clients.map(client => `<tr><td><b>${esc(client.name)}</b><br><small>${esc(client.notes || '')}</small></td><td>${esc(client.phone)}</td><td>${money(client.limit)}</td><td class="${client.balance > 0 ? 'text-debt' : ''}">${money(client.balance)}</td><td>${fmtDate(client.dueDate)}</td><td><div class="row-actions"><button class="small-action" data-payment="${esc(client.id)}">Registrar abono</button><button class="small-action" data-remind="${esc(client.id)}">WhatsApp</button></div></td></tr>`).join('') || '<tr><td colspan="6">No hay clientes registrados.</td></tr>';
+  $('#credit-rows').innerHTML = clients.map(client => `<tr><td><span class="status-pill ${client.kind === 'empresa' ? 'active' : ''}">${client.kind === 'empresa' ? 'Empresa' : 'Cliente'}</span></td><td><b>${esc(client.name)}</b><br><small>${esc(client.notes || '')}</small></td><td>${esc(client.phone)}</td><td>${money(client.limit)}</td><td class="${client.balance > 0 ? 'text-debt' : ''}">${money(client.balance)}</td><td>${fmtDate(client.dueDate)}</td><td><div class="row-actions"><button class="small-action" data-payment="${esc(client.id)}">Registrar abono</button><button class="small-action" data-remind="${esc(client.id)}">WhatsApp</button></div></td></tr>`).join('') || '<tr><td colspan="7">No hay clientes registrados.</td></tr>';
   $('#lead-rows').innerHTML = (data.leads || []).map(lead => `<tr><td><b>${esc(lead.name)}</b></td><td>${esc(lead.phone)}</td><td>${esc(lead.notes || '—')}</td><td>${esc(lead.source)}</td><td>${fmtDate(lead.createdAt)}</td><td><button class="small-action" data-edit-lead="${esc(lead.id)}">Editar nota</button></td></tr>`).join('') || '<tr><td colspan="6">Aún no hay contactos de la vitrina.</td></tr>';
   const leadsById = new Map((data.leads || []).map(lead => [lead.id, lead]));
   $('#quote-rows').innerHTML = (data.quotes || []).map(quote => {
@@ -1063,6 +1063,7 @@ function renderPlanOverview() {
     syncPlanExpiryRequirement();
   }
   renderEcosystemStores();
+  renderMemberships();
   renderPurchaseRelationships();
   renderEcosystemNotifications();
 }
@@ -1148,6 +1149,24 @@ function renderEcosystemStores() {
     ? `<details class="ecosystem-review-list qa-review-list"><summary>Diagnóstico raíz · registros QA ocultos (${hiddenQaStores.length})</summary><p class="form-note">Visible solo en esta vista interna. No forman parte del listado operativo y conservan sus acciones reversibles e historial.</p>${qaCards}</details>`
     : '';
   list.innerHTML = `${registeredStoresMessage}${reviewList}${qaList}`;
+}
+
+function renderMemberships() {
+  const rows = $('#membership-rows');
+  if (!rows) return;
+  const stores = (currentData().ecosystems || []).filter(store =>
+    store.slug !== 'nico-the-world'
+  );
+  rows.innerHTML = stores.map(store => {
+    const status = store.planStatus || (store.plan === 'pro' ? 'active' : 'standard');
+    const expires = store.planExpiresAt ? fmtDate(store.planExpiresAt) : 'Sin vencimiento';
+    const wasPro = store.wasPro === true ? ' · Fue Pro' : '';
+    const action = status === 'active' || store.plan === 'pro'
+      ? 'Desactivar'
+      : 'Activar';
+    const nextStatus = action === 'Activar' ? 'active' : 'suspended';
+    return `<tr><td><b>${esc(store.name)}</b>${esc(wasPro)}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}</td><td>${esc(status)} · ${esc(store.plan || 'standard')}</td><td>${esc(expires)}</td><td><button class="small-action" data-membership-status="${esc(nextStatus)}" data-membership-store="${esc(store.storeId)}">${action}</button></td></tr>`;
+  }).join('') || '<tr><td colspan="5">No hay membresías registradas.</td></tr>';
 }
 function renderPurchaseRelationships() {
   const list = $('#purchase-relationship-list');
@@ -2399,6 +2418,7 @@ function ensureRegistrationShowcaseEditor() {
   section.className = 'admin-section';
   section.id = 'tab-registration-showcase';
   section.dataset.settingsPane = 'registration';
+  section.dataset.crmPane = 'registration';
   section.innerHTML = `
     <div class="section-heading"><div><div class="eyebrow">EXCLUSIVO DE CUENTA PADRE</div><h1>Imágenes de registro<span class="lime-period">.</span></h1></div></div>
     <section class="panel-card registration-showcase-editor" aria-labelledby="registration-showcase-title">
@@ -2429,7 +2449,9 @@ function ensureRegistrationShowcaseEditor() {
         <button class="button button-lime span-two" type="submit">Guardar imágenes de registro</button>
       </form>
     </section>`;
-  document.querySelector('.admin-content')?.append(section);
+  const crmRegistrationPane = $('#crm-registration-pane');
+  if (crmRegistrationPane) crmRegistrationPane.append(section);
+  else document.querySelector('.admin-content')?.append(section);
 
   section.querySelectorAll('.registration-showcase-slot input[type="url"]').forEach(input => {
     input.addEventListener('input', () => {
@@ -2565,10 +2587,15 @@ function showAdmin() {
   const operationalRole = state.data?.operationalRole || (['owner', 'admin'].includes(state.data?.role) ? 'admin' : 'cajero');
   const isAdministrator = operationalRole === 'admin' || ['owner', 'admin'].includes(state.data?.role);
   $('#admin-main-nav').classList.toggle('hidden', !isAdministrator);
+  document.querySelector('[data-tab="team"]')?.closest('button')?.classList.toggle(
+    'hidden',
+    operationalRole !== 'admin'
+  );
   $('#admin-guest-actions').classList.add('hidden');
   const upgradeButton = $('#upgrade-pro-button');
   const config = currentData().config || {};
   upgradeButton?.classList.toggle('hidden', config.masterAccount === true || config.plan === 'pro');
+  $('#crm-memberships-tab')?.classList.toggle('hidden', config.masterAccount !== true);
   $('#master-plan-payment-media')?.classList.toggle('hidden', config.masterAccount !== true);
   const qrForm = $('#master-plan-payment-form');
   if (qrForm && config.masterAccount === true) {
@@ -2621,6 +2648,30 @@ async function loadPublicConfig(businessRegistrationRequested = false) {
 function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  const promotions = $('#tab-promotions');
+  if (promotions) {
+    promotions.className = 'inventory-view';
+    promotions.id = 'inventory-promotions-view';
+    $('#tab-inventory')?.append(promotions);
+  }
+  const upcoming = document.querySelector('#tab-settings [aria-labelledby="upcoming-items-title"]');
+  if (upcoming) {
+    upcoming.className = 'inventory-view';
+    upcoming.id = 'inventory-upcoming-view';
+    $('#tab-inventory')?.append(upcoming);
+  }
+  const cash = $('#tab-cash');
+  if (cash) {
+    cash.className = 'pos-view';
+    cash.id = 'pos-cash-view';
+    $('#tab-pos')?.append(cash);
+  }
+  const receiptSettings = document.querySelector('#tab-settings [aria-labelledby="receipt-settings-title"]');
+  if (receiptSettings) {
+    receiptSettings.className = 'pos-view';
+    receiptSettings.id = 'pos-printing-view';
+    $('#tab-pos')?.append(receiptSettings);
+  }
   const brandMenuButton = $('#ntw-brand-menu-button');
   const brandDropdown = $('#ntw-brand-dropdown');
   const applySettingsPane = pane => {
@@ -2650,6 +2701,33 @@ function init() {
     }
   };
   applySettingsPane('visual');
+  const applyCrmPane = pane => {
+    document.querySelectorAll('.crm-subnav [data-crm-pane]').forEach(button => {
+      button.classList.toggle('active', button.dataset.crmPane === pane);
+    });
+    document.querySelectorAll('#tab-credit [data-crm-pane]').forEach(node => {
+      node.classList.toggle('hidden', node.dataset.crmPane !== pane);
+    });
+  };
+  applyCrmPane('customers');
+  document.querySelectorAll('.crm-subnav [data-crm-pane]').forEach(button => {
+    button.addEventListener('click', () => applyCrmPane(button.dataset.crmPane));
+  });
+  const applyPosView = pane => {
+    document.querySelectorAll('.pos-subnav [data-pos-view]').forEach(button => {
+      button.classList.toggle('active', button.dataset.posView === pane);
+    });
+    const saleLayout = $('#tab-pos .pos-workspace');
+    const receipt = $('#pos-printing-view');
+    const cash = $('#pos-cash-view');
+    if (saleLayout) saleLayout.classList.toggle('hidden', pane !== 'sale');
+    if (receipt) receipt.classList.toggle('hidden', pane !== 'printing');
+    if (cash) cash.classList.toggle('hidden', pane !== 'cash');
+  };
+  applyPosView('sale');
+  document.querySelectorAll('.pos-subnav [data-pos-view]').forEach(button => {
+    button.addEventListener('click', () => applyPosView(button.dataset.posView));
+  });
   const upgradeButton = $('#upgrade-pro-button');
   upgradeButton?.addEventListener('click', () => applySettingsPane('plans'));
   const masterPlanPaymentForm = $('#master-plan-payment-form');
@@ -2787,6 +2865,21 @@ function init() {
       toast('Estado del negocio actualizado.');
     });
   });
+  $('#membership-rows')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-membership-status]');
+    if (!button) return;
+    await withBusy(button, async () => {
+      await mutate({
+        action: 'setMembershipStatus',
+        storeId: button.dataset.membershipStore,
+        active: button.dataset.membershipStatus === 'active'
+      });
+      await refreshData();
+      toast(button.dataset.membershipStatus === 'active'
+        ? 'Membresía activada.'
+        : 'Membresía desactivada.');
+    });
+  });
   $('#login-form').addEventListener('submit', async event => {
     event.preventDefault();
     $('#login-note').textContent = 'Validando…';
@@ -2890,7 +2983,14 @@ function init() {
     showLogin();
   });
   $('#refresh').addEventListener('click', () => withBusy($('#refresh'), refreshData));
-  $('#pos-open-cash')?.addEventListener('click', () => activeTab('cash'));
+  $('#pos-open-cash')?.addEventListener('click', () => {
+    document.querySelectorAll('.pos-subnav [data-pos-view]').forEach(button => {
+      button.classList.toggle('active', button.dataset.posView === 'cash');
+    });
+    document.querySelector('.pos-workspace')?.classList.add('hidden');
+    $('#pos-cash-view')?.classList.remove('hidden');
+    $('#pos-printing-view')?.classList.add('hidden');
+  });
   $('#toggle-private-cash').addEventListener('click', () => {
     state.privateVisible = !state.privateVisible;
     document.querySelectorAll('.private-currency').forEach(node => {
@@ -2908,7 +3008,8 @@ function init() {
     button.addEventListener('click', () => {
       document.querySelectorAll('[data-inventory-view]').forEach(item => item.classList.toggle('selected', item === button));
       document.querySelectorAll('.inventory-view').forEach(view => view.classList.remove('active'));
-      $(`#inventory-${button.dataset.inventoryView}-view`)?.classList.add('active');
+      const target = $(`#inventory-${button.dataset.inventoryView}-view`);
+      target?.classList.add('active');
       if (button.dataset.inventoryView === 'stock') renderStockView();
     });
   });

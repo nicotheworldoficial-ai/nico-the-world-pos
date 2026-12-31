@@ -13,9 +13,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261229r41">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261229r43">
   <script type="module" src="assets/js/pwa.js?v=20261228r9"></script>
-  <script type="module" src="assets/js/tienda.js?v=20261229r41"></script>
+  <script type="module" src="assets/js/tienda.js?v=20261229r43"></script>
 </head>
 <body class="storefront-page app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Cargando tienda…</small></div>
@@ -56,7 +56,7 @@
     <section class="section-shell catalog-products-section" id="productos">
       <div class="product-grid" id="products"></div>
     </section>
-    <section class="wholesale-band"><div><div class="eyebrow">¿TIENES UN NEGOCIO?</div><h2>Crece con precios<br>al por mayor.</h2><p>Escríbenos y te ayudamos a surtir tu tienda.</p></div><a class="button button-outline" id="whatsapp-business" href="#" target="_blank" rel="noopener">Consultar por WhatsApp ↗</a></section>
+    <section class="wholesale-band"><div><div class="eyebrow">¿TIENES UN NEGOCIO?</div><h2>Crece con precios<br>al por mayor.</h2><p>Escríbenos y te ayudamos a surtir tu tienda.</p></div><div class="row-actions"><a class="button button-outline" id="whatsapp-business" href="#" target="_blank" rel="noopener">Consultar por WhatsApp ↗</a><a class="button button-lime" href="ingreso/?acceso=registro&tienda=nico-the-world">Registrarme como Empresa →</a></div></section>
   </main>
   <footer class="site-footer site-footer-rich">
     <div class="footer-brand">
@@ -135,7 +135,7 @@
       <label data-register-person-only class="hidden">Nombre completo<input name="name" maxlength="100" autocomplete="name"></label>
       <label data-register-person-only class="hidden">WhatsApp (opcional)<input name="phone" type="tel" inputmode="tel" maxlength="24" autocomplete="tel" placeholder="Ej. 573001234567"></label>
       <div data-register-person-only data-account-consent class="form-note hidden"><label><input name="consentAccepted" type="checkbox" value="true"> Acepto los términos y el aviso de privacidad.</label><p>Borrador sujeto a revisión legal en Colombia: <a href="terminos.html" target="_blank" rel="noopener">términos</a> · <a href="privacidad.html" target="_blank" rel="noopener">aviso de privacidad</a>.</p></div>
-      <div class="register-business-note hidden" data-register-business-only><p><b>Negocio</b> incluye Tienda, Catálogo y Administración. El alta requiere WhatsApp y permite activar redes sociales opcionales.</p><p class="form-note">El registro completo, consentimiento y configuración de marca continúan en el formulario seguro del negocio.</p><button class="button button-outline full-button" type="button" id="register-business-continue">Continuar como Negocio →</button></div>
+      <div class="register-business-note hidden" data-register-business-only><p><b>Negocio</b> incluye Tienda, Catálogo y Administración. El alta requiere WhatsApp y permite activar redes sociales opcionales.</p><p class="form-note">El registro completo, consentimiento y configuración de marca continúan en el formulario seguro del negocio.</p><button class="button button-outline full-button" type="button" id="register-business-continue">Continuar con el pago →</button></div>
       <label>Correo electrónico<input name="email" type="email" autocomplete="email" required></label>
       <label>Contraseña<input name="password" type="password" minlength="12" autocomplete="current-password" required><small>Mínimo 12 caracteres.</small></label>
       <div class="dialog-actions"><button class="button button-lime" id="account-submit">Iniciar sesión</button></div>

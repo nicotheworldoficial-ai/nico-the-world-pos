@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r41">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261229r43">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261229r41"></script>
+  <script type="module" src="../assets/js/admin.js?v=20261229r43"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -94,9 +94,7 @@
         <button class="admin-tab" data-tab="inventory" data-short="Stock" aria-label="Inventario" aria-controls="tab-inventory" aria-pressed="false"><span class="nav-number">03</span><span>Inventario</span></button>
         <button class="admin-tab" data-tab="suppliers" data-short="Proveedores" aria-label="Proveedores" aria-controls="tab-suppliers" aria-pressed="false"><span class="nav-number">04</span><span>Proveedores</span></button>
         <button class="admin-tab" data-tab="credit" data-short="Clientes" aria-label="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false"><span class="nav-number">05</span><span>Clientes / CRM</span></button>
-        <button class="admin-tab" data-tab="promotions" data-short="Promos" aria-label="Promociones" aria-controls="tab-promotions" aria-pressed="false"><span class="nav-number">06</span><span>Promociones</span></button>
         <button class="admin-tab" data-tab="deliveries" data-short="Domicilios" aria-label="Domicilios" aria-controls="tab-deliveries" aria-pressed="false"><span class="nav-number">07</span><span>Domicilios</span></button>
-        <button class="admin-tab" data-tab="cash" data-short="Cierres" aria-label="Caja y Cierres" aria-controls="tab-cash" aria-pressed="false"><span class="nav-number">09</span><span>Caja y Cierres</span></button>
         <button class="admin-tab" data-tab="finances" data-short="Finanzas" aria-label="Finanzas y Gastos" aria-controls="tab-finances" aria-pressed="false"><span class="nav-number">10</span><span>Finanzas y Gastos</span></button>
         <button class="admin-tab" data-tab="team" data-short="Equipo" aria-label="Equipo y Usuarios" aria-controls="tab-team" aria-pressed="false"><span class="nav-number">11</span><span>Equipo / Usuarios</span></button>
         <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">12</span><span>Catálogo y Configuración</span></button>
@@ -170,7 +168,7 @@
         </section>
         <section class="admin-section" id="tab-inventory">
           <div class="section-heading"><div><div class="eyebrow">PRODUCTOS, PRECIOS Y EXISTENCIAS</div><h1>Inventario<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-product">+ Nuevo producto</button></div>
-          <div class="inventory-subnav" role="tablist" aria-label="Gestión de productos"><button class="selected" type="button" data-inventory-view="items">Ítems</button><button type="button" data-inventory-view="stock">Stock</button></div>
+          <div class="inventory-subnav" role="tablist" aria-label="Gestión de productos"><button class="selected" type="button" data-inventory-view="items">Ítems</button><button type="button" data-inventory-view="stock">Stock</button><button type="button" data-inventory-view="promotions">Promociones</button><button type="button" data-inventory-view="upcoming">Próximos ingresos</button></div>
           <div class="inventory-view active" id="inventory-items-view">
           <div class="inventory-tools"><input id="inventory-search" placeholder="Buscar por nombre, SKU, barcode o marca"><button class="button button-outline" data-open-scanner="inventory-search" type="button">Escanear ↗</button><button class="button button-outline" id="print-barcode-labels" type="button">Imprimir etiquetas EAN-13</button><button class="button button-outline" id="toggle-import">Importar CSV / Excel</button><button class="button button-outline" id="export-store-csv">Exportar CSV</button><button class="button button-outline" id="export-store-xlsx">Exportar XLSX</button></div>
           <div class="import-panel hidden" id="import-panel"><h3>Importación por lote</h3><p>Sube .csv/.xlsx o pega filas CSV. Columnas base: SKU, Nombre, Marca, Categoria, Variantes, Stock, Stock_Minimo, Imagen_URL, Precio_Proveedor, Precio_Mayorista, Precio_Detal, Precio_Sugerido_Reventa, Estado. Opcionales al final: Codigo_Barras, Puffs, ABV_Volumen, Garantia_Meses, Notas_Garantia, Serial_IMEI_Interno, Lote_Interno.</p><input type="file" id="import-file" accept=".csv,.xlsx,.xls"><textarea id="import-text" rows="4" placeholder="SKU,Nombre,Marca,Categoria,Sabores,Stock,Stock_Minimo,Imagen_URL,Costo,Mayorista,Detal,Sugerido,Estado"></textarea><button class="button button-lime" id="import-submit">Importar a Supabase</button><span id="import-status"></span></div>
@@ -206,6 +204,7 @@
         </section>
         <section class="admin-section" id="tab-pos">
           <div class="section-heading"><div><div class="eyebrow">REGISTRO DE VENTAS</div><h1>Punto de Venta<span class="lime-period">.</span></h1></div></div>
+          <div class="pos-subnav" role="tablist" aria-label="Secciones de Punto de Venta"><button class="active" type="button" data-pos-view="sale">Venta</button><button type="button" data-pos-view="cash">Caja y cierres</button><button type="button" data-pos-view="printing">Impresión y mensajes</button></div>
           <form class="pos-workspace" id="pos-form">
             <header class="panel-card pos-statusbar">
               <div class="pos-session">
@@ -219,7 +218,7 @@
               </div>
               <nav class="pos-quick-actions" aria-label="Accesos rápidos de caja">
                 <button type="button" data-open-tab="inventory" aria-label="Recibir o revisar inventario"><span>◫</span><b>Inventario</b></button>
-                <button type="button" data-open-tab="cash" aria-label="Abrir o cerrar caja"><span>$</span><b>Caja</b></button>
+                <button type="button" data-pos-view="cash" aria-label="Abrir o cerrar caja"><span>$</span><b>Caja</b></button>
                 <button type="button" data-open-scanner="pos-sku-entry" aria-label="Escanear producto"><span>⌗</span><b>Escáner</b></button>
               </nav>
             </header>
@@ -254,10 +253,41 @@
         </section>
         <section class="admin-section" id="tab-credit">
           <div class="section-heading"><div><div class="eyebrow">RELACIÓN CON TUS CLIENTES</div><h1>Clientes / CRM<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-client">+ Nuevo cliente</button></div>
-          <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Cliente</th><th>Teléfono</th><th>Cupo</th><th>Saldo</th><th>Fecha límite</th><th>Acciones</th></tr></thead><tbody id="credit-rows"></tbody></table></div>
-          <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">CONTACTOS DE LA VITRINA</div><h2>Leads y consultas</h2></div></div><table class="data-table"><thead><tr><th>Nombre</th><th>WhatsApp</th><th>Referencia</th><th>Origen</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="lead-rows"></tbody></table></div>
-          <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">COTIZACIONES RECIBIDAS</div><h2>Cotizaciones de la tienda</h2></div></div><table class="data-table"><thead><tr><th>Cotización</th><th>Cliente</th><th>Tipo</th><th>Productos</th><th>Total</th><th>Estado</th><th>Fecha</th></tr></thead><tbody id="quote-rows"></tbody></table></div>
-          <div class="panel-card table-scroll"><div class="panel-title"><h2>Abonos y pagos manuales</h2></div><table class="data-table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Método / referencia</th><th>Saldo restante</th><th>Estado / conciliación</th></tr></thead><tbody id="payment-rows"></tbody></table></div>
+          <nav class="settings-tabs crm-subnav" aria-label="Secciones de CRM">
+            <button type="button" class="active" data-crm-pane="customers">Clientes</button>
+            <button type="button" data-crm-pane="memberships" id="crm-memberships-tab" class="hidden">Membresías</button>
+            <button type="button" data-crm-pane="ecosystem">Tiendas hijas</button>
+            <button type="button" data-crm-pane="relationships">Vínculos mayoristas</button>
+            <button type="button" data-crm-pane="registration">Registro</button>
+          </nav>
+          <div data-crm-pane="customers" class="crm-pane">
+            <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Tipo</th><th>Cliente</th><th>Teléfono</th><th>Cupo</th><th>Saldo</th><th>Fecha límite</th><th>Acciones</th></tr></thead><tbody id="credit-rows"></tbody></table></div>
+            <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">CONTACTOS DE LA VITRINA</div><h2>Leads y consultas</h2></div></div><table class="data-table"><thead><tr><th>Nombre</th><th>WhatsApp</th><th>Referencia</th><th>Origen</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="lead-rows"></tbody></table></div>
+            <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">COTIZACIONES RECIBIDAS</div><h2>Cotizaciones de la tienda</h2></div></div><table class="data-table"><thead><tr><th>Cotización</th><th>Cliente</th><th>Tipo</th><th>Productos</th><th>Total</th><th>Estado</th><th>Fecha</th></tr></thead><tbody id="quote-rows"></tbody></table></div>
+            <div class="panel-card table-scroll"><div class="panel-title"><h2>Abonos y pagos manuales</h2></div><table class="data-table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Método / referencia</th><th>Saldo restante</th><th>Estado / conciliación</th></tr></thead><tbody id="payment-rows"></tbody></table></div>
+          </div>
+          <div data-crm-pane="memberships" class="crm-pane hidden">
+            <section class="panel-card">
+              <div class="panel-title"><div><div class="eyebrow">EXCLUSIVO CUENTA PADRE</div><h2>Membresías Pro</h2></div></div>
+              <div class="table-scroll"><table class="data-table"><thead><tr><th>Empresa</th><th>Correo</th><th>Estado</th><th>Vence</th><th>Acciones</th></tr></thead><tbody id="membership-rows"></tbody></table></div>
+            </section>
+          </div>
+          <div data-crm-pane="ecosystem" class="crm-pane hidden">
+            <section class="panel-card">
+              <div class="panel-title"><div><div class="eyebrow">CUENTAS HIJAS</div><h2>Tiendas de este ecosistema</h2></div></div>
+              <div class="ecosystem-count-summary" id="ecosystem-store-summary" aria-live="polite"></div>
+              <div class="ecosystem-store-list" id="ecosystem-store-list" aria-live="polite"></div>
+              <h3>Avisos internos</h3>
+              <div class="ecosystem-store-list" id="ecosystem-notification-list" aria-live="polite"></div>
+            </section>
+          </div>
+          <div data-crm-pane="relationships" class="crm-pane hidden">
+            <section class="panel-card">
+              <div class="panel-title"><div><div class="eyebrow">MAYORISTA</div><h2>Solicitudes de vínculo</h2></div></div>
+              <div class="ecosystem-store-list" id="purchase-relationship-list" aria-live="polite"></div>
+            </section>
+          </div>
+          <div data-crm-pane="registration" class="crm-pane hidden" id="crm-registration-pane"></div>
         </section>
         <section class="admin-section" id="tab-promotions">
           <div class="section-heading"><div><div class="eyebrow">DIFUSIÓN SEPARADA DEL CATÁLOGO</div><h1>Promociones<span class="lime-period">.</span></h1></div></div>
@@ -414,7 +444,6 @@
             <button type="button" class="active" data-settings-pane="visual">Visual</button>
             <button type="button" data-settings-pane="catalog">Catálogo</button>
             <button type="button" data-settings-pane="payments">Pagos / Wompi</button>
-            <button type="button" data-settings-pane="registration">Registro</button>
             <button type="button" data-settings-pane="plans">Planes</button>
           </nav>
           <section class="panel-card channel-panel" id="channel-links" data-settings-pane="catalog" aria-labelledby="channel-title">
@@ -471,16 +500,6 @@
                 <button class="button button-lime span-two" type="submit">Guardar QR e instrucciones</button>
               </form>
             </section>
-            <div class="ecosystem-management" id="ecosystem-management">
-              <h3>Tiendas hijas de este ecosistema</h3>
-              <p class="form-note">La lista principal muestra tiendas con filas en store_members. Los registros sin miembros quedan aparte para revisar: un estado activo no confirma que alguien haya terminado el registro. Se incluyen todos los estados de las tiendas hijas directas; el padre y nico-the-world no cuentan como hijas. No se elimina ningún registro automáticamente.</p>
-              <div class="ecosystem-count-summary" id="ecosystem-store-summary" aria-live="polite"></div>
-              <div class="ecosystem-store-list" id="ecosystem-store-list" aria-live="polite"></div>
-              <h3>Solicitudes de vínculo mayorista</h3>
-              <div class="ecosystem-store-list" id="purchase-relationship-list" aria-live="polite"></div>
-              <h3>Avisos internos</h3>
-              <div class="ecosystem-store-list" id="ecosystem-notification-list" aria-live="polite"></div>
-            </div>
           </section>
           <form id="settings-form" class="panel-card settings-form" data-settings-pane="visual">
             <div class="hidden" aria-hidden="true">
@@ -554,8 +573,7 @@
             <div class="palette-presets span-two" role="group" aria-label="Paletas suaves con contraste validado"><span>Paletas legibles</span><button class="small-action" data-palette="soft-blue" type="button">Azul</button><button class="small-action" data-palette="soft-magenta" type="button">Magenta</button><button class="small-action" data-palette="soft-red" type="button">Rojo</button><button class="small-action" data-palette="soft-smoke" type="button">Humo</button><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button><button class="small-action" data-palette="high-contrast" type="button">Alto contraste</button></div>
             <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
-            <label>Proveedor de cobro<select name="paymentProvider"><option value="manual">Cuenta Móvil / transferencia</option><option value="bold">Enlace Bold · Pro</option><option value="stripe" disabled>Stripe (configuración anterior)</option></select><small>NTW POS no procesa pagos Stripe. Para enlaces comerciales Pro, usa Bold.</small></label>
-            <label data-pro-feature="bold-payments">Enlace de pago público<input name="paymentLink" type="url" placeholder="https://…"><small>Pega un enlace de cobro público. Nunca uses claves o tokens secretos.</small></label>
+            <label>Pasarela virtual<select name="paymentProvider"><option value="manual">QR / Cuenta Móvil</option><option value="wompi">Wompi</option><option value="bold">Bold · enlace externo Pro</option><option value="stripe" disabled>Stripe (configuración anterior)</option></select><small>Usa Wompi para pago virtual o configuración QR para consignación manual.</small></label>
             <label>Cuenta / referencia de pago<input name="paymentAccount" placeholder="Cuenta Móvil, banco o referencia"></label>
             <label class="span-two">Instrucciones de pago<textarea name="paymentInstructions"></textarea></label>
             <label><input name="paymentReceiptWhatsapp" type="checkbox"> Solicitar comprobante por WhatsApp</label>
@@ -596,7 +614,7 @@
       <div class="dialog-actions"><button class="button button-outline" id="barcode-manual-use" type="button">Usar código</button><button class="button button-outline" data-close-dialog type="button">Cancelar</button></div>
     </div>
   </dialog>
-  <dialog class="app-dialog small-dialog" id="client-dialog"><form id="client-form"><div class="dialog-heading"><div><div class="eyebrow">CLIENTE DE CRÉDITO</div><h2>Nuevo cliente</h2></div><button type="button" class="icon-button" data-close-dialog>×</button></div><div class="form-grid"><label>Nombre<input name="name" required></label><label>Teléfono<input name="phone" inputmode="tel"></label><label>Cupo de crédito<input name="limit" type="number" min="0" required></label><label>Fecha límite<input name="dueDate" type="date"></label><label class="span-two">Notas<textarea name="notes"></textarea></label></div><div class="dialog-actions"><button type="button" class="button button-outline" data-close-dialog>Cancelar</button><button class="button button-lime">Guardar cliente</button></div></form></dialog>
+  <dialog class="app-dialog small-dialog" id="client-dialog"><form id="client-form"><div class="dialog-heading"><div><div class="eyebrow">CLIENTE DE CRÉDITO</div><h2>Nuevo cliente</h2></div><button type="button" class="icon-button" data-close-dialog>×</button></div><div class="form-grid"><label>Tipo<select name="customerKind"><option value="final">Cliente final</option><option value="empresa">Empresa</option></select></label><label>Nombre<input name="name" required></label><label>Teléfono<input name="phone" inputmode="tel"></label><label>Cupo de crédito<input name="limit" type="number" min="0" required></label><label>Fecha límite<input name="dueDate" type="date"></label><label class="span-two">Notas<textarea name="notes"></textarea></label></div><div class="dialog-actions"><button type="button" class="button button-outline" data-close-dialog>Cancelar</button><button class="button button-lime">Guardar cliente</button></div></form></dialog>
   <footer class="site-footer"><a href="../">← Tienda</a><span>Nico the World · Sistema POS</span><span><a href="../privacidad.html">Privacidad</a> · <a href="../terminos.html">Términos</a> · COLOMBIA · COP</span></footer>
   <div class="toast" id="toast" role="status"></div>
 </body>

@@ -1,6 +1,6 @@
-import { initAudienceUI } from './audience.js?v=20261229r41';
-import { loadStoreTheme } from './store-theme.js?v=20261229r41';
-import { getPublicData } from './api.js?v=20261229r41';
+import { initAudienceUI } from './audience.js?v=20261229r43';
+import { loadStoreTheme } from './store-theme.js?v=20261229r43';
+import { getPublicData } from './api.js?v=20261229r43';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
