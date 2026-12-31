@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261229r43';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261231r45';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261228r12';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -194,7 +194,7 @@ function activeTab(name) {
     if (content) content.classList.remove('admin-content-transitioning');
   }, 120);
 }
-function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], supplierMappings: [], supplierQuoteSnapshotsReady: false, payments: [], movements: [], cashMovements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], upcomingItems: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
+function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], supplierMappings: [], supplierQuoteSnapshotsReady: false, payments: [], movements: [], cashMovements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], memberships: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
 function renderCashSession() {
   const locations = (currentData().locations || []).filter(location => location.active);
   if (!locations.some(location => location.id === state.selectedLocationId)) {
@@ -1130,7 +1130,7 @@ function renderEcosystemStores() {
     const statusClass = store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive';
     const vouchers = state.registrationVouchers.filter(voucher => voucher.storeId === store.storeId);
     const voucherMarkup = vouchers.length
-      ? vouchers.map(voucher => `<small>Comprobante: ${esc(voucher.originalName || voucher.reference || 'voucher')} · ${esc(voucher.status)} ${voucher.url ? `· <a href="${esc(voucher.url)}" target="_blank" rel="noopener">Abrir</a>` : ''}</small>`).join('')
+      ? vouchers.map(voucher => `<small>Comprobante: ${esc(voucher.originalName || voucher.reference || 'voucher')} · ${esc(voucher.status)} ${voucher.url ? `· <a href="${esc(voucher.url)}" target="_blank" rel="noopener">Abrir</a>` : ''}${voucher.status === 'pending_approval' ? ` · <button class="text-button" type="button" data-registration-voucher-status="approved" data-voucher-id="${esc(voucher.id)}">Aprobar comprobante</button><button class="text-button" type="button" data-registration-voucher-status="rejected" data-voucher-id="${esc(voucher.id)}">Rechazar</button>` : ''}</small>`).join('')
       : '<small>Comprobante: no adjunto</small>';
     return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small><small>Pago: ${esc(paymentStatus)} · ${esc(billing)} · ${esc(provider)} · Referencia: ${esc(paymentReference)}</small>${voucherMarkup}</div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions"><button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status === 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Rechazar</button>` : ''}${store.status !== 'deleted' && store.status !== 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}</div></article>`;
   };
@@ -1152,18 +1152,19 @@ function renderEcosystemStores() {
 function renderMemberships() {
   const rows = $('#membership-rows');
   if (!rows) return;
-  const stores = (currentData().ecosystems || []).filter(store =>
-    store.slug !== 'nico-the-world'
-  );
+  const stores = currentData().memberships || [];
   rows.innerHTML = stores.map(store => {
     const status = store.planStatus || (store.plan === 'pro' ? 'active' : 'standard');
     const expires = store.planExpiresAt ? fmtDate(store.planExpiresAt) : 'Sin vencimiento';
     const wasPro = store.wasPro === true ? ' · Fue Pro' : '';
-    const action = status === 'active' || store.plan === 'pro'
+    const active = store.plan === 'pro'
+      && status === 'active'
+      && (!store.planExpiresAt || new Date(store.planExpiresAt) > new Date());
+    const action = active
       ? 'Desactivar'
       : 'Activar';
-    const nextStatus = action === 'Activar' ? 'active' : 'suspended';
-    return `<tr><td><b>${esc(store.name)}</b>${esc(wasPro)}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}</td><td>${esc(status)} · ${esc(store.plan || 'standard')}</td><td>${esc(expires)}</td><td><button class="small-action" data-membership-status="${esc(nextStatus)}" data-membership-store="${esc(store.storeId)}">${action}</button></td></tr>`;
+    const nextStatus = active ? 'inactive' : 'active';
+    return `<tr><td><b>${esc(store.companyName)}</b>${esc(wasPro)}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}</td><td>${esc(status)} · ${esc(store.plan || 'standard')}</td><td>${esc(expires)}</td><td><button class="small-action" data-membership-status="${nextStatus}" data-membership-store="${esc(store.storeId)}">${action}</button></td></tr>`;
   }).join('') || '<tr><td colspan="5">No hay membresías registradas.</td></tr>';
 }
 function renderPurchaseRelationships() {
@@ -2391,14 +2392,17 @@ function ensureRegistrationShowcaseEditor() {
   const tab = document.createElement('button');
   tab.type = 'button';
   tab.className = 'admin-tab';
-  tab.dataset.tab = 'registration-showcase';
+  tab.dataset.tab = 'credit';
   tab.dataset.short = 'Registro';
   tab.setAttribute('aria-label', 'Imágenes de registro');
-  tab.setAttribute('aria-controls', 'tab-registration-showcase');
+  tab.setAttribute('aria-controls', 'tab-credit');
   tab.setAttribute('aria-pressed', 'false');
   tab.innerHTML = '<span class="nav-number">13</span><span>Imágenes de Registro</span>';
   nav?.append(tab);
-  tab.addEventListener('click', () => activeTab('registration-showcase'));
+  tab.addEventListener('click', () => {
+    activeTab('credit');
+    document.querySelector('.crm-subnav [data-crm-pane="registration"]')?.click();
+  });
 
   const slots = {
     standard: [
@@ -2413,9 +2417,8 @@ function ensureRegistrationShowcaseEditor() {
   };
   const showcase = data.config?.publicHomeContent?.registrationShowcase || {};
   const section = document.createElement('section');
-  section.className = 'admin-section';
+  section.className = 'registration-showcase-pane';
   section.id = 'tab-registration-showcase';
-  section.dataset.settingsPane = 'registration';
   section.dataset.crmPane = 'registration';
   section.innerHTML = `
     <div class="section-heading"><div><div class="eyebrow">EXCLUSIVO DE CUENTA PADRE</div><h1>Imágenes de registro<span class="lime-period">.</span></h1></div></div>
@@ -2681,7 +2684,7 @@ function init() {
     document.querySelectorAll('.settings-tabs [data-settings-pane]').forEach(button => {
       button.classList.toggle('active', button.dataset.settingsPane === pane);
     });
-    document.querySelectorAll('#tab-settings > [data-settings-pane], #tab-registration-showcase[data-settings-pane]').forEach(node => {
+    document.querySelectorAll('#tab-settings > [data-settings-pane]').forEach(node => {
       const nodePane = node.dataset.settingsPane;
       node.classList.toggle('hidden', nodePane !== pane);
     });
@@ -2856,6 +2859,23 @@ function init() {
     });
   });
   $('#ecosystem-store-list')?.addEventListener('click', async event => {
+    const voucherButton = event.target.closest('[data-registration-voucher-status]');
+    if (voucherButton) {
+      await withBusy(voucherButton, async () => {
+        await mutate({
+          action: 'reviewRegistrationVoucher',
+          voucherId: voucherButton.dataset.voucherId,
+          status: voucherButton.dataset.registrationVoucherStatus
+        });
+        const result = await mutate({ action: 'getRegistrationVouchers' });
+        state.registrationVouchers = Array.isArray(result.vouchers) ? result.vouchers : [];
+        await refreshData();
+        toast(voucherButton.dataset.registrationVoucherStatus === 'approved'
+          ? 'Comprobante aprobado. Activa el negocio para habilitar Pro.'
+          : 'Comprobante rechazado; la solicitud Pro quedó cancelada.');
+      });
+      return;
+    }
     const button = event.target.closest('[data-ecosystem-status]');
     if (!button) return;
     const store = (currentData().ecosystems || []).find(item => item.storeId === button.dataset.ecosystemStore);

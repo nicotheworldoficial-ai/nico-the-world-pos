@@ -1,6 +1,87 @@
-import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261229r43';
+import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261231r45';
 
 function $(selector) { return document.querySelector(selector); }
+
+const PENDING_VOUCHER_DB = 'ntw-pending-registration-vouchers-v2';
+
+function openPendingVoucherDb() {
+  if (!('indexedDB' in window)) throw new Error('Este navegador no permite conservar el comprobante hasta confirmar el correo.');
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(PENDING_VOUCHER_DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('vouchers', { keyPath: 'key' });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('No se pudo abrir el almacenamiento local del comprobante.'));
+  });
+}
+
+async function savePendingVoucher(record) {
+  const db = await openPendingVoucherDb();
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction('vouchers', 'readwrite');
+    transaction.objectStore('vouchers').put(record);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error('No se pudo conservar el comprobante.'));
+    transaction.onabort = () => reject(transaction.error || new Error('Se canceló el guardado local del comprobante.'));
+  }).finally(() => db.close());
+}
+
+async function getPendingVoucher(key) {
+  const db = await openPendingVoucherDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('vouchers', 'readonly');
+    const request = transaction.objectStore('vouchers').get(key);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error('No se pudo recuperar el comprobante conservado.'));
+    transaction.oncomplete = () => db.close();
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Se canceló la lectura del comprobante.'));
+    };
+  });
+}
+
+async function deletePendingVoucher(key) {
+  const db = await openPendingVoucherDb();
+  await new Promise((resolve, reject) => {
+    const transaction = db.transaction('vouchers', 'readwrite');
+    transaction.objectStore('vouchers').delete(key);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error || new Error('No se pudo limpiar el comprobante local.'));
+    transaction.onabort = () => reject(transaction.error || new Error('Se canceló la limpieza del comprobante local.'));
+  }).finally(() => db.close());
+}
+
+async function pendingVoucherKey(email) {
+  if (!window.crypto?.subtle) throw new Error('No se puede proteger la referencia local del comprobante en este navegador.');
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalizedEmail));
+  const hash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return `email-${hash}`;
+}
+
+async function uploadPendingManualQrVoucher(token, expectedStoreSlug, email, parentStoreSlug) {
+  const emailKey = await pendingVoucherKey(email);
+  let pending = await getPendingVoucher(emailKey);
+  if (!pending && expectedStoreSlug) pending = await getPendingVoucher(expectedStoreSlug);
+  if (!pending) return false;
+
+  const account = await postAction({ action: 'resolveAccountContext', token });
+  if (account.accountType !== 'business' || !account.storeId
+    || account.storeSlug !== expectedStoreSlug
+    || (pending.storeSlug && pending.storeSlug !== account.storeSlug)
+    || pending.parentStoreSlug !== parentStoreSlug) {
+    throw new Error('Inicia sesión con el correo del negocio que adjuntó el comprobante para completar la carga privada.');
+  }
+  const file = new File([pending.file], pending.fileName, { type: pending.fileType });
+  await uploadRegistrationVoucher({
+    token,
+    storeId: account.storeId,
+    file,
+    reference: pending.reference
+  });
+  await deletePendingVoucher(pending.key);
+  return true;
+}
 
 export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience = 'personas' }) {
   const params = new URLSearchParams(location.search);
@@ -215,6 +296,20 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       if (submit) submit.disabled = true;
       if (note) note.textContent = 'Reservando el registro del negocio…';
       try {
+        let deferredVoucherKey = '';
+        if (plan === 'pro' && paymentMethod === 'manual_qr' && voucherFile) {
+          deferredVoucherKey = await pendingVoucherKey(email);
+          await savePendingVoucher({
+            key: deferredVoucherKey,
+            storeSlug: '',
+            parentStoreSlug: storeSlug,
+            file: voucherFile,
+            fileName: voucherFile.name,
+            fileType: voucherFile.type,
+            reference: paymentReference,
+            createdAt: new Date().toISOString()
+          });
+        }
         const result = await postAction({
           action: 'onboard',
           config: {
@@ -240,7 +335,17 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
             await startWompiCheckout(billingCycle, result.storeSlug);
             return;
           }
-          if (note) note.textContent = 'Negocio registrado. Confirma el correo para activar el acceso pendiente.';
+          if (plan === 'pro' && paymentMethod === 'manual_qr' && voucherFile) {
+            const pending = await getPendingVoucher(deferredVoucherKey);
+            if (!pending) throw new Error('El registro se creó, pero no se pudo recuperar el comprobante conservado.');
+            if (result.storeSlug) {
+              await savePendingVoucher({ ...pending, key: result.storeSlug, storeSlug: result.storeSlug });
+              await deletePendingVoucher(deferredVoucherKey);
+            }
+            if (note) note.textContent = 'Negocio registrado. Confirma el correo y luego inicia sesión desde este mismo navegador: el comprobante quedó conservado y se subirá al bucket privado al validar la cuenta.';
+          } else if (note) {
+            note.textContent = 'Negocio registrado. Confirma el correo para activar el acceso pendiente.';
+          }
           return;
         }
         if (result.token) sessionStorage.setItem(businessTokenKey, result.token);
@@ -251,6 +356,7 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
             file: voucherFile,
             reference: paymentReference
           });
+          await deletePendingVoucher(deferredVoucherKey);
         }
       } catch (error) {
         if (note) note.textContent = error.message;
@@ -402,6 +508,12 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
         if (result.accountType === 'business') {
           sessionStorage.setItem(businessTokenKey, result.token);
           setAccountSession({ accountType: 'business', isRoot: result.isRoot === true, storeSlug: result.storeSlug || '' });
+          await uploadPendingManualQrVoucher(
+            result.token,
+            result.storeSlug || '',
+            result.email || accountForm.elements.email.value.trim(),
+            storeSlug
+          );
           const next = params.get('next');
           const nextUrl = next ? new URL(next, location.href) : null;
           location.assign(nextUrl?.origin === location.origin ? nextUrl.href : adminHref);
@@ -448,6 +560,12 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
       .then(result => {
         if (result.accountType !== 'business') throw new Error('La sesión no pertenece a una cuenta de Negocio.');
         setAccountSession({ accountType: 'business', isRoot: result.isRoot === true, storeSlug: result.storeSlug || '' });
+        return uploadPendingManualQrVoucher(businessToken, result.storeSlug || '', result.email || '', storeSlug)
+          .catch(error => {
+            const note = $('#account-auth-note');
+            if (note) note.textContent = `Sesión válida; el comprobante sigue conservado y no pudo subirse todavía: ${error.message}`;
+            console.warn('No se pudo completar la carga privada del comprobante QR.', error);
+          });
       })
       .catch(error => {
         sessionStorage.removeItem(businessTokenKey);
