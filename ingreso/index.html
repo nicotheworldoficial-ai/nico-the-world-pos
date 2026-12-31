@@ -7,8 +7,8 @@
   <title>Ingreso | Nico the World</title>
   <script>window.ntwHideAppLoader=function(){document.body?.classList.remove('app-loading');var loader=document.querySelector('.app-loading-screen');if(loader)loader.remove();};setTimeout(function(){window.ntwHideAppLoader?.();},8000);</script>
   <style>html,body{background:#101110!important;color-scheme:dark}body.app-loading>*:not(.app-loading-screen){visibility:hidden!important}.app-loading-screen{position:fixed!important;inset:0!important;z-index:99999!important;display:grid!important;place-content:center!important;background:#101110!important;color:#f8fafc!important;text-align:center!important}.app-loading-screen span{width:38px;height:38px;margin:auto;border:3px solid #30332e;border-top-color:#c8f169;border-radius:50%;animation:ntw-loader-spin .75s linear infinite}@keyframes ntw-loader-spin{to{transform:rotate(360deg)}}body.entry-page{color:#f8fafc}.entry-header .brand-logo,.entry-header [data-entry-store-logo]{width:40px!important;height:40px!important;max-width:40px!important;max-height:40px!important;object-fit:contain!important}</style>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r49">
-  <script type="module" src="../assets/js/ingreso.js?v=20261231r49"></script>
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r50">
+  <script type="module" src="../assets/js/ingreso.js?v=20261231r50"></script>
 </head>
 <body class="entry-page app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Preparando acceso…</small></div>
@@ -88,15 +88,15 @@
             </fieldset>
             <fieldset class="business-payment-method-picker hidden" id="business-payment-method-picker">
               <legend>Método de pago Pro</legend>
-              <label><input type="radio" name="paymentMethod" value="manual_qr" checked><strong>Pago por QR / Consignación manual</strong><small>Envía el comprobante y queda en espera de aprobación manual.</small></label>
-              <label><input type="radio" name="paymentMethod" value="virtual"><strong>Pasarela virtual</strong><small>Wompi / webhook. QR, Nequi, Bancolombia y tarjeta.</small></label>
+              <label><input type="radio" name="paymentMethod" value="manual_qr" checked><strong>Pago por QR / Consignación manual</strong><small>El valor es fijo según el ciclo: $49.000 COP/mes o $210.000 COP/año. Adjunta el comprobante; queda en pending_approval hasta validación y no se activa automáticamente.</small></label>
+              <label><input type="radio" name="paymentMethod" value="virtual"><strong>Pasarela virtual</strong><small>Wompi Checkout recibe el monto fijo del ciclo con firma de integridad. QR, Nequi, Bancolombia o tarjeta dependen de lo habilitado en el comercio; no hay cobro recurrente.</small></label>
             </fieldset>
             <section class="business-qr-payment hidden" id="business-qr-payment" aria-label="Pago manual Pro">
               <img data-pro-payment-qr alt="QR de pago Pro" hidden>
               <p data-pro-payment-instructions>Consulta a la cuenta maestra las instrucciones de consignación.</p>
               <label>Referencia o número de comprobante (opcional)<input name="paymentReference" maxlength="255" autocomplete="off" placeholder="Referencia, ID o número de comprobante"></label>
               <label>Imagen del comprobante (obligatorio para revisión manual)<input name="paymentVoucherFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></label>
-              <small>Al continuar, la solicitud quedará en <b>pending_approval</b>. La activación ocurre únicamente después de revisión manual.</small>
+              <small>Este QR/consignación es un pago manual, no un cobro dinámico ligado a Wompi. Al continuar, la solicitud queda en <b>pending_approval</b> hasta revisar el comprobante.</small>
             </section>
             <div class="business-registration-fields">
               <label>Nombre del negocio<input name="businessName" maxlength="100"></label>
