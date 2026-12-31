@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261231r46';
+import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261231r51';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -372,7 +372,13 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
           summary.textContent = `${billingCycle === 'annual' ? 'Plan anual' : 'Plan mensual'} Pro · ${money}. Tras confirmar el pago, la solicitud pasa a conciliación y queda en espera de activación manual del administrador; nunca se activa automáticamente.`;
         }
         if (paymentMethod === 'virtual') {
-          await startWompiCheckout(billingCycle, result.storeSlug || storeSlug);
+          if (note) note.textContent = 'Abriendo checkout seguro de Wompi…';
+          try {
+            await startWompiCheckout(billingCycle, result.storeSlug || storeSlug);
+          } catch (error) {
+            if (note) note.textContent = `No se pudo abrir el pago de membresía Pro: ${error.message}. El registro sigue pendiente y no se ha realizado ningún cobro; puedes reintentar después de validar la configuración.`;
+            if (checkoutButton) checkoutButton.disabled = false;
+          }
         }
         return;
       }

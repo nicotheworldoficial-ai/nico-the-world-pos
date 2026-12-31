@@ -13,9 +13,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261231r49">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261231r51">
   <script type="module" src="assets/js/pwa.js?v=20261228r9"></script>
-  <script type="module" src="assets/js/tienda.js?v=20261231r46"></script>
+  <script type="module" src="assets/js/tienda.js?v=20261231r51"></script>
 </head>
 <body class="storefront-page app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Cargando tienda…</small></div>
@@ -92,11 +92,14 @@
         <small id="delivery-location-note">Puedes ajustar el pin en el mapa. El GPS del cliente solo se comparte con el repartidor asignado a este pedido.</small>
         <div id="customer-location-map" class="customer-location-map hidden" role="application" aria-label="Ajustar ubicación de entrega en el mapa"></div>
       </div>
-      <label>Método de pago<select id="order-payment-method"><option value="transferencia">Transferencia · se coordina con el local</option><option value="contra_entrega">Contra entrega · se coordina con el local</option></select></label>
+      <label>Método de pago<select id="order-payment-method"><option value="transferencia">Transferencia / QR · verificación manual</option><option value="contra_entrega">Contra entrega · se coordina con el local</option><option value="wompi" hidden>Checkout virtual seguro · Wompi de esta tienda</option></select></label>
       <div class="delivery-fee-row"><span>Domicilio estimado</span><b id="delivery-fee">$0</b></div>
+      <div class="delivery-fee-row hidden" id="payment-gateway-fee-row"><span>Comisión estimada de pago virtual</span><b id="payment-gateway-fee">$0</b></div>
+      <div class="delivery-fee-row hidden" id="payment-total-row"><strong>Total estimado a pagar</strong><b id="payment-total">$0</b></div>
+      <p class="form-note hidden" id="payment-online-note" role="status">La tarifa de pasarela es una estimación configurada por esta tienda y se confirma antes de abrir el checkout.</p>
       <p class="form-note" id="delivery-checkout-note" role="status">Tarifas sugeridas; sujetas a confirmación con el domiciliario.</p>
     </div>
-    <div class="cart-bottom"><div><span>Total estimado de productos</span><strong id="cart-total">$0</strong></div><div class="payment-block hidden" id="payment-block"><span id="payment-method-label">Cuenta Móvil / transferencia</span><b id="payment-account"></b><p id="payment-instructions"></p><a class="small-action hidden" id="payment-public-link" target="_blank" rel="noopener">Abrir enlace de pago ↗</a><button class="small-action" id="copy-payment">Copiar cuenta</button><small id="payment-receipt-note">Envía el comprobante por WhatsApp.</small></div><div class="customer-profile"><div><b id="customer-profile-name">Inicia sesión para pedir</b><small id="customer-profile-note">La vitrina es pública; el pedido requiere una cuenta de esta tienda.</small></div><button class="small-action" type="button" id="edit-customer">Agregar mis datos</button><button class="small-action hidden" type="button" id="forget-customer">Borrar mis datos</button></div><p>Precios, stock y domicilio se confirman con la tienda.</p><button class="button button-lime full-button" id="send-order">Confirmar pedido por WhatsApp ↗</button></div>
+    <div class="cart-bottom"><div><span>Subtotal de productos</span><strong id="cart-total">$0</strong></div><div class="payment-block hidden" id="payment-block"><span id="payment-method-label">Cuenta Móvil / transferencia</span><b id="payment-account"></b><p id="payment-instructions"></p><img class="payment-qr hidden" id="payment-qr" alt="QR de transferencia de esta tienda"><a class="small-action hidden" id="payment-public-link" target="_blank" rel="noopener">Abrir enlace externo de pago ↗</a><button class="small-action" id="copy-payment">Copiar cuenta</button><small id="payment-receipt-note">Envía el comprobante por WhatsApp.</small></div><div class="customer-profile"><div><b id="customer-profile-name">Inicia sesión para pedir</b><small id="customer-profile-note">La vitrina es pública; el pedido requiere una cuenta de esta tienda.</small></div><button class="small-action" type="button" id="edit-customer">Agregar mis datos</button><button class="small-action hidden" type="button" id="forget-customer">Borrar mis datos</button></div><p>Precios, stock y domicilio se confirman con la tienda.</p><button class="button button-lime full-button" id="send-order">Confirmar pedido por WhatsApp ↗</button></div>
   </aside>
   <aside class="chat-widget" id="store-chat" aria-label="Consultas rápidas">
     <section class="chat-panel hidden" id="chat-panel">
@@ -149,7 +152,7 @@
       <div class="dialog-heading"><div class="quote-brand"><img class="brand-logo hidden" id="quote-store-logo" alt=""><span class="brand-mark" id="quote-store-mark">NTW</span><div><div class="eyebrow" data-store-slug></div><h2 id="quote-result-title">Cotización lista</h2><small data-store-name>Nico the World</small></div></div><button type="button" class="icon-button" data-close-quote aria-label="Cerrar">×</button></div>
       <div id="quote-result-content"></div>
     </div>
-    <div class="dialog-actions quote-actions"><button class="button button-outline" id="quote-copy" type="button">Copiar</button><button class="button button-outline" id="quote-print" type="button">Imprimir / PDF</button><a class="button button-lime" id="quote-whatsapp" href="#" target="_blank" rel="noopener">Enviar por WhatsApp ↗</a></div>
+    <div class="dialog-actions quote-actions"><button class="button button-outline hidden" id="quote-payment-retry" type="button">Reintentar pago Wompi</button><button class="button button-outline" id="quote-copy" type="button">Copiar</button><button class="button button-outline" id="quote-print" type="button">Imprimir / PDF</button><a class="button button-lime" id="quote-whatsapp" href="#" target="_blank" rel="noopener">Enviar por WhatsApp ↗</a></div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>

@@ -1628,6 +1628,12 @@ body.brand-texture-enabled::before {
 .payment-block #copy-payment { grid-column: 2; }
 .payment-block #payment-public-link { grid-column: 1; }
 .payment-block>small { overflow-wrap: anywhere; }
+.payment-block .payment-qr,
+.payment-block #payment-qr { grid-column: 1 / -1; width: min(220px, 100%); max-height: 220px; margin: 4px auto; object-fit: contain; border-radius: var(--radius-sm); background: #fff; }
+.store-wompi-credentials { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel2); }
+.store-wompi-credentials h3 { margin: 0 0 5px; font-size: 13px; }
+.store-wompi-credentials p { overflow-wrap: anywhere; }
+.store-wompi-credentials code { color: var(--brand-accent-text); font-size: 9px; }
 
 @media (max-width: 680px) {
   .welcome-dashboard { width: calc(100% - 28px); margin-top: 14px; grid-template-columns: 1fr; gap: 16px; }
@@ -1642,6 +1648,8 @@ body.brand-texture-enabled::before {
   .payment-block { gap: 7px; }
   .payment-block #payment-public-link,
   .payment-block #copy-payment { min-height: 34px; padding-inline: 8px; font-size: 9px; }
+  .store-wompi-credentials { grid-template-columns: 1fr; }
+  .store-wompi-credentials .span-two { grid-column: auto; }
 }
 .site-header {
   height: auto;

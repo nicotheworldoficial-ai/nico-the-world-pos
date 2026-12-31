@@ -50,10 +50,15 @@ function render(delivery) {
   const fulfillment = delivery.fulfillmentType === 'pickup'
     ? 'Recoger en tienda'
     : `Domicilio${delivery.zoneName ? ` · ${delivery.zoneName}` : ''}`;
-  const paymentStatus = delivery.paymentStatus === 'paid' ? 'Pagado'
+  const paymentStatus = ['paid', 'confirmed'].includes(delivery.paymentStatus) ? 'Pagado'
     : delivery.paymentStatus === 'cash_on_delivery' ? 'Contraentrega'
-      : 'En espera de pago';
-  $('#tracking-payment-status').textContent = `Pago: ${paymentStatus}${delivery.paymentMethod === 'transferencia' ? ' · Transferencia' : delivery.paymentMethod ? ' · Contra entrega' : ''}`;
+      : delivery.paymentStatus === 'not_required' ? 'Pago al recibir'
+        : 'En espera de pago';
+  const paymentMethod = delivery.paymentMethod === 'wompi' ? 'Wompi'
+    : delivery.paymentMethod === 'transferencia' ? 'Transferencia / QR'
+      : delivery.paymentMethod === 'contra_entrega' ? 'Contra entrega'
+        : '';
+  $('#tracking-payment-status').textContent = `Pago: ${paymentStatus}${paymentMethod ? ` · ${paymentMethod}` : ''}`;
   $('#tracking-details').innerHTML = `<p><span>Modalidad</span><b>${esc(fulfillment)}</b></p><p><span>Recogida</span><b>${esc(delivery.pickupLabel || 'Punto de recogida de la tienda')}</b></p><p><span>Domiciliario asignado</span><b>${esc(delivery.courierName || 'Aún sin asignar')}</b></p>${delivery.orderTotal ? `<p><span>Total de productos</span><b>${new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(delivery.orderTotal)}</b></p>` : ''}`;
   const eventLabels = {
     pendiente: 'Pedido recibido', asignado: 'Domiciliario asignado', aceptado: 'Pedido aceptado',

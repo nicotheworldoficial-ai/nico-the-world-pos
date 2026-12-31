@@ -1,8 +1,8 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261231r46';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261231r51';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261231r46';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
-import { loadStoreTheme } from './store-theme.js?v=20261228r12';
+import { loadStoreTheme } from './store-theme.js?v=20261231r51';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -992,26 +992,36 @@ function refreshWompiConfigurationStatus(config = currentData().config || {}) {
   const status = $('#wompi-config-status');
   if (!status) return;
   const provider = $('#settings-form [name="paymentProvider"]')?.value || 'manual';
+  const credentialsPanel = $('#store-wompi-credentials');
   const sequence = ++wompiConfigCheckSequence;
+  credentialsPanel?.classList.toggle('hidden', provider !== 'wompi');
   if (provider !== 'wompi') {
     status.textContent = provider === 'bold'
-      ? 'Se conserva la configuración heredada de Bold. No hay prueba de 14 días ni cobros recurrentes habilitados.'
-      : 'La transferencia / QR manual no depende de la pasarela virtual. La prueba de 14 días y el cobro recurrente no están habilitados.';
+      ? 'Bold abre un enlace externo; no recibe el total exacto del carrito ni confirma automáticamente el pago. La tienda debe verificarlo.'
+      : 'La transferencia / QR manual queda pendiente hasta que la tienda confirme el ingreso. La prueba gratis y el cobro recurrente no están habilitados.';
     status.classList.remove('warning');
     return;
   }
-  if (config.masterAccount !== true) {
-    status.textContent = 'Wompi está centralizado en la cuenta maestra. Este estado no revela ni valida credenciales desde una cuenta hija.';
+  if (!config.storeId || !state.token) {
+    status.textContent = 'Inicia sesión con un administrador de esta tienda para consultar su propia configuración Wompi.';
     status.classList.add('warning');
     return;
   }
-  status.textContent = 'Validando configuración segura del servidor…';
+  status.textContent = 'Validando la configuración de ventas de esta tienda…';
   status.classList.remove('warning');
-  postAction({ action: 'wompiConfigurationStatus', token: state.token })
+  postAction({
+    action: 'storePaymentConfigurationStatus',
+    token: state.token,
+    storeId: config.storeId
+  })
     .then(result => {
       if (sequence !== wompiConfigCheckSequence) return;
-      status.textContent = `${result.message} Métodos disponibles (QR, Nequi, Bancolombia o tarjeta) dependen de la habilitación en Wompi.`;
+      status.textContent = result.configured
+        ? 'Credenciales de checkout guardadas para esta tienda. Configura la URL de eventos y valida en modo de prueba antes de operar; NTW no ha realizado un cobro real.'
+        : 'Configura la clave pública, la firma de integridad y el secreto de eventos propios de esta tienda. No hay tokenización ni cobros recurrentes.';
       status.classList.toggle('warning', result.configured !== true);
+      const webhook = $('#store-wompi-webhook-url');
+      if (webhook) webhook.textContent = result.webhookUrl || 'No disponible';
     })
     .catch(error => {
       if (sequence !== wompiConfigCheckSequence) return;
@@ -1111,18 +1121,18 @@ function renderSettings() {
   form.elements.primaryColor.value = config.primaryColor || '#334155';
   form.elements.accentColor.value = config.accentColor || '#C8F169';
   form.elements.paymentProvider.value = config.paymentProvider || 'manual';
-  const legacyBoldOption = form.elements.paymentProvider.querySelector('option[value="bold"]');
-  if (legacyBoldOption) legacyBoldOption.hidden = config.paymentProvider !== 'bold';
   form.elements.paymentAccount.value = config.paymentAccount || '';
   form.elements.paymentInstructions.value = config.paymentInstructions || '';
+  form.elements.paymentQrUrl.value = config.paymentQrUrl || '';
+  form.elements.paymentManualEnabled.checked = config.paymentManualEnabled !== false;
   form.elements.paymentReceiptWhatsapp.checked = config.paymentReceiptWhatsapp !== false;
+  form.elements.paymentFeePercent.value = String(Number(config.paymentFeePercent) || 0);
+  form.elements.paymentFeeFixedCop.value = String(Number(config.paymentFeeFixedCop) || 0);
+  form.elements.paymentLink.value = config.paymentLink || '';
   const hasPro = config.plan === 'pro' || config.masterAccount === true;
   document.querySelectorAll('#settings-form [data-pro-feature]').forEach(label => {
     label.querySelectorAll('input,select,textarea,button').forEach(control => { control.disabled = !hasPro; });
     label.classList.toggle('feature-locked', !hasPro);
-  });
-  [...form.elements.paymentProvider.options].forEach(option => {
-    option.disabled = !hasPro && option.value !== 'manual' && option.value !== config.paymentProvider;
   });
   refreshWompiConfigurationStatus(config);
   renderPlanOverview();
@@ -2854,7 +2864,9 @@ function init() {
       settingsForm.classList.toggle('hidden', !['visual', 'payments'].includes(pane));
       const paymentFields = new Set([
         'paymentProvider', 'paymentAccount',
-        'paymentInstructions', 'paymentReceiptWhatsapp'
+        'paymentInstructions', 'paymentReceiptWhatsapp', 'paymentQrUrl',
+        'paymentManualEnabled', 'paymentFeePercent', 'paymentFeeFixedCop',
+        'paymentLink'
       ]);
       settingsForm.querySelectorAll(':scope > *').forEach(node => {
         if (!node.dataset.settingsContent) {
@@ -2878,6 +2890,40 @@ function init() {
   applySettingsPane('visual');
   $('#settings-form [name="paymentProvider"]')?.addEventListener('change', () => {
     refreshWompiConfigurationStatus(currentData().config || {});
+  });
+  $('#save-store-wompi-credentials')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const form = $('#settings-form');
+    const status = $('#wompi-config-status');
+    button.disabled = true;
+    if (status) status.textContent = 'Guardando credenciales privadas en Supabase Vault…';
+    try {
+      const config = currentData().config || {};
+      const result = await postAction({
+        action: 'configureStorePayment',
+        token: state.token,
+        storeId: config.storeId,
+        publicKey: form.elements.wompiPublicKey.value.trim(),
+        integritySecret: form.elements.wompiIntegritySecret.value,
+        webhookSecret: form.elements.wompiWebhookSecret.value
+      });
+      form.elements.wompiPublicKey.value = '';
+      form.elements.wompiIntegritySecret.value = '';
+      form.elements.wompiWebhookSecret.value = '';
+      const webhook = $('#store-wompi-webhook-url');
+      if (webhook) webhook.textContent = result.webhookUrl || 'No disponible';
+      if (status) {
+        status.textContent = 'Credenciales guardadas de forma segura para esta tienda. Configura la URL de eventos y valida en modo de prueba; no se ha realizado ningún cobro real.';
+        status.classList.remove('warning');
+      }
+    } catch (error) {
+      if (status) {
+        status.textContent = `No se pudo guardar la configuración Wompi de esta tienda: ${error.message}`;
+        status.classList.add('warning');
+      }
+    } finally {
+      button.disabled = false;
+    }
   });
   const applyCrmPane = pane => {
     document.querySelectorAll('.crm-subnav [data-crm-pane]').forEach(button => {
@@ -4943,6 +4989,9 @@ function init() {
     $('#settings-note').textContent = 'Guardando configuración…';
     await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
       const config = Object.fromEntries(new FormData(form).entries());
+      delete config.wompiPublicKey;
+      delete config.wompiIntegritySecret;
+      delete config.wompiWebhookSecret;
       config.publicHomeContentAvailable = currentData().config?.publicHomeContentAvailable !== false;
       config.dynamicHomeContentAvailable = currentData().config?.dynamicHomeContentAvailable === true;
       config.heroImageAvailable = currentData().config?.heroImageAvailable !== false;
@@ -5008,7 +5057,24 @@ function init() {
         sideMirror: form.elements.sideMirror.checked,
         bannerFixed: form.elements.bannerFixed.checked
       });
+      config.paymentAccount = String(config.paymentAccount || '').trim();
+      config.paymentInstructions = String(config.paymentInstructions || '').trim().slice(0, 500);
+      config.paymentQrUrl = String(config.paymentQrUrl || '').trim();
+      config.paymentLink = String(config.paymentLink || '').trim();
+      config.paymentManualEnabled = form.elements.paymentManualEnabled.checked;
       config.paymentReceiptWhatsapp = form.elements.paymentReceiptWhatsapp.checked;
+      config.paymentFeePercent = Number(config.paymentFeePercent || 0);
+      config.paymentFeeFixedCop = Number(config.paymentFeeFixedCop || 0);
+      if (!Number.isFinite(config.paymentFeePercent) || config.paymentFeePercent < 0 || config.paymentFeePercent > 20
+        || !Number.isFinite(config.paymentFeeFixedCop) || config.paymentFeeFixedCop < 0 || config.paymentFeeFixedCop > 100000) {
+        throw new Error('La comisión estimada debe estar entre 0 y 20% y el valor fijo entre $0 y $100.000 COP.');
+      }
+      if (config.paymentQrUrl && !/^https:\/\//i.test(config.paymentQrUrl)) {
+        throw new Error('La URL de la imagen QR debe comenzar por https://.');
+      }
+      if (config.paymentLink && !normalizePublicLink(config.paymentLink)) {
+        throw new Error('El enlace de Bold debe comenzar por https://.');
+      }
       if (currentData().config?.plan !== 'pro' && currentData().config?.masterAccount !== true) {
         config.headingFont = currentData().config.headingFont || 'sans';
         config.textureUrl = currentData().config.textureUrl || '';
@@ -5076,7 +5142,7 @@ function init() {
       const saveResult = await mutate({ action: 'saveConfig', config });
       await refreshData();
       const saved = currentData().config || {};
-      const verifiedFields = ['theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'requireCustomerDetails', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions'];
+      const verifiedFields = ['theme', 'seasonalMode', 'primaryColor', 'accentColor', 'catalogLayout', 'storeLayout', 'bannerTitle', 'bannerSubtitle', 'headingFont', 'textureUrl', 'requireCustomerDetails', 'currency', 'footer', 'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentQrUrl', 'paymentManualEnabled', 'paymentFeePercent', 'paymentFeeFixedCop', 'paymentLink'];
       const mismatchedField = verifiedFields.find(field => String(saved[field] || '') !== String(config[field] || ''));
       const presentationMismatch = JSON.stringify(saved.seasonalPresentation || {}) !== JSON.stringify(config.seasonalPresentation || {});
       const homeContentMismatch = saveResult.publicHomeContentSaved

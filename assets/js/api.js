@@ -618,7 +618,12 @@ function publicConfig(store) {
     paymentAccount: payment.account || '',
     paymentInstructions: payment.instructions || '',
     paymentReceiptWhatsapp: payment.receipt_whatsapp !== false,
-    paymentLink: normalizePublicLink(store.public_payment_link)
+    paymentLink: normalizePublicLink(store.public_payment_link),
+    paymentQrUrl: normalizePublicImageUrl(payment.qr_image_url),
+    paymentManualEnabled: payment.manual_enabled !== false,
+    paymentOnlineEnabled: payment.online_enabled === true,
+    paymentFeePercent: Number(payment.online_fee_percent) || 0,
+    paymentFeeFixedCop: Number(payment.online_fee_fixed_cop) || 0
   };
 }
 
@@ -634,6 +639,10 @@ async function supabasePublicData(tenantSlug) {
     method: 'POST',
     body: { p_store_slug: slug }
   });
+  const paymentRows = await supabaseRequest('rpc/get_public_store_payment_settings', {
+    method: 'POST',
+    body: { p_store_slug: slug }
+  });
   let upcomingRows = [];
   try {
     upcomingRows = await supabaseRequest('rpc/get_public_upcoming_items', {
@@ -645,6 +654,23 @@ async function supabasePublicData(tenantSlug) {
   }
   const commercial = Array.isArray(commercialRows) ? commercialRows[0] : commercialRows;
   if (!commercial) throw new Error('No se pudo cargar la configuración comercial pública.');
+  const paymentSettings = Array.isArray(paymentRows) ? paymentRows[0] : paymentRows;
+  if (!paymentSettings) throw new Error('No se pudo cargar la configuración de cobro de la tienda.');
+  const publicStore = {
+    ...first,
+    payment_provider: paymentSettings.payment_provider || 'manual',
+    public_payment_link: paymentSettings.payment_link || null,
+    payment_config: {
+      account: paymentSettings.payment_account || '',
+      instructions: paymentSettings.payment_instructions || '',
+      receipt_whatsapp: paymentSettings.payment_receipt_whatsapp !== false,
+      qr_image_url: paymentSettings.payment_qr_url || '',
+      manual_enabled: paymentSettings.payment_manual_enabled !== false,
+      online_enabled: paymentSettings.payment_online_enabled === true,
+      online_fee_percent: paymentSettings.payment_fee_percent || 0,
+      online_fee_fixed_cop: paymentSettings.payment_fee_fixed_cop || 0
+    }
+  };
   const casePrices = commercial.case_prices && typeof commercial.case_prices === 'object'
     ? commercial.case_prices
     : {};
@@ -696,7 +722,7 @@ async function supabasePublicData(tenantSlug) {
       expectedDate: row.expected_date || '', locationLabel: row.location_label || ''
     })),
     config: {
-      ...publicConfig(first),
+      ...publicConfig(publicStore),
       allowRetailSales: commercial.allow_retail_sales === true,
       allowWholesaleBoxes: commercial.allow_wholesale_boxes === true,
       showWholesaleInStorefront: commercial.show_wholesale_in_storefront === true,
@@ -1121,6 +1147,10 @@ async function supabaseAdminData(token) {
     paymentAccount: parsePaymentConfig(store.payment_config).account || '',
     paymentInstructions: parsePaymentConfig(store.payment_config).instructions || '',
     paymentReceiptWhatsapp: parsePaymentConfig(store.payment_config).receipt_whatsapp !== false,
+    paymentQrUrl: normalizePublicImageUrl(parsePaymentConfig(store.payment_config).qr_image_url),
+    paymentManualEnabled: parsePaymentConfig(store.payment_config).manual_enabled !== false,
+    paymentFeePercent: Number(parsePaymentConfig(store.payment_config).online_fee_percent) || 0,
+    paymentFeeFixedCop: Number(parsePaymentConfig(store.payment_config).online_fee_fixed_cop) || 0,
     paymentLink: normalizePublicLink(store.public_payment_link),
     catalogPublicPublished: store.catalog_public_published !== false,
     allowRetailSales: store.allow_retail_sales !== false,
@@ -1510,6 +1540,47 @@ async function supabaseUploadPromotionMedia(token, storeId, media) {
 }
 
 async function supabasePostAction(payload) {
+  if (payload.action === 'configureStorePayment' || payload.action === 'storePaymentConfigurationStatus') {
+    if (!payload.token) throw new Error('Inicia sesión como administrador de la tienda para configurar pagos.');
+    const response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/configure-store-payment`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${payload.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload.action === 'configureStorePayment'
+        ? {
+            action: 'save',
+            storeId: payload.storeId,
+            publicKey: payload.publicKey,
+            integritySecret: payload.integritySecret,
+            webhookSecret: payload.webhookSecret
+          }
+        : { action: 'status', storeId: payload.storeId })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'No se pudo configurar la pasarela de esta tienda.');
+    return data;
+  }
+  if (payload.action === 'createStoreWompiCheckout') {
+    if (!payload.token) throw new Error('Inicia sesión para pagar este pedido.');
+    const response = await fetch(`${SUPABASE_CONFIG.url}/functions/v1/create-store-wompi-checkout`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${payload.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        trackingCode: payload.trackingCode,
+        redirectUrl: payload.redirectUrl
+      })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'No se pudo abrir el checkout Wompi de esta tienda.');
+    return data;
+  }
   if (payload.action === 'createWompiCheckout') {
     const headers = {
       apikey: SUPABASE_CONFIG.anonKey,
@@ -1703,7 +1774,7 @@ async function supabasePostAction(payload) {
       promo_id: item.promoId || null,
       promo_tier_index: item.promoTierIndex == null ? null : Number(item.promoTierIndex)
     })) : [];
-    const response = await supabaseRequest('rpc/create_public_delivery_v2', {
+    const response = await supabaseRequest('rpc/create_public_delivery_v3', {
       method: 'POST',
       token: payload.token,
       body: {
@@ -1977,7 +2048,11 @@ async function supabasePostAction(payload) {
         payment_config: {
           account: config.paymentAccount || '',
           instructions: config.paymentInstructions || '',
-          receipt_whatsapp: config.paymentReceiptWhatsapp !== false
+          receipt_whatsapp: config.paymentReceiptWhatsapp !== false,
+          qr_image_url: normalizePublicImageUrl(config.paymentQrUrl) || '',
+          manual_enabled: config.paymentManualEnabled !== false,
+          online_fee_percent: Number(config.paymentFeePercent) || 0,
+          online_fee_fixed_cop: Number(config.paymentFeeFixedCop) || 0
         },
         onboarding_complete: true
       };
@@ -2746,6 +2821,24 @@ async function supabasePostAction(payload) {
     }
     case 'saveConfig': {
       const config = payload.config || {};
+      const paymentProvider = String(config.paymentProvider || 'manual');
+      const paymentFeePercent = config.paymentFeePercent == null || config.paymentFeePercent === ''
+        ? 0
+        : Number(config.paymentFeePercent);
+      const paymentFeeFixedCop = config.paymentFeeFixedCop == null || config.paymentFeeFixedCop === ''
+        ? 0
+        : Number(config.paymentFeeFixedCop);
+      const qrImageUrl = String(config.paymentQrUrl || '').trim();
+      if (!['manual', 'manual_qr', 'wompi', 'bold'].includes(paymentProvider)) {
+        throw new Error('Elige un medio de cobro compatible.');
+      }
+      if (!Number.isFinite(paymentFeePercent) || paymentFeePercent < 0 || paymentFeePercent > 20
+        || !Number.isFinite(paymentFeeFixedCop) || paymentFeeFixedCop < 0 || paymentFeeFixedCop > 100000) {
+        throw new Error('La comisión estimada debe estar entre 0 y 20% y el valor fijo entre $0 y $100.000 COP.');
+      }
+      if (qrImageUrl && !/^https:\/\//i.test(qrImageUrl)) {
+        throw new Error('La URL de la imagen QR debe comenzar por https://.');
+      }
       const registrationShowcaseRequested = config.publicHomeContent
         && typeof config.publicHomeContent === 'object'
         && Object.hasOwn(config.publicHomeContent, 'registrationShowcase');
@@ -2773,12 +2866,16 @@ async function supabasePostAction(payload) {
         primary_color: config.primaryColor || '#111310',
         accent_color: config.accentColor || '#c8f169',
         footer: config.footer || '',
-        payment_provider: config.paymentProvider || 'manual',
+        payment_provider: paymentProvider,
         public_payment_link: normalizePublicLink(config.paymentLink) || null,
         payment_config: {
           account: config.paymentAccount || '',
           instructions: config.paymentInstructions || '',
-          receipt_whatsapp: config.paymentReceiptWhatsapp !== false
+          receipt_whatsapp: config.paymentReceiptWhatsapp !== false,
+          qr_image_url: normalizePublicImageUrl(qrImageUrl) || '',
+          manual_enabled: config.paymentManualEnabled !== false,
+          online_fee_percent: paymentFeePercent,
+          online_fee_fixed_cop: paymentFeeFixedCop
         },
         onboarding_complete: true
       };

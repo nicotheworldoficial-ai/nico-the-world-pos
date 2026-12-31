@@ -1,5 +1,5 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261231r46';
-import { initAudienceUI } from './audience.js?v=20261231r46';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20261231r51';
+import { initAudienceUI } from './audience.js?v=20261231r51';
 import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r9';
 
 const $ = selector => document.querySelector(selector);
@@ -10,6 +10,7 @@ let customerProfile = { name: '', phone: '' };
 let pendingQuote = false;
 let pendingPromotion = null;
 let lastQuoteText = '';
+let pendingStorePaymentTrackingCode = '';
 let quoteReference = '';
 let products = [];
 let promotions = [];
@@ -23,7 +24,7 @@ let customerLocationMarker;
 const customerLocationWatches = new Map();
 const customerLocationSendAt = new Map();
 const customerLocationTokens = new Map();
-let config = { storeId: '', slug: 'nico-the-world', storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentLink: '', paymentProvider: 'manual', paymentReceiptWhatsapp: true, requireCustomerDetails: false };
+let config = { storeId: '', slug: 'nico-the-world', storeName: 'Nico the World', initials: 'NTW', whatsapp: '', currency: 'COP', paymentAccount: '', paymentInstructions: '', paymentLink: '', paymentProvider: 'manual', paymentReceiptWhatsapp: true, paymentManualEnabled: true, paymentOnlineEnabled: false, paymentFeePercent: 0, paymentFeeFixedCop: 0, paymentQrUrl: '', requireCustomerDetails: false };
 let formatter = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 
 function esc(value = '') {
@@ -525,6 +526,7 @@ function updateDeliveryFields() {
     const sendOrder = $('#send-order');
     if (sendOrder) sendOrder.disabled = !cartRows().length;
     updateCustomerLocationMode();
+    renderPayment();
     return;
   }
   let zone = deliveryZones.find(item => item.id === $('#delivery-zone').value);
@@ -555,6 +557,7 @@ function updateDeliveryFields() {
   const sendOrder = $('#send-order');
   if (sendOrder) sendOrder.disabled = excluded || (!cartRows().length);
   updateCustomerLocationMode();
+  renderPayment();
 }
 function locationMode() {
   return document.querySelector('[name="customer-location-mode"]:checked')?.value || 'manual';
@@ -883,6 +886,7 @@ function renderCart() {
   }).join('') : '<div class="cart-empty">Tu carrito está vacío.<br>Añade productos para preparar tu pedido.</div>';
   updateDeliveryFields();
   $('#send-order').disabled = !orderAuthorization.allowed || !rows.length;
+  renderPayment();
 }
 function setSaleType(type) {
   if (type === 'Detal' && config.allowRetailSales === false) type = 'Mayorista';
@@ -925,21 +929,89 @@ function phoneUrl(message) {
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 function renderPayment() {
+  const methodSelect = $('#order-payment-method');
+  const wompiOption = methodSelect.querySelector('option[value="wompi"]');
+  const transferOption = methodSelect.querySelector('option[value="transferencia"]');
+  const paymentLink = config.paymentProvider === 'bold' ? normalizePublicLink(config.paymentLink) : '';
+  const onlineEnabled = config.paymentProvider === 'wompi' && config.paymentOnlineEnabled === true;
+  const manualEnabled = config.paymentManualEnabled !== false || Boolean(paymentLink);
+  wompiOption.hidden = !onlineEnabled;
+  wompiOption.disabled = !onlineEnabled;
+  transferOption.hidden = !manualEnabled;
+  transferOption.disabled = !manualEnabled;
+  if (methodSelect.value === 'wompi' && !onlineEnabled || methodSelect.value === 'transferencia' && !manualEnabled) {
+    methodSelect.value = manualEnabled ? 'transferencia' : 'contra_entrega';
+  }
+
   const block = $('#payment-block');
   const account = config.paymentAccount || '';
-  const paymentLink = config.paymentProvider === 'bold' ? normalizePublicLink(config.paymentLink) : '';
-  const transferSelected = $('#order-payment-method').value === 'transferencia';
-  block.classList.toggle('hidden', !(transferSelected && (account || paymentLink)));
-  $('#payment-method-label').textContent = paymentLink ? 'Enlace de pago · Bold' : 'Cuenta Móvil / transferencia';
+  const qrUrl = normalizePublicImageUrl(config.paymentQrUrl);
+  const transferSelected = methodSelect.value === 'transferencia';
+  const onlineSelected = methodSelect.value === 'wompi';
+  block.classList.toggle('hidden', !(transferSelected && (account || paymentLink || qrUrl)));
+  $('#payment-method-label').textContent = paymentLink ? 'Enlace externo · Bold (verificación manual)' : 'Cuenta Móvil / transferencia';
   $('#payment-account').textContent = account;
   $('#payment-account').classList.toggle('hidden', !account);
   $('#payment-instructions').textContent = config.paymentInstructions || '';
+  const qr = $('#payment-qr');
+  qr.classList.toggle('hidden', !(transferSelected && qrUrl));
+  if (qrUrl && qr.src !== qrUrl) {
+    qr.src = qrUrl;
+    qr.onerror = () => qr.classList.add('hidden');
+  } else if (!qrUrl) {
+    qr.removeAttribute('src');
+  }
   $('#payment-public-link').href = paymentLink || '#';
   $('#payment-public-link').classList.toggle('hidden', !paymentLink);
   $('#copy-payment').classList.toggle('hidden', !account);
-  $('#payment-receipt-note').textContent = config.paymentReceiptWhatsapp
-    ? 'Envía el comprobante por WhatsApp.'
-    : 'Confirma el pago con la tienda.';
+  $('#payment-receipt-note').textContent = paymentLink
+    ? 'Este enlace externo no confirma el pago ni fija el total; la tienda debe verificar el ingreso.'
+    : config.paymentReceiptWhatsapp
+      ? 'El pedido queda pendiente hasta que la tienda confirme el ingreso; envía el comprobante por WhatsApp.'
+      : 'El pedido queda pendiente hasta que la tienda confirme el ingreso.';
+
+  const rows = cartRows();
+  const saleType = $('#sale-type').value;
+  const productsTotal = rows.reduce((sum, item) =>
+    sum + activePrice(item.product, saleType, item.unitsPerPack) * item.quantity, 0);
+  const deliveryFee = Number($('#delivery-fee').textContent.replace(/\D/g, '')) || 0;
+  const feePercent = Number(config.paymentFeePercent) || 0;
+  const fixedFee = Number(config.paymentFeeFixedCop) || 0;
+  const gatewayFee = Math.round((productsTotal + deliveryFee) * feePercent / 100) + fixedFee;
+  const gatewayTotal = productsTotal + deliveryFee + gatewayFee;
+  $('#payment-gateway-fee-row').classList.toggle('hidden', !onlineSelected);
+  $('#payment-total-row').classList.toggle('hidden', !onlineSelected);
+  $('#payment-online-note').classList.toggle('hidden', !onlineSelected);
+  $('#payment-gateway-fee').textContent = money(gatewayFee);
+  $('#payment-total').textContent = money(gatewayTotal);
+  $('#send-order').textContent = onlineSelected
+    ? 'Continuar al checkout seguro →'
+    : 'Confirmar pedido por WhatsApp ↗';
+}
+async function retryStoreWompiPayment() {
+  const trackingCode = pendingStorePaymentTrackingCode;
+  if (!trackingCode) return;
+  const button = $('#quote-payment-retry');
+  const note = $('#quote-payment-error');
+  button.disabled = true;
+  if (note) note.textContent = 'Validando el pedido y preparando el checkout seguro…';
+  try {
+    const redirectUrl = new URL('seguimiento/', location.href);
+    redirectUrl.searchParams.set('tienda', config.slug);
+    redirectUrl.searchParams.set('codigo', trackingCode);
+    const checkout = await postAction({
+      action: 'createStoreWompiCheckout',
+      token: orderToken(),
+      trackingCode,
+      redirectUrl: redirectUrl.href
+    });
+    if (!checkout.checkoutUrl) throw new Error('Wompi no devolvió un enlace de checkout.');
+    location.assign(checkout.checkoutUrl);
+  } catch (error) {
+    if (note) note.textContent = `No se pudo abrir el pago: ${error.message}. El pedido sigue pendiente y no se ha cobrado.`;
+  } finally {
+    button.disabled = false;
+  }
 }
 async function sendOrder() {
   const access = await refreshOrderAccess();
@@ -1010,7 +1082,9 @@ async function createQuote() {
     const quoteItems = Array.isArray(delivery.quote_items) ? delivery.quote_items : [];
     const total = Number(delivery.order_total) || 0;
     const estimatedFee = Number(delivery.estimated_fee) || 0;
-    const paymentMethod = delivery.payment_method === 'contra_entrega' ? 'Contra entrega' : 'Transferencia';
+    const paymentMethod = delivery.payment_method === 'contra_entrega' ? 'Contra entrega'
+      : delivery.payment_method === 'wompi' ? 'Checkout virtual Wompi'
+        : 'Transferencia / QR';
     const fulfillment = delivery.fulfillment_type === 'pickup'
       ? 'Recoger en tienda · $0'
       : `Domicilio · ${delivery.zone_name || zone?.name || 'Zona seleccionada'} · tarifa estimada ${money(estimatedFee)}`;
@@ -1021,9 +1095,9 @@ async function createQuote() {
       `• ${item.sku} | ${item.name} | ${item.variant} | ${item.pack_label || 'Unidad'}${item.pack_count > 1 ? ` × ${item.pack_count}` : ''} | Cant: ${item.quantity} | Subtotal: ${money(item.subtotal)}`
     );
     const payment = delivery.payment_method === 'transferencia' && config.paymentAccount
-      ? `\n\nTRANSFERENCIA: ${config.paymentAccount}${config.paymentInstructions ? `\n${config.paymentInstructions}` : ''}${config.paymentReceiptWhatsapp ? '\nEnviaré el comprobante por este WhatsApp.' : ''}`
+      ? `\n\nTRANSFERENCIA: ${config.paymentAccount}${config.paymentInstructions ? `\n${config.paymentInstructions}` : ''}${config.paymentReceiptWhatsapp ? '\nEnviaré el comprobante por este WhatsApp.' : ''}\nPedido pendiente hasta la verificación de la tienda.`
       : delivery.payment_method === 'transferencia' && config.paymentProvider === 'bold' && config.paymentLink
-        ? `\n\nENLACE DE PAGO BOLD: ${normalizePublicLink(config.paymentLink)}`
+        ? `\n\nENLACE EXTERNO BOLD (requiere verificación manual): ${normalizePublicLink(config.paymentLink)}`
       : '';
     const trackingUrl = new URL('seguimiento/', new URL('./', location.href));
     trackingUrl.searchParams.set('codigo', delivery.tracking_code);
@@ -1032,8 +1106,38 @@ async function createQuote() {
       ? `https://maps.google.com/?q=${customerLocation.lat},${customerLocation.lng}`
       : '';
     const collectionTotal = total + estimatedFee;
-    lastQuoteText = `Pedido ${delivery.quote_number} · ${config.storeName}\nTienda: ${config.slug}\n${customerLine}${delivery.notes ? `\nNota: ${delivery.notes}` : ''}\nCompra: ${type === 'Mayorista' ? 'Mayorista' : 'Detal'}\n\n${lines.join('\n')}\n\nTOTAL PRODUCTOS: ${money(total)}\nEntrega: ${fulfillment}\nPago: ${paymentMethod}${delivery.payment_method === 'contra_entrega' ? `\nValor estimado a cobrar: ${money(collectionTotal)}` : ''}${mapUrl ? `\nUbicación: ${mapUrl}` : ''}\nSeguimiento: ${trackingUrl.href}${payment}\nPrecio, disponibilidad y tarifa sujetos a confirmación.`;
-    $('#quote-result-content').innerHTML = `<p class="quote-number">${esc(delivery.quote_number)} · ${esc(config.slug)}</p><p>${esc(customerLine)}</p>${delivery.notes ? `<p class="quote-reference">${esc(delivery.notes)}</p>` : ''}<p class="quote-sale-type">${type === 'Mayorista' ? 'Precio mayorista' : 'Precio al detal'} · ${esc(fulfillment)}</p><div class="quote-items">${quoteItems.map(item => `<div><span>${Number(item.quantity)} × ${esc(item.name)}<small>${esc(item.sku)} · ${esc(item.variant)}</small></span><b>${money(item.subtotal)}</b></div>`).join('')}</div><p class="quote-total"><span>Total productos</span><b>${money(total)}</b></p>    <p>Pago: ${esc(paymentMethod)}${delivery.payment_method === 'contra_entrega' ? ` · Estimado a cobrar ${money(collectionTotal)}` : ''}</p>${mapUrl ? `<p><a href="${esc(mapUrl)}" target="_blank" rel="noopener">Abrir ubicación en Google Maps ↗</a></p>` : ''}<p>Código de seguimiento: <b>${esc(delivery.tracking_code)}</b><br><a href="${esc(trackingUrl.href)}" target="_blank" rel="noopener">Consultar seguimiento ↗</a></p>${delivery.payment_method === 'transferencia' && config.paymentAccount ? `<div class="payment-block"><span>Cuenta Móvil / transferencia</span><b>${esc(config.paymentAccount)}</b><p>${esc(config.paymentInstructions)}</p></div>` : delivery.payment_method === 'transferencia' && config.paymentProvider === 'bold' && config.paymentLink ? `<div class="payment-block"><span>Enlace de pago · Bold</span><p><a href="${esc(normalizePublicLink(config.paymentLink))}" target="_blank" rel="noopener">Abrir pago seguro ↗</a></p></div>` : ''}`;
+    let paymentCheckoutError = '';
+    pendingStorePaymentTrackingCode = delivery.payment_method === 'wompi' ? delivery.tracking_code : '';
+    if (delivery.payment_method === 'wompi') {
+      try {
+        const redirectUrl = new URL('seguimiento/', location.href);
+        redirectUrl.searchParams.set('tienda', config.slug);
+        redirectUrl.searchParams.set('codigo', delivery.tracking_code);
+        const checkout = await postAction({
+          action: 'createStoreWompiCheckout',
+          token: orderToken(),
+          trackingCode: delivery.tracking_code,
+          redirectUrl: redirectUrl.href
+        });
+        if (!checkout.checkoutUrl) throw new Error('Wompi no devolvió un enlace de checkout.');
+        location.assign(checkout.checkoutUrl);
+        return;
+      } catch (error) {
+        paymentCheckoutError = error.message || 'No se pudo abrir el checkout Wompi.';
+      }
+    }
+    const gatewayFee = Math.round((total + estimatedFee) * (Number(config.paymentFeePercent) || 0) / 100)
+      + (Number(config.paymentFeeFixedCop) || 0);
+    const gatewayTotal = total + estimatedFee + gatewayFee;
+    const paymentCheckoutNote = delivery.payment_method === 'wompi'
+      ? `<div class="payment-block"><span>Checkout de ventas · Wompi</span><p id="quote-payment-error">${esc(paymentCheckoutError ? `No se pudo abrir el pago: ${paymentCheckoutError}. El pedido sigue pendiente y no se ha cobrado.` : 'El pedido espera el checkout seguro de esta tienda.')}</p><p>Subtotal ${money(total)} · entrega ${money(estimatedFee)} · tarifa estimada ${money(gatewayFee)} · total estimado ${money(gatewayTotal)}.</p><small>El pedido permanece pendiente hasta la confirmación firmada de Wompi.</small></div>`
+      : delivery.payment_method === 'transferencia' && (config.paymentAccount || config.paymentQrUrl)
+        ? `<div class="payment-block"><span>Transferencia / QR manual</span><b>${esc(config.paymentAccount || '')}</b><p>${esc(config.paymentInstructions || '')}</p>${config.paymentQrUrl ? `<img class="payment-qr" src="${esc(normalizePublicImageUrl(config.paymentQrUrl))}" alt="QR de transferencia de esta tienda">` : ''}<small>El pedido queda pendiente hasta que la tienda confirme el ingreso.</small></div>`
+        : delivery.payment_method === 'transferencia' && config.paymentProvider === 'bold' && config.paymentLink
+          ? `<div class="payment-block"><span>Enlace externo · Bold</span><p><a href="${esc(normalizePublicLink(config.paymentLink))}" target="_blank" rel="noopener">Abrir enlace externo ↗</a></p><small>El total no se envía al enlace y el pago requiere verificación manual.</small></div>`
+          : '';
+    lastQuoteText = `Pedido ${delivery.quote_number} · ${config.storeName}\nTienda: ${config.slug}\n${customerLine}${delivery.notes ? `\nNota: ${delivery.notes}` : ''}\nCompra: ${type === 'Mayorista' ? 'Mayorista' : 'Detal'}\n\n${lines.join('\n')}\n\nTOTAL PRODUCTOS: ${money(total)}\nEntrega: ${fulfillment}\nPago: ${paymentMethod}${delivery.payment_method === 'wompi' ? `\nTarifa estimada: ${money(gatewayFee)}\nTotal estimado a pagar: ${money(gatewayTotal)}` : ''}${delivery.payment_method === 'contra_entrega' ? `\nValor estimado a cobrar: ${money(collectionTotal)}` : ''}${mapUrl ? `\nUbicación: ${mapUrl}` : ''}\nSeguimiento: ${trackingUrl.href}${payment}${paymentCheckoutError ? `\nNo se pudo abrir Wompi: ${paymentCheckoutError}\nEl pedido sigue pendiente y no se ha cobrado.` : ''}\nPrecio, disponibilidad y tarifa sujetos a confirmación.`;
+    $('#quote-result-content').innerHTML = `<p class="quote-number">${esc(delivery.quote_number)} · ${esc(config.slug)}</p><p>${esc(customerLine)}</p>${delivery.notes ? `<p class="quote-reference">${esc(delivery.notes)}</p>` : ''}<p class="quote-sale-type">${type === 'Mayorista' ? 'Precio mayorista' : 'Precio al detal'} · ${esc(fulfillment)}</p><div class="quote-items">${quoteItems.map(item => `<div><span>${Number(item.quantity)} × ${esc(item.name)}<small>${esc(item.sku)} · ${esc(item.variant)}</small></span><b>${money(item.subtotal)}</b></div>`).join('')}</div><p class="quote-total"><span>Total productos</span><b>${money(total)}</b></p><p>Pago: ${esc(paymentMethod)}${delivery.payment_method === 'contra_entrega' ? ` · Estimado a cobrar ${money(collectionTotal)}` : ''}</p>${delivery.payment_method === 'wompi' ? `<p class="quote-total"><span>Comisión estimada</span><b>${money(gatewayFee)}</b></p><p class="quote-total"><span>Total estimado a pagar</span><b>${money(gatewayTotal)}</b></p>` : ''}${mapUrl ? `<p><a href="${esc(mapUrl)}" target="_blank" rel="noopener">Abrir ubicación en Google Maps ↗</a></p>` : ''}<p>Código de seguimiento: <b>${esc(delivery.tracking_code)}</b><br><a href="${esc(trackingUrl.href)}" target="_blank" rel="noopener">Consultar seguimiento ↗</a></p>${paymentCheckoutNote}`;
     $('[data-store-slug]').textContent = `TIENDA · ${config.slug}`;
     const logo = $('#quote-store-logo');
     const mark = $('#quote-store-mark');
@@ -1056,6 +1160,7 @@ async function createQuote() {
     const whatsappUrl = phoneUrl(lastQuoteText);
     $('#quote-whatsapp').href = whatsappUrl || '#';
     $('#quote-whatsapp').setAttribute('aria-disabled', String(!whatsappUrl));
+    $('#quote-payment-retry').classList.toggle('hidden', !paymentCheckoutError);
     toggleDrawer(false);
     $('#quote-result-dialog').showModal();
     quoteReference = '';
@@ -1424,6 +1529,7 @@ function init() {
       toast('No se pudo copiar. Selecciona el texto de la cotización.');
     }
   });
+  $('#quote-payment-retry').addEventListener('click', retryStoreWompiPayment);
   $('#quote-print').addEventListener('click', () => window.print());
   $('#quote-whatsapp').addEventListener('click', event => {
     if (event.currentTarget.getAttribute('aria-disabled') === 'true') {
