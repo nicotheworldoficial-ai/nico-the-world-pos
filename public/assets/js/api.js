@@ -107,7 +107,7 @@ async function supabaseStoreContext(token) {
   if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
   const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
-  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings', 'allow_retail_sales', 'allow_wholesale_boxes', 'show_wholesale_in_storefront', 'plan_status', 'requested_plan', 'billing_cycle', 'trial_ends_at', 'current_period_end', 'grace_until', 'subscription_payment_provider', 'ecosystem_status', 'active', 'payment_provider_ref', 'subscription_updated_at', 'tax_id_type', 'tax_id', 'main_address'];
+  const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings', 'allow_retail_sales', 'allow_wholesale_boxes', 'show_wholesale_in_storefront', 'plan_status', 'requested_plan', 'billing_cycle', 'trial_ends_at', 'current_period_end', 'grace_until', 'subscription_payment_provider', 'ecosystem_status', 'active', 'payment_provider_ref', 'subscription_updated_at', 'was_pro', 'tax_id_type', 'tax_id', 'main_address'];
   const missingStoreFields = new Set();
   let stores;
   while (true) {
@@ -828,11 +828,16 @@ async function supabaseAdminData(token) {
   const canManageSuppliers = ['owner', 'admin'].includes(context.membership.role);
   const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
   const canManageFinance = ['owner', 'admin'].includes(context.membership.role);
-  const isMasterAccount = String(context.user.email || '').toLowerCase() === 'nicotheworldoficial@gmail.com';
+  const isMasterAccount = context.isRoot === true
+    && String(context.user.email || '').trim().toLowerCase() === 'nicotheworldoficial@gmail.com';
   let membershipError = '';
+  let membershipReportsError = '';
+  let membershipEventsError = '';
+  let reportStatusesError = '';
   let ecosystemError = '';
+  let registeredCompanyError = '';
   let supplierQuoteSnapshotsReady = true;
-  const [products, sales, saleItems, customers, payments, movements, cashSessions, cashMovements, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, membershipRows, purchaseRelationships, ecosystemNotifications, expenses, purchases, team, locations, transfers, transferItems, upcomingItems, locationMovements, supplierMappings, supplierQuoteSnapshots] = await Promise.all([
+  const [products, sales, saleItems, customers, payments, movements, cashSessions, cashMovements, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, ecosystems, registeredCompanies, membershipRows, membershipReports, membershipEvents, reportStatuses, purchaseRelationships, ecosystemNotifications, expenses, purchases, team, locations, transfers, transferItems, upcomingItems, locationMovements, supplierMappings, supplierQuoteSnapshots] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
     supabaseRequest(`sales?select=*&store_id=eq.${storeId}&order=created_at.desc`, { token }),
     supabaseRequest(`sale_items?select=*&store_id=eq.${storeId}&order=id.asc`, { token }),
@@ -865,9 +870,6 @@ async function supabaseAdminData(token) {
     canManageSuppliers
       ? supabaseRequest(`store_suppliers?select=id,name,contact_name,phone,email,notes,active,created_at&store_id=eq.${storeId}&order=name.asc`, { token })
       : Promise.resolve([]),
-    isMasterAccount
-      ? supabaseRequest('rpc/get_platform_store_plans', { method: 'POST', token, body: {} })
-      : Promise.resolve([]),
     canManageSuppliers
       ? supabaseRequest('rpc/get_ecosystem_registration_queue', { method: 'POST', token, body: {} }).catch(error => {
           if (!isMissingFunctionError(error, 'get_ecosystem_registration_queue')) {
@@ -882,6 +884,13 @@ async function supabaseAdminData(token) {
           });
         })
       : Promise.resolve([]),
+    canManageSuppliers
+        ? supabaseRequest('rpc/get_store_registered_companies', { method: 'POST', token, body: {} }).catch(error => {
+            registeredCompanyError = error.message || String(error);
+            console.error('No se pudieron cargar las empresas registradas en esta tienda:', error);
+            return [];
+          })
+        : Promise.resolve([]),
     isMasterAccount
       ? supabaseRequest('rpc/get_master_memberships', { method: 'POST', token, body: {} }).catch(error => {
           membershipError = error.message || String(error);
@@ -889,6 +898,27 @@ async function supabaseAdminData(token) {
           if (isMissingFunctionError(error, 'get_master_memberships')) {
             membershipError = 'La RPC get_master_memberships aún no está disponible. Aplica la migración maestra de CRM.';
           }
+          return [];
+        })
+      : Promise.resolve([]),
+    isMasterAccount
+      ? supabaseRequest('rpc/get_master_pro_reports', { method: 'POST', token, body: {} }).catch(error => {
+          membershipReportsError = error.message || String(error);
+          console.error('No se pudieron cargar los reportes Pro:', error);
+          return [];
+        })
+      : Promise.resolve([]),
+    isMasterAccount
+      ? supabaseRequest('rpc/get_master_subscription_events', { method: 'POST', token, body: {} }).catch(error => {
+          membershipEventsError = error.message || String(error);
+          console.error('No se pudo cargar el historial de membresías Pro:', error);
+          return [];
+        })
+      : Promise.resolve([]),
+    !isMasterAccount && canManageSuppliers
+      ? supabaseRequest('rpc/get_store_pro_report_statuses', { method: 'POST', token, body: {} }).catch(error => {
+          reportStatusesError = error.message || String(error);
+          console.error('No se pudo consultar el estado de reportes Pro enviados:', error);
           return [];
         })
       : Promise.resolve([]),
@@ -1180,7 +1210,9 @@ async function supabaseAdminData(token) {
     currentPeriodEnd: store.current_period_end || '',
     graceUntil: store.grace_until || '',
     paymentProviderRef: store.payment_provider_ref || '',
+    subscriptionPaymentProvider: store.subscription_payment_provider || '',
     subscriptionUpdatedAt: store.subscription_updated_at || '',
+    wasPro: store.was_pro === true,
     masterAccount: isMasterAccount
   };
 
@@ -1302,12 +1334,6 @@ async function supabaseAdminData(token) {
       active: row.active === true,
       createdAt: row.created_at
     })),
-    platformPlans: (platformPlans || []).map(row => ({
-      storeId: row.store_id,
-      slug: row.store_slug,
-      plan: row.plan === 'pro' && new Date(row.plan_expires_at) > new Date() ? 'pro' : 'standard',
-      planExpiresAt: row.plan_expires_at || ''
-    })),
     ecosystems: (ecosystems || []).map(row => ({
       storeId: row.store_id,
       slug: row.store_slug,
@@ -1336,6 +1362,25 @@ async function supabaseAdminData(token) {
       ecosystemStatus: row.ecosystem_status || '',
       activeUntil: row.active_until || ''
     })),
+    registeredCompanies: (registeredCompanies || []).map(row => ({
+      storeId: row.store_id,
+      slug: row.store_slug,
+      name: row.store_name || '',
+      sourceStoreId: row.registration_source_store_id || '',
+      sourceStoreSlug: row.registration_source_store_slug || '',
+      ownerEmail: row.owner_email || '',
+      status: row.ecosystem_status || '',
+      plan: row.plan || 'standard',
+      planStatus: row.plan_status || '',
+      requestedPlan: row.requested_plan || '',
+      billingCycle: row.billing_cycle || '',
+      planExpiresAt: row.plan_expires_at || '',
+      wasPro: row.was_pro === true,
+      reportStatus: reportStatusesError
+        ? 'no disponible'
+        : (reportStatuses || []).find(report => report.store_id === row.store_id)?.status || '',
+      createdAt: row.created_at || ''
+    })),
     memberships: (membershipRows || []).map(row => ({
       storeId: row.store_id,
       companyName: row.company_name || '',
@@ -1351,7 +1396,39 @@ async function supabaseAdminData(token) {
       paymentProvider: row.payment_provider || '',
       paymentReference: row.payment_reference || '',
       paymentStatus: row.payment_status || '',
-      voucherStatus: row.voucher_status || ''
+      voucherStatus: row.voucher_status || '',
+      ecosystemStatus: row.ecosystem_status || ''
+    })),
+    membershipReports: (membershipReports || []).map(row => ({
+      id: row.report_id,
+      storeId: row.store_id,
+      storeSlug: row.store_slug || '',
+      companyName: row.company_name || '',
+      ownerEmail: row.owner_email || '',
+      originStoreSlug: row.origin_store_slug || '',
+      requestedAction: row.requested_action || '',
+      reason: row.reason || '',
+      planStatus: row.plan_status || '',
+      billingCycle: row.billing_cycle || '',
+      status: row.status || '',
+      createdAt: row.created_at || ''
+    })),
+    membershipEvents: (membershipEvents || []).map(row => ({
+      storeId: row.store_id,
+      companyName: row.company_name || '',
+      ownerEmail: row.owner_email || '',
+      eventType: row.event_type || '',
+      status: row.status || '',
+      billingCycle: row.billing_cycle || '',
+      paymentProvider: row.payment_provider || '',
+      paymentReference: row.payment_reference || '',
+      amountCop: Number(row.amount_cop) || 0,
+      occurredAt: row.occurred_at || '',
+      actorEmail: row.actor_email || ''
+    })),
+    proReportStatuses: (reportStatuses || []).map(row => ({
+      storeId: row.store_id,
+      status: row.status || ''
     })),
     purchaseRelationships: (purchaseRelationships || []).map(row => ({
       id: row.relationship_id,
@@ -1466,7 +1543,11 @@ async function supabaseAdminData(token) {
     permissions: Array.isArray(staffProfile?.permissions) ? staffProfile.permissions : [],
     crmErrors: {
       memberships: membershipError,
-      ecosystems: ecosystemError
+      membershipReports: membershipReportsError,
+      membershipEvents: membershipEventsError,
+      reportStatuses: reportStatusesError,
+      ecosystems: ecosystemError,
+      registeredCompanies: registeredCompanyError
     },
     demo: false
   };
@@ -1504,6 +1585,7 @@ async function supabaseUploadImage(token, storeId, image) {
     throw new Error('No se pudo validar la tienda para subir el medio. Inicia sesión nuevamente.');
   }
   const safeName = file.name.replace(/[^a-zA-Z0-9_.-]/g, '-');
+  const registrationAsset = image.kind === 'pro-payment-qr' || image.kind.startsWith('registration-');
   const folder = image.kind === 'logo'
     ? 'logos'
     : image.kind === 'texture'
@@ -1514,9 +1596,13 @@ async function supabaseUploadImage(token, storeId, image) {
           ? 'season-banner'
           : image.kind === 'season-side'
             ? 'season-side'
+            : registrationAsset
+              ? 'registration'
             : 'products';
   const path = `${storeId}/${folder}/${Date.now()}-${safeName}`;
-  const bucket = ['hero', 'season-banner', 'season-side'].includes(image.kind) ? 'store-media' : 'product-images';
+  const bucket = registrationAsset || ['hero', 'season-banner', 'season-side'].includes(image.kind)
+    ? 'store-media'
+    : 'product-images';
   const response = await fetch(`${SUPABASE_CONFIG.url}/storage/v1/object/${bucket}/${path}`, {
     method: 'POST',
     headers: {
@@ -1642,7 +1728,7 @@ async function supabasePostAction(payload) {
     const subscription = await supabaseAccountSubscriptionState(payload.token, context);
     return {
       accountType: context.account_type,
-      isRoot: context.is_root === true,
+      isRoot: context.isRoot === true,
       storeId: context.active_store_id || '',
       storeSlug: context.active_store_slug || '',
       email: user.email || '',
@@ -1660,7 +1746,7 @@ async function supabasePostAction(payload) {
     });
     const context = Array.isArray(contexts) ? contexts[0] : contexts;
     if (!context) throw new Error('No se pudo resolver el contexto de la cuenta.');
-    if (context.is_root === true) return { allowed: false, authenticated: true, isRoot: true, buyerStoreId: '' };
+    if (context.isRoot === true) return { allowed: false, authenticated: true, isRoot: true, buyerStoreId: '' };
     const saleType = payload.saleType === 'Mayorista' ? 'Mayorista' : 'Detal';
     const result = await supabaseRequest('rpc/can_place_order', {
       method: 'POST',
@@ -1681,44 +1767,31 @@ async function supabasePostAction(payload) {
 
   if (payload.action === 'setEcosystemStatus') {
     if (!payload.token) throw new Error('Inicia sesión para continuar.');
-    if (payload.status === 'active') {
-      if (context.isRoot !== true) {
-        await supabaseRequest('rpc/set_store_ecosystem_status', {
-          method: 'POST',
-          token: payload.token,
-          body: { p_store_id: payload.storeId, p_status: 'active', p_reason: '' }
-        });
-        return { updated: true };
+    await supabaseRequest('rpc/set_store_ecosystem_status', {
+      method: 'POST',
+      token: payload.token,
+      body: {
+        p_store_id: payload.storeId,
+        p_status: payload.status,
+        p_reason: String(payload.reason || '').slice(0, 1000)
       }
-      const stores = await supabaseRequest(`stores?id=eq.${payload.storeId}&select=id,requested_plan,plan,was_pro,billing_cycle`, {
-        token: payload.token
-      });
-      const store = Array.isArray(stores) ? stores[0] : stores;
-      if (!store) throw new Error('No se encontró el negocio que se quiere activar.');
-      const hasProMembership = store.plan === 'pro'
-        || store.requested_plan === 'pro'
-        || store.was_pro === true;
-      await supabaseRequest('rpc/approve_business_registration', {
-        method: 'POST',
-        token: payload.token,
-        body: {
-          p_store_id: payload.storeId,
-          p_plan: hasProMembership ? 'pro' : 'standard',
-          p_billing_cycle: store.billing_cycle || null
-        }
-      });
-    } else {
-      await supabaseRequest('rpc/set_store_ecosystem_status', {
-        method: 'POST',
-        token: payload.token,
-        body: {
-          p_store_id: payload.storeId,
-          p_status: payload.status,
-          p_reason: String(payload.reason || '').slice(0, 1000)
-        }
-      });
-    }
+    });
     return { updated: true };
+  }
+  if (payload.action === 'reportProAccount') {
+    if (!payload.token) throw new Error('Inicia sesión para reportar a la cuenta padre.');
+    const rows = await supabaseRequest('rpc/submit_store_pro_report', {
+      method: 'POST',
+      token: payload.token,
+      body: {
+        p_store_id: payload.storeId,
+        p_requested_action: payload.requestedAction,
+        p_reason: payload.reason
+      }
+    });
+    const report = Array.isArray(rows) ? rows[0] : rows;
+    if (!report?.report_id || !report?.status) throw new Error('Supabase no confirmó el reporte a la cuenta padre.');
+    return { submitted: true, status: report.status };
   }
 
   if (payload.action === 'setPurchaseRelationshipStatus') {
@@ -1869,7 +1942,7 @@ async function supabasePostAction(payload) {
         token: session.access_token,
         email: session.user?.email || payload.email,
         accountType: 'business',
-        isRoot: context.is_root === true,
+        isRoot: context.isRoot === true,
         storeSlug: context.active_store_slug || '',
         ...subscription
       };
@@ -2128,7 +2201,7 @@ async function supabasePostAction(payload) {
   const storeId = context.store.id;
   switch (payload.action) {
     case 'setMembershipStatus': {
-      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'nicotheworldoficial@gmail.com') {
+      if (!context.isRoot || String(context.user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com') {
         throw new Error('Solo la cuenta padre puede cambiar membresías.');
       }
       const rows = await supabaseRequest('rpc/set_master_membership_status', {
@@ -2139,8 +2212,47 @@ async function supabasePostAction(payload) {
       if (!Array.isArray(rows) || rows.length !== 1) throw new Error('No se pudo actualizar la membresía.');
       return { updated: true, membership: rows[0] };
     }
+    case 'startProMembershipRequest': {
+      if (context.isRoot || String(context.user.email || '').trim().toLowerCase() === 'nicotheworldoficial@gmail.com') {
+        throw new Error('La cuenta padre no solicita una membresía Pro para sí misma.');
+      }
+      const rows = await supabaseRequest('rpc/start_store_pro_membership_request', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_billing_cycle: payload.billingCycle,
+          p_payment_provider: payload.paymentProvider,
+          p_payment_reference: payload.paymentReference || ''
+        }
+      });
+      const request = Array.isArray(rows) ? rows[0] : rows;
+      if (!request?.store_id || !request?.plan_status) throw new Error('Supabase no confirmó la solicitud de membresía Pro.');
+      return {
+        storeId: request.store_id,
+        planStatus: request.plan_status,
+        paymentProvider: request.payment_provider,
+        billingCycle: request.billing_cycle
+      };
+    }
+    case 'setProReportStatus': {
+      if (!context.isRoot || String(context.user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com') {
+        throw new Error('Solo la cuenta padre puede gestionar reportes Pro.');
+      }
+      const rows = await supabaseRequest('rpc/set_master_pro_report_status', {
+        method: 'POST',
+        token: payload.token,
+        body: {
+          p_report_id: payload.reportId,
+          p_status: payload.status,
+          p_resolution_note: payload.resolutionNote || ''
+        }
+      });
+      const report = Array.isArray(rows) ? rows[0] : rows;
+      if (!report?.report_id || !report?.status) throw new Error('Supabase no confirmó el cambio de estado del reporte.');
+      return { updated: true, status: report.status };
+    }
     case 'reviewRegistrationVoucher': {
-      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'nicotheworldoficial@gmail.com') {
+      if (!context.isRoot || String(context.user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com') {
         throw new Error('Solo la cuenta padre puede revisar comprobantes de registro.');
       }
       const rows = await supabaseRequest('rpc/review_subscription_registration_voucher', {
@@ -2153,7 +2265,7 @@ async function supabasePostAction(payload) {
       return { updated: true, voucherId: voucher.voucher_id, status: voucher.status };
     }
     case 'getRegistrationVouchers': {
-      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'nicotheworldoficial@gmail.com') {
+      if (!context.isRoot || String(context.user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com') {
         throw new Error('Solo la cuenta padre puede consultar comprobantes de registro.');
       }
       const rows = await supabaseRequest('subscription_registration_vouchers?select=*&order=created_at.desc', {
@@ -2190,20 +2302,6 @@ async function supabasePostAction(payload) {
         };
       }));
       return { vouchers };
-    }
-    case 'setStorePlan': {
-      const plan = payload.plan === 'pro' ? 'pro' : 'standard';
-      const expiresAt = plan === 'pro' ? payload.planExpiresAt : null;
-      await supabaseRequest('rpc/set_store_plan', {
-        method: 'POST',
-        token: payload.token,
-        body: {
-          p_store_id: payload.storeId,
-          p_plan: plan,
-          p_plan_expires_at: expiresAt
-        }
-      });
-      return { updated: true, plan, planExpiresAt: expiresAt };
     }
     case 'saveSupplier': {
       const supplier = payload.supplier || {};
@@ -2804,7 +2902,7 @@ async function supabasePostAction(payload) {
       } : null;
     }
     case 'saveRegistrationShowcase': {
-      if (context.is_root !== true
+      if (context.isRoot !== true
         || String(context.user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com'
         || context.store.slug !== 'nico-the-world') {
         throw new Error('Solo la cuenta padre Nico the World puede modificar las imágenes de registro.');
@@ -2868,7 +2966,7 @@ async function supabasePostAction(payload) {
         && (Object.hasOwn(config.publicHomeContent, 'proPaymentQr')
           || Object.hasOwn(config.publicHomeContent, 'proPaymentInstructions'));
       if ((registrationShowcaseRequested || proQrRequested)
-        && (context.is_root !== true
+        && (context.isRoot !== true
           || String(context.user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com'
           || context.store.slug !== 'nico-the-world')) {
         throw new Error('Solo la cuenta padre puede modificar las imágenes exclusivas de registro.');

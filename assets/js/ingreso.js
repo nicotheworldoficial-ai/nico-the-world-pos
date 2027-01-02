@@ -1,12 +1,17 @@
 import { initAudienceUI } from './audience.js?v=20270101r53';
 import { loadStoreTheme } from './store-theme.js?v=20270101r53';
-import { getPublicData } from './api.js?v=20270101r53';
+import { getPublicData } from './api.js?v=20270103r54';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
-const themeReady = loadStoreTheme(storeSlug).catch(() => {});
-const publicDataReady = getPublicData(storeSlug).then(data => {
-  const publicContent = data?.config?.publicHomeContent || {};
+const themeReady = loadStoreTheme(storeSlug).catch(error => {
+  console.error('No se pudo cargar el tema público de la tienda:', error);
+});
+const publicDataReady = getPublicData(storeSlug).then(async data => {
+  const registrationData = storeSlug.toLowerCase() === 'nico-the-world'
+    ? data
+    : await getPublicData('nico-the-world');
+  const publicContent = registrationData?.config?.publicHomeContent || {};
   const showcase = publicContent.registrationShowcase || {};
   const qr = publicContent.proPaymentQr || '';
   const instructions = publicContent.proPaymentInstructions || '';
@@ -42,7 +47,9 @@ const publicDataReady = getPublicData(storeSlug).then(data => {
       });
     }
   }
-}).catch(() => {});
+}).catch(error => {
+  console.error('No se pudo cargar el contenido público y las imágenes del registro:', error);
+});
 const audienceUI = initAudienceUI({
   storeSlug,
   adminHref: new URL('../admin/', location.href).href,

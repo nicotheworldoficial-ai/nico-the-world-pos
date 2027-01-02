@@ -527,6 +527,8 @@ html body.admin-page::after { display:none!important;content:none!important;back
 .admin-main { max-width: 1500px; padding: 30px 24px 64px; }
 .admin-layout { grid-template-columns: 238px minmax(0, 1fr); gap: 24px; align-items: start; }
 .admin-sidebar {
+  display: grid;
+  gap: 3px;
   top: 20px;
   padding: 12px;
   border: 1px solid var(--line);
@@ -535,8 +537,29 @@ html body.admin-page::after { display:none!important;content:none!important;back
   box-shadow: var(--shadow-sm);
 }
 .admin-sidebar>.eyebrow { padding: 8px 10px 12px; }
+.admin-nav-group { min-width: 0; margin: 2px 0; }
+.admin-nav-group>summary {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px;
+  border-radius: 9px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  list-style: none;
+}
+.admin-nav-group>summary::-webkit-details-marker { display: none; }
+.admin-nav-group>summary::after { content: '+'; color: var(--brand-primary); font: 14px var(--mono); }
+.admin-nav-group[open]>summary::after { content: '−'; }
+.admin-nav-group>summary:hover,
+.admin-nav-group>summary:focus-visible { background: var(--panel2); color: var(--brand-primary); }
+.admin-nav-items { display: grid; gap: 2px; padding: 2px 0 5px 7px; }
 .admin-tab {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 11px;
   margin: 3px 0;
@@ -545,6 +568,7 @@ html body.admin-page::after { display:none!important;content:none!important;back
   color: #526078;
   font-size: 12px;
   font-weight: 600;
+  text-align: left;
 }
 .admin-tab:hover { background: #F5F7FA; color: var(--brand-primary); }
 .admin-tab.active { background: color-mix(in srgb, var(--brand-primary) 9%, white); color: var(--brand-primary); }
@@ -693,11 +717,12 @@ html body.admin-page::after { display:none!important;content:none!important;back
 @media (max-width: 980px) {
   .admin-page .age-banner { margin-top:64px; }
   .admin-page .admin-main { padding-top:24px; }
-  .admin-page .admin-sidebar { top:110px; max-height:calc(100dvh - 126px); }
+  .admin-page .admin-sidebar { top:110px; max-height:calc(100dvh - 126px); overflow-y:auto; }
   .admin-layout { display: block; }
-  .admin-sidebar { position: sticky; top:76px; z-index:8; display:flex; gap:4px; overflow-x:auto; margin-bottom:16px; padding:8px; }
+  .admin-sidebar { z-index:8; grid-template-columns:minmax(0,1fr); gap:3px; margin-bottom:16px; padding:8px; }
   .admin-sidebar>.eyebrow { display: none; }
-  .admin-tab { flex: 0 0 auto; width: auto; margin: 0; }
+  .admin-tab { flex: 0 0 auto; margin: 0; }
+  .admin-nav-group { width:100%; }
   .admin-main { padding-inline: 20px; }
   .channel-link-card { grid-template-columns: minmax(0, 1fr); }
   .channel-actions { justify-content: flex-start; }
@@ -785,28 +810,25 @@ html body.admin-page::after { display:none!important;content:none!important;back
   .catalog-prices { grid-column: 2; text-align: left; }
   .catalog-prices strong { display: inline; margin-right: 8px; font-size: 11px; }
   .catalog-prices span { display: inline; font-size: 8px; }
-  .admin-main { padding: 16px 12px calc(96px + env(safe-area-inset-bottom)); }
+  .admin-main { padding: 16px 12px calc(64px + env(safe-area-inset-bottom)); }
   .admin-sidebar {
-    position: fixed;
-    top: auto;
-    right: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom));
-    left: 8px;
+    position: sticky;
+    top: 110px;
+    right: auto;
+    bottom: auto;
+    left: auto;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 2px;
-    margin: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    width: 100%;
+    max-height: calc(100dvh - 124px);
+    margin: 0 0 14px;
     padding: 7px 5px;
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    background: rgb(255 255 255 / 96%);
-    box-shadow: 0 12px 34px rgb(23 32 51 / 18%);
-    overflow: visible;
-    backdrop-filter: blur(16px);
+    overflow-y: auto;
   }
-  .admin-tab { min-width: 0; min-height: 48px; justify-content: center; padding: 5px 2px; }
-  .admin-tab>span:not(.nav-number) { display: none; }
-  .admin-tab::after { content: attr(data-short); color: inherit; font-size: 8px; font-weight: 700; line-height: 1.1; }
+  .admin-tab { min-width: 0; min-height: 40px; justify-content: flex-start; padding: 8px 10px; }
+  .admin-tab>span:not(.nav-number) { display: inline; }
+  .admin-nav-group>summary { min-height: 40px; }
   .nav-number { display: none; }
   .admin-section>.section-heading { align-items: center; gap: 8px; }
   .admin-section>.section-heading h1 { font-size: 25px; }

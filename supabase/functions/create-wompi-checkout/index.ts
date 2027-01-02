@@ -18,6 +18,23 @@ async function sha256(text: string) {
   return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+function isAllowedMembershipReturnUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:'
+      && !url.username
+      && !url.password
+      && (
+        (url.origin === 'https://nico-the-world-pos.vercel.app'
+          && ['/ingreso', '/ingreso/'].includes(url.pathname))
+        || (url.origin === 'https://nicotheworldoficial-ai.github.io'
+          && ['/nico-the-world-pos/ingreso', '/nico-the-world-pos/ingreso/'].includes(url.pathname))
+      );
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
@@ -110,7 +127,7 @@ Deno.serve(async req => {
   const currency = 'COP';
   const integrity = await sha256(`${reference}${amountInCents}${currency}${integritySecret}`);
   const redirectUrl = String(payload.redirectUrl || '').trim();
-  if (!redirectUrl || !/^https?:\/\//i.test(redirectUrl)) {
+  if (!redirectUrl || !isAllowedMembershipReturnUrl(redirectUrl)) {
     return json({ error: 'URL de retorno inválida.' }, 400);
   }
 

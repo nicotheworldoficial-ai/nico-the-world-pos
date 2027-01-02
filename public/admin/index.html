@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20270101r55">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20270103r58">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20270101r56"></script>
+  <script type="module" src="../assets/js/admin.js?v=20270103r58"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -89,16 +89,27 @@
     <div class="admin-layout hidden" id="admin-layout">
       <nav class="admin-sidebar" aria-label="Navegación principal del panel">
         <div class="eyebrow">GESTIÓN</div>
-        <button class="admin-tab active" data-tab="dashboard" data-short="Inicio" aria-label="Resumen" aria-controls="tab-dashboard" aria-pressed="true"><span class="nav-number">01</span><span>Resumen</span></button>
-        <button class="admin-tab" data-tab="pos" data-short="Vender" aria-label="Punto de Venta" aria-controls="tab-pos" aria-pressed="false"><span class="nav-number">02</span><span>Punto de Venta</span></button>
-        <button class="admin-tab" data-tab="inventory" data-short="Stock" aria-label="Inventario" aria-controls="tab-inventory" aria-pressed="false"><span class="nav-number">03</span><span>Inventario</span></button>
-        <button class="admin-tab" data-tab="suppliers" data-short="Proveedores" aria-label="Proveedores" aria-controls="tab-suppliers" aria-pressed="false"><span class="nav-number">04</span><span>Proveedores</span></button>
-        <button class="admin-tab" data-tab="credit" data-short="Clientes" aria-label="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false"><span class="nav-number">05</span><span>Clientes / CRM</span></button>
-        <button class="admin-tab" data-tab="deliveries" data-short="Domicilios" aria-label="Domicilios" aria-controls="tab-deliveries" aria-pressed="false"><span class="nav-number">07</span><span>Domicilios</span></button>
-        <button class="admin-tab" data-tab="finances" data-short="Finanzas" aria-label="Finanzas y Gastos" aria-controls="tab-finances" aria-pressed="false"><span class="nav-number">10</span><span>Finanzas y Gastos</span></button>
-        <button class="admin-tab" data-tab="team" data-short="Equipo" aria-label="Equipo y Usuarios" aria-controls="tab-team" aria-pressed="false"><span class="nav-number">11</span><span>Equipo / Usuarios</span></button>
-        <button class="admin-tab" data-tab="settings" data-short="Canales" aria-label="Canales y Configuración" aria-controls="tab-settings" aria-pressed="false"><span class="nav-number">12</span><span>Catálogo y Configuración</span></button>
-        <button class="admin-tab upgrade-pro-button hidden" id="upgrade-pro-button" type="button" data-open-tab="settings" aria-label="Pásate a Pro"><span class="nav-number">PRO</span><span>Pásate a Pro</span></button>
+        <button class="admin-tab active" data-tab="dashboard" data-short="Resumen" aria-controls="tab-dashboard" aria-pressed="true">Resumen</button>
+        <details class="admin-nav-group" open>
+          <summary>Utilidades</summary>
+          <div class="admin-nav-items">
+            <button class="admin-tab admin-nav-item" data-tab="pos" data-short="Punto de Venta" aria-controls="tab-pos" aria-pressed="false">Punto de Venta</button>
+            <button class="admin-tab admin-nav-item" data-tab="inventory" data-short="Inventario" aria-controls="tab-inventory" aria-pressed="false">Inventario</button>
+            <button class="admin-tab admin-nav-item" data-tab="suppliers" data-short="Proveedores" aria-controls="tab-suppliers" aria-pressed="false">Proveedores</button>
+            <button class="admin-tab admin-nav-item" data-tab="deliveries" data-short="Domicilios" aria-controls="tab-deliveries" aria-pressed="false">Domicilios</button>
+          </div>
+        </details>
+        <details class="admin-nav-group" open>
+          <summary>Datos</summary>
+          <div class="admin-nav-items">
+            <button class="admin-tab admin-nav-item" data-tab="credit" data-short="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false">Clientes / CRM</button>
+            <button class="admin-tab admin-nav-item" data-tab="finances" data-short="Finanzas" aria-controls="tab-finances" aria-pressed="false">Finanzas y Gastos</button>
+            <button class="admin-tab admin-nav-item" data-tab="team" data-short="Equipo" aria-controls="tab-team" aria-pressed="false">Equipo / Usuarios</button>
+            <button class="admin-tab admin-nav-item" data-tab="catalog" data-short="Catálogo" aria-controls="tab-catalog" aria-pressed="false">Catálogo</button>
+          </div>
+        </details>
+        <button class="admin-tab" data-tab="settings" data-short="Configuración" aria-controls="tab-settings" aria-pressed="false">Configuración</button>
+        <button class="admin-tab upgrade-pro-button hidden" id="upgrade-pro-button" type="button" data-open-tab="settings" data-settings-pane="interface" aria-label="Pásate a Pro"><span>Pásate a Pro</span></button>
       </nav>
       <div class="admin-content">
         <div class="admin-tab-loading hidden" id="admin-tab-loading" role="status" aria-live="polite"><span></span><b>Cargando vista…</b></div>
@@ -204,7 +215,7 @@
         </section>
         <section class="admin-section" id="tab-pos">
           <div class="section-heading"><div><div class="eyebrow">REGISTRO DE VENTAS</div><h1>Punto de Venta<span class="lime-period">.</span></h1></div></div>
-          <div class="pos-subnav" role="tablist" aria-label="Secciones de Punto de Venta"><button class="active" type="button" data-pos-view="sale">Venta</button><button type="button" data-pos-view="cash">Caja y cierres</button><button type="button" data-pos-view="printing">Impresión y mensajes</button></div>
+          <div class="pos-subnav" role="tablist" aria-label="Secciones de Punto de Venta"><button class="active" type="button" data-pos-view="sale">Venta</button><button type="button" data-pos-view="cash">Caja y cierres</button></div>
           <form class="pos-workspace" id="pos-form">
             <header class="panel-card pos-statusbar">
               <div class="pos-session">
@@ -264,10 +275,10 @@
           <nav class="settings-tabs crm-subnav" aria-label="Secciones de CRM">
             <button type="button" class="active" data-crm-pane="customers">Clientes</button>
             <button type="button" data-crm-pane="companies">Empresas registradas</button>
-            <button type="button" data-crm-pane="memberships" id="crm-memberships-tab" class="hidden">Membresías</button>
+            <button type="button" data-crm-pane="memberships" id="crm-memberships-tab" class="hidden">Membresías / Empresas Pro</button>
+            <button type="button" data-crm-pane="reports" id="crm-reports-tab" class="hidden">Reportes Pro</button>
             <button type="button" data-crm-pane="ecosystem">Tiendas hijas</button>
             <button type="button" data-crm-pane="relationships">Vínculos mayoristas</button>
-            <button type="button" data-crm-pane="registration">Registro</button>
           </nav>
           <div data-crm-pane="customers" class="crm-pane">
             <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Tipo</th><th>Cliente</th><th>Teléfono</th><th>Cupo</th><th>Saldo</th><th>Fecha límite</th><th>Acciones</th></tr></thead><tbody id="credit-rows"></tbody></table></div>
@@ -277,15 +288,27 @@
           </div>
           <div data-crm-pane="companies" class="crm-pane hidden">
             <section class="panel-card">
-              <div class="panel-title"><div><div class="eyebrow">ALTA DE NEGOCIOS</div><h2>Empresas registradas</h2></div></div>
+              <div class="panel-title"><div><div class="eyebrow">REGISTROS DE ESTE ENLACE</div><h2>Empresas registradas</h2><p class="form-note">Solo muestra empresas registradas desde el enlace de esta tienda; los clientes y registros de otras tiendas permanecen aislados.</p></div></div>
               <p class="form-note" id="registered-company-error" role="alert" aria-live="polite"></p>
+              <p class="form-note" id="registered-company-report-status" role="status" aria-live="polite"></p>
               <div class="ecosystem-store-list" id="registered-company-list"></div>
             </section>
           </div>
           <div data-crm-pane="memberships" class="crm-pane hidden">
             <section class="panel-card">
-              <div class="panel-title"><div><div class="eyebrow">EXCLUSIVO CUENTA PADRE</div><h2>Membresías Pro</h2></div></div>
-              <div class="table-scroll"><table class="data-table"><thead><tr><th>Empresa</th><th>Correo</th><th>Estado</th><th>Vence</th><th>Acciones</th></tr></thead><tbody id="membership-rows"></tbody></table></div>
+              <div class="panel-title"><div><div class="eyebrow">EXCLUSIVO CUENTA PADRE</div><h2>Membresías / Empresas Pro</h2><p class="form-note">La cuenta padre solo recibe los datos de cuenta y pago necesarios para gestionar beneficios Pro; no accede al CRM privado de las tiendas hijas.</p></div></div>
+              <p class="form-note" id="membership-error" role="alert" aria-live="polite"></p>
+              <div class="table-scroll"><table class="data-table"><thead><tr><th>Empresa</th><th>Correo</th><th>Plan / ciclo</th><th>Pago</th><th>Comprobante</th><th>Vence</th><th>Acciones Pro</th></tr></thead><tbody id="membership-rows"></tbody></table></div>
+              <div class="panel-title"><div><div class="eyebrow">TRAZABILIDAD PRO</div><h3>Pagos y activaciones</h3></div></div>
+              <p class="form-note" id="membership-event-error" role="alert" aria-live="polite"></p>
+              <div class="table-scroll"><table class="data-table"><thead><tr><th>Fecha</th><th>Empresa / correo</th><th>Evento</th><th>Estado</th><th>Ciclo / valor</th><th>Referencia / medio</th><th>Actor</th></tr></thead><tbody id="membership-event-rows"></tbody></table></div>
+            </section>
+          </div>
+          <div data-crm-pane="reports" class="crm-pane hidden">
+            <section class="panel-card">
+              <div class="panel-title"><div><div class="eyebrow">EXCLUSIVO CUENTA PADRE</div><h2>Reportes de cuentas Pro</h2><p class="form-note">Solo contiene información mínima de la empresa y la solicitud; no incluye clientes, ventas ni CRM privado.</p></div></div>
+              <p class="form-note" id="membership-report-error" role="alert" aria-live="polite"></p>
+              <div class="ecosystem-store-list" id="membership-report-list" aria-live="polite"></div>
             </section>
           </div>
           <div data-crm-pane="ecosystem" class="crm-pane hidden">
@@ -303,7 +326,6 @@
               <div class="ecosystem-store-list" id="purchase-relationship-list" aria-live="polite"></div>
             </section>
           </div>
-          <div data-crm-pane="registration" class="crm-pane hidden" id="crm-registration-pane"></div>
         </section>
         <section class="admin-section" id="tab-promotions">
           <div class="section-heading"><div><div class="eyebrow">DIFUSIÓN SEPARADA DEL CATÁLOGO</div><h1>Promociones<span class="lime-period">.</span></h1></div></div>
@@ -454,15 +476,10 @@
           <p class="form-note">Los usuarios se muestran por tienda. Los domicilios tienen su propia cuenta y no se registran como miembros de negocio.</p>
           <div class="panel-card table-scroll"><table class="data-table"><thead><tr><th>Correo</th><th>Rol</th><th>Desde</th><th>Acciones</th></tr></thead><tbody id="team-rows"></tbody></table></div>
         </section>
-        <section class="admin-section" id="tab-settings">
-          <div class="section-heading"><div><div class="eyebrow">PUBLICA TU NEGOCIO Y AJUSTA TU MARCA</div><h1>Canales y Configuración<span class="lime-period">.</span></h1></div></div>
-          <nav class="settings-tabs" aria-label="Secciones de configuración">
-            <button type="button" class="active" data-settings-pane="visual">Visual</button>
-            <button type="button" data-settings-pane="catalog">Catálogo</button>
-            <button type="button" data-settings-pane="payments">Pagos / Wompi</button>
-            <button type="button" data-settings-pane="plans">Planes</button>
-          </nav>
-          <section class="panel-card channel-panel" id="channel-links" data-settings-pane="catalog" aria-labelledby="channel-title">
+        <section class="admin-section" id="tab-catalog">
+          <div class="section-heading"><div><div class="eyebrow">VENTA PÚBLICA DE ESTA TIENDA</div><h1>Catálogo<span class="lime-period">.</span></h1></div></div>
+          <p class="form-note">Administra la publicación y comparte los enlaces de la tienda y el catálogo de productos.</p>
+          <section class="panel-card channel-panel" id="channel-links" aria-labelledby="channel-title">
             <div class="panel-title"><div><div class="eyebrow">TU TIENDA EN LÍNEA</div><h2 id="channel-title">Canales públicos</h2></div><span class="channel-slug" id="channel-slug"></span></div>
             <p class="form-note">Enlaces directos generados con el identificador de esta tienda.</p>
             <div class="catalog-publication"><label class="check-label"><input id="catalog-public-published" type="checkbox" checked> Publicar catálogo público</label><span class="form-note" id="catalog-public-status" role="status"></span></div>
@@ -478,7 +495,15 @@
               <article class="channel-link-card"><div><span class="channel-kind">CATÁLOGO</span><strong>Precios y disponibilidad</strong><code id="catalog-url"></code></div><div class="channel-actions"><button class="small-action" type="button" data-copy-channel="catalog">Copiar enlace</button><a class="small-action" id="catalog-preview" target="_blank" rel="noopener">Abrir vista previa ↗</a><button class="small-action" type="button" data-share-channel="catalog">WhatsApp ↗</button></div></article>
             </div>
           </section>
-          <section class="panel-card receipt-settings-panel" data-settings-pane="catalog" aria-labelledby="receipt-settings-title">
+        </section>
+        <section class="admin-section" id="tab-settings">
+          <div class="section-heading"><div><div class="eyebrow">PREFERENCIAS DE ESTA TIENDA</div><h1>Configuración<span class="lime-period">.</span></h1></div></div>
+          <nav class="settings-tabs" aria-label="Secciones de configuración">
+            <button type="button" class="active" data-settings-pane="visual">Imagen / Estilo</button>
+            <button type="button" data-settings-pane="interface">Interfaz</button>
+            <button type="button" data-settings-pane="payments">Medios de pago</button>
+          </nav>
+          <section class="panel-card receipt-settings-panel" data-settings-pane="interface" aria-labelledby="receipt-settings-title">
             <div class="panel-title"><div><div class="eyebrow">IMPRESIÓN Y MENSAJES</div><h2 id="receipt-settings-title">Mi Recibo</h2></div></div>
             <form class="form-grid" id="receipt-settings-form">
               <label>Encabezado<input name="header" maxlength="160" placeholder="Nico The World"></label>
@@ -490,34 +515,32 @@
               <button class="button button-lime span-two" type="submit">Guardar recibo</button>
             </form>
           </section>
-          <section class="panel-card" data-settings-pane="catalog" aria-labelledby="upcoming-items-title"><div class="panel-title"><div><div class="eyebrow">NO VENDE NI DESCUENTA STOCK</div><h2 id="upcoming-items-title">Próximos ingresos</h2></div></div><form id="upcoming-item-form" class="settings-form"><input type="hidden" name="id"><label>Nombre<input name="name" maxlength="160" required></label><label>Marca<input name="brand" maxlength="120"></label><label>Categoría<input name="category" maxlength="120"></label><label>Media<select name="mediaType"><option value="image">Imagen / poster</option><option value="video">Video</option></select></label><label>URL HTTPS<input name="mediaUrl" type="url" maxlength="1000"></label><label>Poster / imagen fallback (HTTPS)<input name="posterUrl" type="url" maxlength="1000"></label><label>Fecha estimada<input name="expectedDate" type="date"></label><label>Sede destino<select name="destinationLocation"></select></label><label class="check-label"><input name="active" type="checkbox" checked> Activo</label><label class="check-label"><input name="showInStorefront" type="checkbox"> Mostrar en la tienda pública</label><button class="button button-outline span-two" type="submit">Guardar próximo ingreso</button><p class="form-note span-two" id="upcoming-item-status" role="status"></p></form><div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / media</th><th>Fecha prevista</th><th>Sede destino</th><th>Estado público</th><th>Acciones</th></tr></thead><tbody id="upcoming-item-rows"></tbody></table></div></section>
-          <section class="panel-card plan-overview" data-settings-pane="plans" aria-labelledby="plan-title">
+          <section class="panel-card" data-settings-pane="interface" aria-labelledby="upcoming-items-title"><div class="panel-title"><div><div class="eyebrow">NO VENDE NI DESCUENTA STOCK</div><h2 id="upcoming-items-title">Próximos ingresos</h2></div></div><form id="upcoming-item-form" class="settings-form"><input type="hidden" name="id"><label>Nombre<input name="name" maxlength="160" required></label><label>Marca<input name="brand" maxlength="120"></label><label>Categoría<input name="category" maxlength="120"></label><label>Media<select name="mediaType"><option value="image">Imagen / poster</option><option value="video">Video</option></select></label><label>URL HTTPS<input name="mediaUrl" type="url" maxlength="1000"></label><label>Poster / imagen fallback (HTTPS)<input name="posterUrl" type="url" maxlength="1000"></label><label>Fecha estimada<input name="expectedDate" type="date"></label><label>Sede destino<select name="destinationLocation"></select></label><label class="check-label"><input name="active" type="checkbox" checked> Activo</label><label class="check-label"><input name="showInStorefront" type="checkbox"> Mostrar en la tienda pública</label><button class="button button-outline span-two" type="submit">Guardar próximo ingreso</button><p class="form-note span-two" id="upcoming-item-status" role="status"></p></form><div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / media</th><th>Fecha prevista</th><th>Sede destino</th><th>Estado público</th><th>Acciones</th></tr></thead><tbody id="upcoming-item-rows"></tbody></table></div></section>
+          <section class="panel-card plan-overview" data-settings-pane="interface" aria-labelledby="plan-title">
             <div class="panel-title"><div><div class="eyebrow">NTW POS · PLANES EN COP</div><h2 id="plan-title">Estándar vs. Pro</h2></div><span class="plan-badge" id="current-plan-badge">Estándar</span></div>
             <p id="current-plan-summary">El plan aplica límites desde Supabase; no depende de ocultar controles en esta página.</p>
+            <section class="panel-card hidden" id="pro-membership-request" aria-labelledby="pro-membership-request-title">
+              <div class="panel-title"><div><div class="eyebrow">MEMBRESÍA NTW · SEPARADA DE VENTAS POS</div><h3 id="pro-membership-request-title">Solicitar o renovar Pro</h3></div></div>
+              <p class="form-note">La cuenta padre verifica los pagos y activa los beneficios. Un pago de venta de esta tienda nunca paga la membresía Pro.</p>
+              <form id="pro-membership-request-form" class="form-grid">
+                <label>Ciclo<select name="billingCycle"><option value="monthly">Mensual · $49.000 COP</option><option value="annual">Anual · $210.000 COP</option></select></label>
+                <label>Medio de pago<select name="paymentProvider"><option value="wompi">Wompi · pago virtual</option><option value="manual_qr">QR / consignación manual</option></select></label>
+                <label class="span-two" data-pro-payment-manual>Referencia de pago (opcional)<input name="paymentReference" maxlength="160" autocomplete="off"></label>
+                <label class="span-two" data-pro-payment-manual>Comprobante privado<input name="paymentVoucher" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><small>JPG, PNG, WebP o PDF · máximo 10 MiB.</small></label>
+                <div class="span-two" id="pro-membership-qr" data-pro-payment-manual hidden>
+                  <img id="pro-membership-qr-image" alt="QR para pagar la membresía Pro" hidden>
+                  <p class="form-note" id="pro-membership-qr-instructions"></p>
+                </div>
+                <p class="form-note span-two" id="pro-membership-request-status" role="status" aria-live="polite"></p>
+                <button class="button button-lime span-two" type="submit">Continuar con solicitud Pro</button>
+              </form>
+            </section>
             <div class="plan-comparison plan-comparison-inline">
               <details class="plan-card" open><summary><span class="plan-label">ESTÁNDAR</span><h3>Operación esencial</h3><span class="plan-disclosure">beneficios</span></summary><ul><li>Marca propia y catálogo</li><li>POS, inventario y CRM básico</li><li>Hasta 100 productos y 20 proveedores</li><li>3 promociones · 3 zonas · 1 domiciliario</li><li>Una cuenta por tienda</li><li>Transferencia / Cuenta Móvil</li></ul></details>
               <details class="plan-card plan-card-pro"><summary><span class="plan-label">PRO</span><h3>Operación ampliada</h3><span class="plan-disclosure">beneficios</span></summary><ul><li>Hasta 5.000 productos y 1.000 proveedores</li><li>Promociones programadas y sin límite práctico</li><li>Identidad avanzada y roles de equipo</li><li>Hasta 50 zonas y 20 domiciliarios activos</li><li>Enlaces de pago externos, sin claves en el cliente</li></ul></details>
             </div>
-            <form class="form-grid hidden" id="platform-plan-form">
-              <label>Tienda<select name="storeId" required></select></label>
-              <label>Plan<select name="plan"><option value="standard">Estándar</option><option value="pro">Pro</option></select></label>
-              <label id="plan-expiry-field">Vence el<input name="expiresAt" type="date"></label>
-              <div><button class="button button-lime">Guardar plan</button></div>
-              <p class="form-note span-two">Solo esta cuenta maestra puede administrar planes. El acceso a productos, clientes y proveedores de otros negocios sigue aislado por RLS.</p>
-            </form>
-            <section class="panel-card master-plan-payment-media hidden" id="master-plan-payment-media" aria-labelledby="master-plan-payment-title">
-              <div class="panel-title"><div><div class="eyebrow">EXCLUSIVO CUENTA PADRE</div><h2 id="master-plan-payment-title">QR e imágenes de planes</h2></div></div>
-              <form id="master-plan-payment-form" class="form-grid">
-                <label class="span-two">QR de pago Pro (URL)<input name="qrUrl" type="url" placeholder="https://…/qr.png"></label>
-                <label>Reemplazar QR<input name="qrFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
-                <label>Instrucciones / banco / titular<textarea name="instructions" maxlength="500" rows="3"></textarea></label>
-                <div class="span-two"><img id="master-plan-payment-preview" alt="Vista previa QR de pago" hidden></div>
-                <p class="form-note span-two" id="master-plan-payment-status" role="status"></p>
-                <button class="button button-lime span-two" type="submit">Guardar QR e instrucciones</button>
-              </form>
-            </section>
           </section>
-          <form id="settings-form" class="panel-card settings-form" data-settings-pane="visual">
+          <form id="settings-form" class="panel-card settings-form" data-settings-pane="visual interface">
             <div class="hidden" aria-hidden="true">
               <input name="storeName"><input name="initials"><input name="adminEmail" type="email">
               <input name="whatsapp"><input name="pickupAddress"><input name="pickupLatitude"><input name="pickupLongitude">
@@ -584,8 +607,10 @@
             <label class="check-label"><input name="sideMirror" type="checkbox" checked> Reflejar adorno en el lado opuesto</label>
             <label class="check-label"><input name="bannerFixed" type="checkbox"> Mantener el banner fijo arriba</label>
             <label data-pro-feature="advanced-branding">Tipografía de encabezados<select name="headingFont"><option value="sans">Clásica</option><option value="rounded">Redondeada</option></select><small>Personalización avanzada · Pro</small></label>
+            <div class="form-grid span-two" data-settings-content="interface"><div class="public-home-settings-heading span-two"><div class="eyebrow">COMPORTAMIENTO DEL PANEL Y CATÁLOGO</div><h2>Interfaz</h2><p>Define cómo se presentan los productos y qué datos se solicitan en la tienda.</p></div>
             <label>Plantilla predeterminada del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select><small>Se guarda por tienda y se usa como plantilla inicial.</small></label>
             <label>Presentación de productos<select name="storeLayout"><option value="cards">Tarjetas</option><option value="list">Lista</option><option value="compact">Cuadrícula compacta</option></select></label>
+            <label class="check-label"><input name="requireCustomerDetails" type="checkbox"> Exigir nombre y WhatsApp para cotizar</label></div>
             <div class="palette-presets span-two" role="group" aria-label="Paletas suaves con contraste validado"><span>Paletas legibles</span><button class="small-action" data-palette="soft-blue" type="button">Azul</button><button class="small-action" data-palette="soft-magenta" type="button">Magenta</button><button class="small-action" data-palette="soft-red" type="button">Rojo</button><button class="small-action" data-palette="soft-smoke" type="button">Humo</button><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button><button class="small-action" data-palette="high-contrast" type="button">Alto contraste</button></div>
             <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
             <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
@@ -607,10 +632,9 @@
               <p class="form-note span-two">Configura esta URL como webhook en el panel Wompi: <code id="store-wompi-webhook-url">Se mostrará al validar la configuración.</code> No se activan pagos recurrentes ni cobros de membresía.</p>
               <button class="button button-outline" id="save-store-wompi-credentials" type="button">Guardar credenciales Wompi</button>
             </section>
-            <label><input name="requireCustomerDetails" type="checkbox"> Exigir nombre y WhatsApp para cotizar</label>
             <button class="button button-lime">Guardar configuración</button>
           </form>
-          <section class="panel-card subscription-status-panel" id="subscription-status-panel" aria-labelledby="subscription-status-title">
+          <section class="panel-card subscription-status-panel" id="subscription-status-panel" data-settings-pane="interface" aria-labelledby="subscription-status-title">
             <div class="panel-title"><div><div class="eyebrow">CUENTA MAESTRA · SUSCRIPCIÓN</div><h2 id="subscription-status-title">Plan y vencimiento</h2></div><span class="status-pill" id="subscription-plan-status">Cargando</span></div>
             <div class="subscription-status-grid">
               <article><span>Plan activo</span><strong id="subscription-plan-name">—</strong></article>

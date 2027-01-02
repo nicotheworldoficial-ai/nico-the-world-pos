@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20270101r52';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher, uploadRegistrationVoucher } from './api.js?v=20270103r54';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261231r46';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -6,7 +6,7 @@ import { loadStoreTheme } from './store-theme.js?v=20261231r51';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
-const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, registrationVouchers: [], demo: false, posItems: [], posCategory: 'all', posSoundEnabled: true, receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
+const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, registrationVouchers: [], masterProPaymentContent: null, demo: false, posItems: [], posCategory: 'all', posSoundEnabled: true, receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
@@ -29,6 +29,7 @@ let pickupMapMarker = null;
 let pickupMapPromise = null;
 let posAudioContext = null;
 let posAudioUnavailableNotified = false;
+let masterProPaymentContentPromise = null;
 let money = value => new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
 function esc(value = '') { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
@@ -175,7 +176,7 @@ async function mutate(payload) {
   return postAction({ ...payload, token: getToken() });
 }
 function activeTab(name) {
-  document.querySelectorAll('.admin-tab').forEach(button => {
+  document.querySelectorAll('.admin-tab[data-tab]').forEach(button => {
     const active = button.dataset.tab === name;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
@@ -196,7 +197,43 @@ function activeTab(name) {
     if (content) content.classList.remove('admin-content-transitioning');
   }, 120);
 }
-function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], supplierMappings: [], supplierQuoteSnapshotsReady: false, payments: [], movements: [], cashMovements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], memberships: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
+function updateAdminNavGroups() {
+  document.querySelectorAll('.admin-nav-group').forEach(group => {
+    const hasVisibleItem = [...group.querySelectorAll('.admin-nav-item')]
+      .some(item => !item.hidden && !item.classList.contains('hidden'));
+    group.classList.toggle('hidden', !hasVisibleItem);
+  });
+}
+function applySettingsPane(pane) {
+  document.querySelectorAll('.settings-tabs [data-settings-pane]').forEach(button => {
+    button.classList.toggle('active', button.dataset.settingsPane === pane);
+  });
+  document.querySelectorAll('#tab-settings > [data-settings-pane]').forEach(node => {
+    node.classList.toggle('hidden', !node.dataset.settingsPane.split(/\s+/).includes(pane));
+  });
+  const settingsForm = $('#settings-form');
+  if (!settingsForm) return;
+  settingsForm.classList.toggle('hidden', !settingsForm.dataset.settingsPane.split(/\s+/).includes(pane));
+  const paymentFields = new Set([
+    'paymentProvider', 'paymentAccount', 'paymentInstructions', 'paymentReceiptWhatsapp',
+    'paymentQrUrl', 'paymentManualEnabled', 'paymentFeePercent', 'paymentFeeFixedCop', 'paymentLink'
+  ]);
+  settingsForm.querySelectorAll(':scope > *').forEach(node => {
+    if (!node.dataset.settingsContent) {
+      if (node.classList.contains('hidden')) {
+        node.dataset.settingsContent = 'locked';
+      } else if (node.id === 'settings-note' || node.matches('button[type="submit"]')) {
+        node.dataset.settingsContent = 'shared';
+      } else {
+        const names = [...node.querySelectorAll('[name]')].map(control => control.getAttribute('name'));
+        node.dataset.settingsContent = names.some(name => paymentFields.has(name)) ? 'payments' : 'visual';
+      }
+    }
+    const content = node.dataset.settingsContent;
+    node.classList.toggle('hidden', content === 'locked' || (content !== 'shared' && content !== pane));
+  });
+}
+function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], supplierMappings: [], supplierQuoteSnapshotsReady: false, payments: [], movements: [], cashMovements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], couriers: [], deliveries: [], suppliers: [], ecosystems: [], registeredCompanies: [], memberships: [], membershipReports: [], membershipEvents: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
 function currentRegistrationVouchers() {
   if (Array.isArray(state.registrationVouchers)) return state.registrationVouchers;
   console.error('La lista de comprobantes de registro no está disponible; se volverá a cargar.');
@@ -1174,33 +1211,93 @@ function renderPlanOverview() {
   const config = currentData().config || {};
   const isMaster = config.masterAccount === true;
   const isPro = config.plan === 'pro';
+  const requestForm = $('#pro-membership-request-form');
+  const requestPanel = $('#pro-membership-request');
+  const now = new Date();
+  const expiration = config.planExpiresAt ? new Date(config.planExpiresAt) : null;
+  const hasFutureTerm = Boolean(expiration && Number.isFinite(expiration.getTime()) && expiration > now);
+  const activeMembership = isPro && ['active', 'grace', 'past_due'].includes(config.planStatus)
+    && (!expiration || (Number.isFinite(expiration.getTime()) && expiration > now));
+  const expiredMembershipState = ['active', 'grace', 'past_due'].includes(config.planStatus)
+    && expiration && Number.isFinite(expiration.getTime()) && expiration <= now;
+  const reactivationOnly = config.planStatus === 'inactive' && config.wasPro === true && hasFutureTerm;
+  const canRequest = !isMaster && !activeMembership && !reactivationOnly
+    && config.planStatus !== 'pending_approval'
+    && (expiredMembershipState
+      || ['standard', 'expired', 'cancelled', 'inactive', 'pending_payment'].includes(config.planStatus));
   $('#current-plan-badge').textContent = isMaster ? 'NTW maestra · Pro' : isPro ? 'Pro' : 'Estándar';
   $('#current-plan-summary').textContent = isMaster
     ? 'Esta cuenta tiene acceso Pro sin paywall en nico-the-world. Puede administrar los planes, pero no acceder a productos, proveedores ni datos privados de otras tiendas.'
     : isPro
       ? `Pro activo${config.planExpiresAt ? ` hasta ${fmtDate(config.planExpiresAt)}` : ''}. Los límites y permisos se aplican en Supabase.`
-      : 'Plan Estándar activo. Límites y funciones se aplican en Supabase; contacta a NTW POS para solicitar una activación Pro.';
-  const form = $('#platform-plan-form');
-  form.classList.toggle('hidden', !isMaster);
-  if (isMaster) {
-    const select = form.elements.storeId;
-    const selectedId = select.value;
-    const plans = currentData().platformPlans || [];
-    select.innerHTML = plans.map(item => `<option value="${esc(item.storeId)}">${esc(item.slug)} · ${item.plan === 'pro' ? 'Pro' : 'Estándar'}</option>`).join('');
-    if (plans.some(item => item.storeId === selectedId)) select.value = selectedId;
-    else if (plans.length) select.value = plans[0].storeId;
-    const selectedPlan = plans.find(item => item.storeId === select.value);
-    if (selectedPlan) {
-      form.elements.plan.value = selectedPlan.plan;
-      form.elements.expiresAt.value = calendarDate(selectedPlan.planExpiresAt);
-    }
-    syncPlanExpiryRequirement();
+      : expiredMembershipState
+        ? `La vigencia Pro venció el ${fmtDate(config.planExpiresAt)}; inicia una nueva solicitud de pago para renovar.`
+        : reactivationOnly
+        ? `La cuenta padre desactivó los beneficios Pro; la vigencia pagada continúa hasta ${fmtDate(config.planExpiresAt)}. Solicita la reactivación al padre.`
+        : config.planStatus === 'pending_approval'
+          ? 'La solicitud Pro está pendiente de revisión por la cuenta padre; no vuelvas a pagar.'
+          : config.planStatus === 'pending_payment'
+            ? 'El pago Pro está pendiente de confirmación. Puedes reintentar el checkout con el mismo ciclo.'
+            : config.planStatus === 'expired'
+              ? `La membresía Pro venció${config.planExpiresAt ? ` el ${fmtDate(config.planExpiresAt)}` : ''}; inicia una nueva solicitud de pago para renovar.`
+              : 'Plan Estándar activo. Puedes solicitar una membresía Pro desde este módulo; la activación requiere verificación de pago por la cuenta padre.';
+  if (requestPanel) requestPanel.classList.toggle('hidden', !canRequest);
+  if (requestForm && config.planStatus === 'pending_payment' && config.subscriptionPaymentProvider === 'wompi') {
+    requestForm.elements.billingCycle.value = config.billingCycle || 'monthly';
+    requestForm.elements.paymentProvider.value = 'wompi';
+    requestForm.elements.billingCycle.disabled = true;
+    requestForm.elements.paymentProvider.disabled = true;
+    requestForm.querySelector('button[type="submit"]')?.replaceChildren(document.createTextNode('Reintentar checkout Wompi'));
+  } else if (requestForm) {
+    requestForm.elements.billingCycle.disabled = false;
+    requestForm.elements.paymentProvider.disabled = false;
+    requestForm.querySelector('button[type="submit"]')?.replaceChildren(document.createTextNode('Continuar con solicitud Pro'));
+  }
+  if (canRequest && requestForm?.elements.paymentProvider.value === 'manual_qr') {
+    loadMasterProPaymentPresentation();
   }
   renderEcosystemStores();
   renderMemberships();
+  renderMembershipReports();
   renderRegisteredCompanies();
   renderPurchaseRelationships();
   renderEcosystemNotifications();
+}
+
+function loadMasterProPaymentPresentation() {
+  if (masterProPaymentContentPromise) return masterProPaymentContentPromise;
+  masterProPaymentContentPromise = getPublicData('nico-the-world').then(data => {
+    const content = data?.config?.publicHomeContent || {};
+    state.masterProPaymentContent = content;
+    const qr = content.proPaymentQr || '';
+    const image = $('#pro-membership-qr-image');
+    const instructions = $('#pro-membership-qr-instructions');
+    if (image) {
+      image.src = qr;
+      image.hidden = !qr;
+    }
+    if (instructions) {
+      instructions.textContent = content.proPaymentInstructions || (qr
+        ? 'Realiza el pago con el QR y adjunta el comprobante. La cuenta padre lo revisará.'
+        : 'La cuenta padre aún no ha publicado el QR. Solicita instrucciones antes de consignar.');
+    }
+  }).catch(error => {
+    masterProPaymentContentPromise = null;
+    console.error('No se pudo cargar el QR de membresía Pro de la cuenta padre:', error);
+    const instructions = $('#pro-membership-qr-instructions');
+    if (instructions) instructions.textContent = `No se pudo cargar el medio de pago Pro: ${error.message || error}`;
+  });
+  return masterProPaymentContentPromise;
+}
+
+function syncProMembershipPaymentFields() {
+  const form = $('#pro-membership-request-form');
+  if (!form) return;
+  const manual = form.elements.paymentProvider.value === 'manual_qr';
+  form.querySelectorAll('[data-pro-payment-manual]').forEach(node => {
+    node.hidden = !manual;
+  });
+  if (manual) loadMasterProPaymentPresentation();
 }
 function renderRegisteredCompanies() {
   const list = $('#registered-company-list');
@@ -1209,7 +1306,9 @@ function renderRegisteredCompanies() {
   const data = currentData();
   const storeId = data.config?.storeId || '';
   const isMaster = data.config?.masterAccount === true;
-  const crmError = data.crmErrors?.ecosystems || '';
+  const crmError = data.crmErrors?.registeredCompanies || '';
+  const reportStatus = $('#registered-company-report-status');
+  if (reportStatus) reportStatus.textContent = '';
   if (errorNode) {
     errorNode.textContent = crmError ? `Error al consultar empresas registradas: ${crmError}` : '';
   }
@@ -1218,20 +1317,54 @@ function renderRegisteredCompanies() {
     list.innerHTML = '<p class="form-note text-debt">No se pudo consultar el registro de empresas.</p>';
     return;
   }
-  const companies = (data.ecosystems || []).filter(store =>
-    isMaster
-      ? store.status !== 'deleted'
-      : store.sourceStoreId === storeId || store.parentStoreId === storeId
-  );
+  const companies = (data.registeredCompanies || []).filter(store => store.sourceStoreId === storeId);
   list.innerHTML = companies.length ? companies.map(store => {
     const status = store.status === 'active' ? 'Activa'
       : store.status === 'pending' ? 'Pendiente'
         : store.status === 'suspended' ? 'Suspendida'
           : store.status === 'deleted' ? 'Eliminada' : 'Sin estado';
-    const source = store.sourceStoreSlug ? ` · Origen: ${store.sourceStoreSlug}` : '';
-    const plan = store.plan === 'pro' ? `Plan Pro · ${store.billingCycle === 'annual' ? 'Anual' : 'Mensual'}` : 'Plan Estándar';
-    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name || store.slug)}</strong><small>${esc(store.slug)}${esc(source)} · ${esc(store.ownerEmail || 'Correo pendiente')}</small><small>${plan} · Estado: ${status}</small></div><span class="status-pill ${status === 'Activa' ? 'active' : 'inactive'}">${status}</span></article>`;
-  }).join('') : '<p class="form-note">No hay empresas registradas vinculadas a esta tienda.</p>';
+    const expiresAt = store.planExpiresAt ? new Date(store.planExpiresAt) : null;
+    const isUnexpired = !expiresAt || (Number.isFinite(expiresAt.getTime()) && expiresAt > new Date());
+    const activeMembership = store.plan === 'pro'
+      && ['active', 'grace', 'past_due'].includes(store.planStatus)
+      && isUnexpired;
+    const pendingMembership = ['pending_payment', 'pending_approval'].includes(store.planStatus);
+    const protectedPriorMembership = store.wasPro === true
+      && store.planStatus === 'inactive'
+      && expiresAt
+      && Number.isFinite(expiresAt.getTime())
+      && expiresAt > new Date();
+    const hasMembershipHistory = store.plan === 'pro' || store.requestedPlan === 'pro' || store.wasPro === true;
+    const billingCycle = store.billingCycle === 'annual' ? 'Anual'
+      : store.billingCycle === 'monthly' ? 'Mensual' : '';
+    const plan = hasMembershipHistory || pendingMembership
+      ? `Pro${billingCycle ? ` · ${billingCycle}` : ''} · ${esc(store.planStatus || 'estado no disponible')}`
+      : 'Estándar';
+    const accountState = store.status === 'active' ? 'Activa'
+      : store.status === 'pending' ? 'Pendiente'
+        : store.status === 'suspended' ? 'Suspendida'
+          : store.status === 'deleted' ? 'Eliminada' : 'Sin estado';
+    const nextStatus = store.status === 'active' ? 'suspended' : 'active';
+    const actionLabel = store.status === 'deleted' ? 'Restaurar cuenta'
+      : nextStatus === 'active' ? 'Activar cuenta' : 'Desactivar cuenta';
+    const standardActions = store.status === 'deleted'
+      ? `<button class="small-action" data-ecosystem-status="active" data-ecosystem-store="${esc(store.storeId)}">Restaurar cuenta</button>`
+      : `<button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${actionLabel}</button><button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>`;
+    const openReportStatus = store.reportStatus || '';
+    const reportActions = openReportStatus
+      ? `<small>Reporte a cuenta padre: ${esc(openReportStatus)}.</small>`
+      : `<button class="small-action" data-pro-report-action="review" data-pro-report-store="${esc(store.storeId)}">Reportar a cuenta padre</button><button class="small-action" data-pro-report-action="suspension" data-pro-report-store="${esc(store.storeId)}">Solicitar suspensión / baja</button>`;
+    const lifecycleActions = activeMembership || protectedPriorMembership
+      ? isMaster
+        ? store.status === 'deleted'
+          ? `<button class="small-action" data-ecosystem-status="active" data-ecosystem-store="${esc(store.storeId)}">Restaurar cuenta</button>`
+          : `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar cuenta (reversible)</button>`
+        : reportActions
+      : pendingMembership
+        ? '<small>Solicitud Pro pendiente; solo la cuenta padre puede resolver el pago o la activación.</small>'
+        : standardActions;
+    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name || store.slug)}</strong><small>${esc(store.slug)} · ${esc(store.ownerEmail || 'Correo pendiente')}</small><small>${plan} · Cuenta: ${accountState}</small></div><span class="status-pill ${accountState === 'Activa' ? 'active' : 'inactive'}">${accountState}</span><div class="ecosystem-store-actions">${lifecycleActions}</div></article>`;
+  }).join('') : '<p class="form-note">No hay empresas registradas desde el enlace de esta tienda.</p>';
 }
 function renderEcosystemStores() {
   const stores = currentData().ecosystems || [];
@@ -1273,9 +1406,19 @@ function renderEcosystemStores() {
       || store.requestedPlan === 'pro'
       || store.wasPro === true
       || ['pending_payment', 'pending_approval'].includes(store.planStatus);
+    const proLifecycleProtected = ['pending_payment', 'pending_approval'].includes(store.planStatus)
+      || (store.plan === 'pro'
+        && ['active', 'grace', 'past_due'].includes(store.planStatus)
+        && (!store.planExpiresAt || new Date(store.planExpiresAt) > new Date()))
+      || protectedPriorMembership;
     const membershipActive = store.plan === 'pro'
-      && store.planStatus === 'active'
+      && ['active', 'grace', 'past_due'].includes(store.planStatus)
       && (!store.planExpiresAt || new Date(store.planExpiresAt) > new Date());
+    const protectedPriorMembership = store.wasPro === true
+      && store.planStatus === 'inactive'
+      && store.planExpiresAt
+      && Number.isFinite(new Date(store.planExpiresAt).getTime())
+      && new Date(store.planExpiresAt) > new Date();
     const state = store.status === 'active' ? 'Activo'
       : store.status === 'pending' ? 'Pendiente de aprobación'
         : store.status === 'suspended' ? 'Suspendido'
@@ -1316,9 +1459,15 @@ function renderEcosystemStores() {
     const paymentDetails = isRootAccount
       ? `<small>Pago: ${esc(paymentStatus)} · ${esc(billing)} · ${esc(provider)} · Referencia: ${esc(paymentReference)}</small>${voucherMarkup}`
       : `<small>${membershipLabel}</small>`;
-    const lifecycleActions = hasProMembership
-      ? `<small>${isRootAccount ? 'Gestiona la membresía en Clientes / CRM → Membresías.' : 'Membresía de solo lectura; solo la cuenta maestra puede cambiarla.'}</small>`
-      : `<button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status === 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Rechazar</button>` : ''}${store.status !== 'deleted' && store.status !== 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}`;
+    const canManageLifecycle = store.sourceStoreId === currentData().config?.storeId;
+    const standardActions = `<button class="small-action" data-ecosystem-status="${esc(nextStatus)}" data-ecosystem-store="${esc(store.storeId)}">${action}</button>${store.status === 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Rechazar</button>` : ''}${store.status !== 'deleted' && store.status !== 'pending' ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar (reversible)</button>` : ''}`;
+    const lifecycleActions = proLifecycleProtected
+      ? isRootAccount && canManageLifecycle && store.status !== 'deleted'
+        ? `<button class="small-action" data-ecosystem-status="deleted" data-ecosystem-store="${esc(store.storeId)}">Eliminar cuenta (reversible)</button><small>Los beneficios Pro se gestionan en Clientes / CRM → Membresías.</small>`
+        : '<small>Membresía de solo lectura; solo la cuenta padre puede cambiar sus beneficios.</small>'
+      : canManageLifecycle
+        ? standardActions
+        : '<small>Solo lectura: esta empresa se registró desde otro enlace.</small>';
     return `<article class="ecosystem-store-card"><div><strong>${esc(store.name)}</strong><small>${esc(store.slug)} · Padre: ${esc(parentSlug)}${sourceLabel} · ${esc(validity)}${created}</small><small>${esc(memberLabel)} · ${esc(lineage)} · ${esc(operationalState)}</small>${paymentDetails}</div><span class="status-pill ${statusClass}">${state}</span><div class="ecosystem-store-actions">${lifecycleActions}</div></article>`;
   };
   const storeCards = storesWithMembers.map(renderStoreCard).join('');
@@ -1339,36 +1488,103 @@ function renderEcosystemStores() {
 function renderMemberships() {
   const rows = $('#membership-rows');
   if (!rows) return;
+  const eventRows = $('#membership-event-rows');
   const stores = currentData().memberships || [];
   const crmError = currentData().crmErrors?.memberships || '';
+  const errorNode = $('#membership-error');
+  if (errorNode) errorNode.textContent = crmError ? `Error al consultar membresías: ${crmError}` : '';
   if (crmError) {
     console.error('No se pudieron cargar las membresías maestras:', crmError);
-    rows.innerHTML = `<tr><td colspan="5"><span class="text-debt">Error al consultar membresías:</span> ${esc(crmError)}</td></tr>`;
-    return;
-  }
-  rows.innerHTML = stores.map(store => {
+    rows.innerHTML = `<tr><td colspan="7"><span class="text-debt">Error al consultar membresías:</span> ${esc(crmError)}</td></tr>`;
+  } else rows.innerHTML = stores.map(store => {
     const status = store.planStatus || (store.plan === 'pro' ? 'active' : 'standard');
+    const expiresAt = store.planExpiresAt ? new Date(store.planExpiresAt) : null;
+    const isExpired = Boolean(expiresAt && Number.isFinite(expiresAt.getTime()) && expiresAt <= new Date());
+    const effectiveStatus = ['active', 'grace', 'past_due'].includes(status) && isExpired ? 'expired' : status;
     const expires = store.planExpiresAt ? fmtDate(store.planExpiresAt) : 'Sin vencimiento';
     const wasPro = store.wasPro === true ? ' · Fue Pro' : '';
     const active = store.plan === 'pro'
-      && status === 'active'
-      && (!store.planExpiresAt || new Date(store.planExpiresAt) > new Date());
-    const canActivate = !active && status === 'pending_approval';
+      && ['active', 'grace', 'past_due'].includes(status)
+      && (!expiresAt || !isExpired);
+    const hasUnexpiredPriorMembership = store.wasPro === true
+      && status === 'inactive'
+      && store.planExpiresAt
+      && new Date(store.planExpiresAt) > new Date();
+    const paymentVerified = store.paymentProvider === 'manual_qr'
+      ? store.voucherStatus === 'approved'
+      : store.paymentStatus === 'reconciled';
+    const canActivate = !active && store.ecosystemStatus !== 'deleted'
+      && ((status === 'pending_approval' && paymentVerified) || hasUnexpiredPriorMembership);
     const action = active
       ? `<button class="small-action" data-membership-status="inactive" data-membership-store="${esc(store.storeId)}">Desactivar</button>`
       : canActivate
-        ? `<button class="small-action" data-membership-status="active" data-membership-store="${esc(store.storeId)}">Activar</button>`
-        : status === 'pending_payment'
+        ? `<button class="small-action" data-membership-status="active" data-membership-store="${esc(store.storeId)}">${status === 'pending_approval' ? 'Activar Pro' : 'Reactivar Pro'}</button>`
+        : effectiveStatus === 'pending_payment'
           ? 'Esperando pago conciliado'
           : 'Requiere una nueva solicitud de pago';
     const payment = [
       store.paymentProvider ? `Pago: ${esc(store.paymentProvider)}` : '',
       store.paymentReference ? `Ref: ${esc(store.paymentReference)}` : '',
-      store.paymentStatus ? `Estado: ${esc(store.paymentStatus)}` : '',
-      store.voucherStatus ? `Comprobante: ${esc(store.voucherStatus)}` : ''
+      store.paymentStatus ? esc(store.paymentStatus) : ''
     ].filter(Boolean).join(' · ');
-    return `<tr><td><b>${esc(store.companyName)}</b>${esc(wasPro)}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}${payment ? `<br><small>${payment}</small>` : ''}</td><td>${esc(status)} · ${esc(store.plan || 'standard')}</td><td>${esc(expires)}</td><td>${action}</td></tr>`;
-  }).join('') || '<tr><td colspan="5">No hay membresías registradas.</td></tr>';
+    const vouchers = currentRegistrationVouchers().filter(voucher => voucher.storeId === store.storeId);
+    const receipt = vouchers.length
+      ? vouchers.map(voucher => `${esc(voucher.status)}${voucher.url ? ` · <a href="${esc(voucher.url)}" target="_blank" rel="noopener">Ver comprobante</a>` : ''}${voucher.status === 'pending_approval' ? ` · <button class="text-button" type="button" data-registration-voucher-status="approved" data-voucher-id="${esc(voucher.id)}">Aprobar</button><button class="text-button" type="button" data-registration-voucher-status="rejected" data-voucher-id="${esc(voucher.id)}">Rechazar</button>` : ''}`).join('<br>')
+      : store.voucherStatus ? esc(store.voucherStatus) : 'Sin comprobante';
+    const cycle = store.billingCycle === 'annual' ? 'Anual' : store.billingCycle === 'monthly' ? 'Mensual' : 'Sin ciclo';
+    const accountState = store.ecosystemStatus === 'deleted' ? ' · Cuenta eliminada' : '';
+    const membershipAction = store.ecosystemStatus === 'deleted'
+      ? `${active ? action : 'Revisa Empresas registradas para restaurar la cuenta.'} · Cuenta eliminada`
+      : action;
+    return `<tr><td><b>${esc(store.companyName)}</b>${esc(wasPro)}${accountState}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}</td><td>${esc(store.plan || 'standard')} · ${cycle} · ${esc(effectiveStatus)}</td><td>${payment || 'Sin pago conciliado'}</td><td>${receipt}</td><td>${esc(expires)}</td><td>${membershipAction}</td></tr>`;
+  }).join('') || '<tr><td colspan="7">No hay membresías registradas.</td></tr>';
+  if (!eventRows) return;
+  const historyError = currentData().crmErrors?.membershipEvents || '';
+  const historyErrorNode = $('#membership-event-error');
+  if (historyErrorNode) {
+    historyErrorNode.textContent = historyError
+      ? `Error al consultar historial de pagos/activaciones: ${historyError}`
+      : '';
+  }
+  if (historyError) {
+    eventRows.innerHTML = `<tr><td colspan="7"><span class="text-debt">${esc(historyError)}</span></td></tr>`;
+    return;
+  }
+  const events = currentData().membershipEvents || [];
+  eventRows.innerHTML = events.map(event => `<tr>
+    <td>${fmtDate(event.occurredAt)}</td>
+    <td>${esc(event.companyName)}<br><small>${esc(event.ownerEmail)}</small></td>
+    <td>${esc(event.eventType)}</td><td>${esc(event.status)}</td>
+    <td>${esc(event.billingCycle || '—')}${event.amountCop ? ` · ${money(event.amountCop)}` : ''}</td>
+    <td>${esc(event.paymentReference || '—')} · ${esc(event.paymentProvider || '')}</td>
+    <td>${esc(event.actorEmail || 'Sistema')}</td>
+  </tr>`).join('') || '<tr><td colspan="7">Todavía no hay eventos de pago o activación.</td></tr>';
+}
+function renderMembershipReports() {
+  const list = $('#membership-report-list');
+  if (!list) return;
+  const data = currentData();
+  const error = data.crmErrors?.membershipReports || '';
+  const errorNode = $('#membership-report-error');
+  if (errorNode) errorNode.textContent = error ? `Error al consultar reportes: ${error}` : '';
+  if (error) {
+    console.error('No se pudieron cargar los reportes Pro:', error);
+    list.innerHTML = '<p class="form-note text-debt">No se pudieron consultar los reportes a la cuenta padre.</p>';
+    return;
+  }
+  const reports = data.membershipReports || [];
+  list.innerHTML = reports.length ? reports.map(report => `
+    <article class="ecosystem-store-card">
+      <div><strong>${esc(report.companyName || report.storeSlug || 'Empresa')}</strong>
+        <small>${esc(report.ownerEmail || 'Correo no disponible')} · Origen: ${esc(report.originStoreSlug || 'no disponible')}</small>
+        <small>Solicitud: ${esc(report.requestedAction)} · Membresía: ${esc(report.planStatus)} · Ciclo: ${esc(report.billingCycle || 'sin ciclo')}</small>
+        <small>${esc(report.reason)} · ${fmtDate(report.createdAt)}</small></div>
+      <span class="status-pill ${report.status === 'resolved' ? 'active' : 'hidden-status'}">${esc(report.status)}</span>
+      <div class="ecosystem-store-actions">
+        ${report.status === 'open' ? `<button class="small-action" data-pro-report-status="reviewing" data-pro-report-id="${esc(report.id)}">Tomar en revisión</button>` : ''}
+        ${report.status !== 'resolved' ? `<button class="small-action" data-pro-report-status="resolved" data-pro-report-id="${esc(report.id)}">Resolver</button>` : ''}
+      </div>
+    </article>`).join('') : '<p class="form-note">No hay reportes Pro abiertos o recientes.</p>';
 }
 function renderPurchaseRelationships() {
   const list = $('#purchase-relationship-list');
@@ -1407,12 +1623,6 @@ function renderEcosystemNotifications() {
           : 'Aviso operativo del ecosistema.';
     return `<article class="ecosystem-store-card"><div><strong>${esc(text)}</strong><small>${fmtDate(item.createdAt)}</small></div>${item.readAt ? '<span class="status-pill hidden-status">Leído</span>' : `<button class="small-action" data-mark-notification-read="${esc(item.id)}">Marcar leído</button>`}</article>`;
   }).join('') : '<p class="form-note">No hay avisos nuevos.</p>';
-}
-function syncPlanExpiryRequirement() {
-  const form = $('#platform-plan-form');
-  const isPro = form.elements.plan.value === 'pro';
-  form.elements.expiresAt.required = isPro;
-  form.elements.expiresAt.disabled = !isPro;
 }
 function renderSuppliers() {
   const canManage = ['owner', 'admin'].includes(currentData().role);
@@ -2394,6 +2604,7 @@ async function refreshData() {
   renderLocationTransfers();
   renderUpcomingItems();
   renderRegisteredCompanies();
+  updateAdminNavGroups();
 }
 function openProduct(product) {
   const form = $('#product-form');
@@ -2409,7 +2620,9 @@ function openProduct(product) {
 async function withBusy(button, action) {
   button.disabled = true;
   try { await action(); } catch (error) {
-    toast(error.message);
+    const message = error?.message || String(error);
+    console.error('No se pudo completar la acción:', error);
+    toast(message);
     if (button.closest('#onboarding-panel')) $('#onboarding-note').textContent = error.message;
     if (button.closest('#password-recovery-panel')) $('#password-reset-note').textContent = error.message;
     if (button.closest('#settings-form')) {
@@ -2428,6 +2641,19 @@ async function withBusy(button, action) {
       $('#promotion-media-status').classList.add('warning');
     }
     if (button.closest('#cash-movement-form')) $('#cash-movement-status').textContent = error.message;
+    if (button.closest('#pro-membership-request-form')) {
+      $('#pro-membership-request-status').textContent = `No se pudo completar la solicitud Pro: ${error.message}`;
+      console.error('No se pudo iniciar o renovar la membresía Pro:', error);
+    }
+    if (button.closest('#membership-rows')) {
+      $('#membership-error').textContent = `No se pudo actualizar la membresía: ${message}`;
+    }
+    if (button.closest('#membership-report-list')) {
+      $('#membership-report-error').textContent = `No se pudo actualizar el reporte: ${message}`;
+    }
+    if (button.closest('#registered-company-list')) {
+      $('#registered-company-error').textContent = `No se pudo reportar la empresa: ${message}`;
+    }
   }
   finally { button.disabled = false; }
 }
@@ -2611,23 +2837,7 @@ async function startAdminSession(businessRegistrationRequested = false) {
 function ensureRegistrationShowcaseEditor() {
   const data = currentData();
   if (data.config?.masterAccount !== true) return;
-  if ($('#tab-registration-showcase')) return;
-
-  const nav = document.querySelector('.admin-sidebar');
-  const tab = document.createElement('button');
-  tab.type = 'button';
-  tab.className = 'admin-tab';
-  tab.dataset.tab = 'credit';
-  tab.dataset.short = 'Registro';
-  tab.setAttribute('aria-label', 'Imágenes de registro');
-  tab.setAttribute('aria-controls', 'tab-credit');
-  tab.setAttribute('aria-pressed', 'false');
-  tab.innerHTML = '<span class="nav-number">13</span><span>Imágenes de Registro</span>';
-  nav?.append(tab);
-  tab.addEventListener('click', () => {
-    activeTab('credit');
-    document.querySelector('.crm-subnav [data-crm-pane="registration"]')?.click();
-  });
+  if ($('#registration-showcase-settings')) return;
 
   const slots = {
     standard: [
@@ -2642,9 +2852,9 @@ function ensureRegistrationShowcaseEditor() {
   };
   const showcase = data.config?.publicHomeContent?.registrationShowcase || {};
   const section = document.createElement('section');
-  section.className = 'registration-showcase-pane';
-  section.id = 'tab-registration-showcase';
-  section.dataset.crmPane = 'registration';
+  section.className = 'panel-card';
+  section.id = 'registration-showcase-settings';
+  section.dataset.settingsPane = 'visual';
   section.innerHTML = `
     <div class="section-heading"><div><div class="eyebrow">EXCLUSIVO DE CUENTA PADRE</div><h1>Imágenes de registro<span class="lime-period">.</span></h1></div></div>
     <section class="panel-card registration-showcase-editor" aria-labelledby="registration-showcase-title">
@@ -2675,9 +2885,7 @@ function ensureRegistrationShowcaseEditor() {
         <button class="button button-lime span-two" type="submit">Guardar imágenes de registro</button>
       </form>
     </section>`;
-  const crmRegistrationPane = $('#crm-registration-pane');
-  if (crmRegistrationPane) crmRegistrationPane.append(section);
-  else document.querySelector('.admin-content')?.append(section);
+  $('#settings-form')?.before(section);
 
   section.querySelectorAll('.registration-showcase-slot input[type="url"]').forEach(input => {
     input.addEventListener('input', () => {
@@ -2818,6 +3026,7 @@ function showAdmin() {
   const operationalRole = state.data?.operationalRole || (['owner', 'admin'].includes(state.data?.role) ? 'admin' : 'cajero');
   const isAdministrator = operationalRole === 'admin' || ['owner', 'admin'].includes(state.data?.role);
   $('#admin-main-nav').classList.toggle('hidden', !isAdministrator);
+  document.querySelector('[data-tab="catalog"]')?.classList.toggle('hidden', !isAdministrator);
   document.querySelector('[data-tab="team"]')?.closest('button')?.classList.toggle(
     'hidden',
     operationalRole !== 'admin'
@@ -2827,25 +3036,22 @@ function showAdmin() {
   const config = currentData().config || {};
   upgradeButton?.classList.toggle('hidden', config.masterAccount === true || config.plan === 'pro');
   $('#crm-memberships-tab')?.classList.toggle('hidden', config.masterAccount !== true);
-  $('#master-plan-payment-media')?.classList.toggle('hidden', config.masterAccount !== true);
-  const qrForm = $('#master-plan-payment-form');
-  if (qrForm && config.masterAccount === true) {
-    qrForm.elements.qrUrl.value = config.publicHomeContent?.proPaymentQr || '';
-    qrForm.elements.instructions.value = config.publicHomeContent?.proPaymentInstructions || '';
-    const preview = $('#master-plan-payment-preview');
-    if (preview) {
-      preview.src = config.publicHomeContent?.proPaymentQr || '';
-      preview.hidden = !config.publicHomeContent?.proPaymentQr;
-    }
-  }
+  $('#crm-reports-tab')?.classList.toggle('hidden', config.masterAccount !== true);
   ensureRegistrationShowcaseEditor();
   if (config.masterAccount === true) {
     postAction({ action: 'getRegistrationVouchers', token: state.token })
       .then(result => {
         state.registrationVouchers = Array.isArray(result.vouchers) ? result.vouchers : [];
+        state.registrationVoucherError = '';
         renderEcosystemStores();
+        renderMemberships();
       })
-      .catch(error => console.warn('No se pudieron cargar comprobantes de registro.', error));
+      .catch(error => {
+        state.registrationVoucherError = error.message || String(error);
+        console.error('No se pudieron cargar los comprobantes de registro:', error);
+        const note = $('#membership-error');
+        if (note) note.textContent = `No se pudieron cargar comprobantes: ${state.registrationVoucherError}`;
+      });
   }
   const allowedTabs = operationalRole === 'inventario'
     ? new Set(['inventory'])
@@ -2864,6 +3070,7 @@ function showAdmin() {
           : 'dashboard';
     activeTab(defaultTab);
   }
+  updateAdminNavGroups();
 }
 async function loadPublicConfig(businessRegistrationRequested = false) {
   const data = await getPublicData();
@@ -2879,6 +3086,10 @@ async function loadPublicConfig(businessRegistrationRequested = false) {
 function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  const compactNavigation = window.matchMedia('(max-width: 680px)').matches;
+  document.querySelectorAll('.admin-nav-group').forEach(group => {
+    group.open = !compactNavigation;
+  });
   $('#auth-loading-retry')?.addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -2933,50 +3144,8 @@ function init() {
     cash.id = 'pos-cash-view';
     $('#tab-pos')?.append(cash);
   }
-  const receiptSettings = document.querySelector('#tab-settings [aria-labelledby="receipt-settings-title"]');
-  if (receiptSettings) {
-    receiptSettings.className = 'pos-view';
-    receiptSettings.id = 'pos-printing-view';
-    $('#tab-pos')?.append(receiptSettings);
-  }
   const brandMenuButton = $('#ntw-brand-menu-button');
   const brandDropdown = $('#ntw-brand-dropdown');
-  const applySettingsPane = pane => {
-    document.querySelectorAll('.settings-tabs [data-settings-pane]').forEach(button => {
-      button.classList.toggle('active', button.dataset.settingsPane === pane);
-    });
-    document.querySelectorAll('#tab-settings > [data-settings-pane]').forEach(node => {
-      const nodePane = node.dataset.settingsPane;
-      node.classList.toggle('hidden', nodePane !== pane);
-    });
-    const settingsForm = $('#settings-form');
-    if (settingsForm) {
-      settingsForm.classList.toggle('hidden', !['visual', 'payments'].includes(pane));
-      const paymentFields = new Set([
-        'paymentProvider', 'paymentAccount',
-        'paymentInstructions', 'paymentReceiptWhatsapp', 'paymentQrUrl',
-        'paymentManualEnabled', 'paymentFeePercent', 'paymentFeeFixedCop',
-        'paymentLink'
-      ]);
-      settingsForm.querySelectorAll(':scope > *').forEach(node => {
-        if (!node.dataset.settingsContent) {
-          if (node.classList.contains('hidden')) {
-            node.dataset.settingsContent = 'locked';
-          } else if (node.id === 'settings-note' || node.matches('button[type="submit"]')) {
-            node.dataset.settingsContent = 'shared';
-          } else {
-            const names = [...node.querySelectorAll('[name]')].map(control => control.getAttribute('name'));
-            node.dataset.settingsContent = names.some(name => paymentFields.has(name))
-              ? 'payments'
-              : 'visual';
-          }
-        }
-        const content = node.dataset.settingsContent;
-        node.classList.toggle('hidden', content === 'locked'
-          || (content !== 'shared' && content !== pane));
-      });
-    }
-  };
   applySettingsPane('visual');
   $('#settings-form [name="paymentProvider"]')?.addEventListener('change', () => {
     refreshWompiConfigurationStatus(currentData().config || {});
@@ -3016,12 +3185,13 @@ function init() {
     }
   });
   const applyCrmPane = pane => {
-    document.querySelectorAll('.crm-subnav [data-crm-pane]').forEach(button => {
+    document.querySelectorAll('.crm-subnav button[data-crm-pane]').forEach(button => {
       button.classList.toggle('active', button.dataset.crmPane === pane);
     });
-    document.querySelectorAll('#tab-credit [data-crm-pane]').forEach(node => {
+    document.querySelectorAll('#tab-credit > .crm-pane[data-crm-pane]').forEach(node => {
       node.classList.toggle('hidden', node.dataset.crmPane !== pane);
     });
+    $('#new-client')?.classList.toggle('hidden', pane !== 'customers');
   };
   applyCrmPane('customers');
   document.querySelectorAll('.crm-subnav [data-crm-pane]').forEach(button => {
@@ -3047,51 +3217,6 @@ function init() {
   applyPosView('sale');
   document.querySelectorAll('.pos-subnav [data-pos-view]').forEach(button => {
     button.addEventListener('click', () => applyPosView(button.dataset.posView));
-  });
-  const upgradeButton = $('#upgrade-pro-button');
-  upgradeButton?.addEventListener('click', () => applySettingsPane('plans'));
-  const masterPlanPaymentForm = $('#master-plan-payment-form');
-  masterPlanPaymentForm?.elements.qrUrl?.addEventListener('input', () => {
-    const preview = $('#master-plan-payment-preview');
-    if (!preview) return;
-    preview.src = masterPlanPaymentForm.elements.qrUrl.value.trim();
-    preview.hidden = !preview.src;
-  });
-  masterPlanPaymentForm?.elements.qrFile?.addEventListener('change', () => {
-    const file = masterPlanPaymentForm.elements.qrFile.files?.[0];
-    const preview = $('#master-plan-payment-preview');
-    if (file && preview) {
-      preview.src = URL.createObjectURL(file);
-      preview.hidden = false;
-    }
-  });
-  masterPlanPaymentForm?.addEventListener('submit', async event => {
-    event.preventDefault();
-    const status = $('#master-plan-payment-status');
-    try {
-      let qrUrl = masterPlanPaymentForm.elements.qrUrl.value.trim();
-      const file = masterPlanPaymentForm.elements.qrFile.files?.[0];
-      if (file) {
-        status.textContent = 'Subiendo QR…';
-        qrUrl = await uploadImage(file, 'pro-payment-qr');
-        masterPlanPaymentForm.elements.qrUrl.value = qrUrl;
-        masterPlanPaymentForm.elements.qrFile.value = '';
-      }
-      status.textContent = 'Guardando QR e instrucciones…';
-      const showcase = currentData().config?.publicHomeContent?.registrationShowcase || {};
-      await mutate({
-        action: 'saveRegistrationShowcase',
-        showcase,
-        proPaymentQr: qrUrl,
-        proPaymentInstructions: masterPlanPaymentForm.elements.instructions.value.trim()
-      });
-      await refreshData();
-      status.textContent = 'QR e instrucciones guardados.';
-      toast('Pago Pro actualizado.');
-    } catch (error) {
-      status.textContent = error.message || 'No se pudo guardar el QR.';
-      toast(status.textContent);
-    }
   });
   brandMenuButton?.addEventListener('click', () => {
     brandDropdown?.classList.toggle('hidden');
@@ -3153,8 +3278,14 @@ function init() {
   } else if (queryParams.get('type') === 'recovery') {
     recoveryToken = queryParams.get('access_token') || '';
   }
-  document.querySelectorAll('.admin-tab').forEach(button => button.addEventListener('click', () => activeTab(button.dataset.tab)));
-  document.querySelectorAll('[data-open-tab]').forEach(button => button.addEventListener('click', () => activeTab(button.dataset.openTab)));
+  document.querySelectorAll('.admin-tab[data-tab]').forEach(button => button.addEventListener('click', () => {
+    activeTab(button.dataset.tab);
+    if (compactNavigation) button.closest('.admin-nav-group')?.removeAttribute('open');
+  }));
+  document.querySelectorAll('[data-open-tab]').forEach(button => button.addEventListener('click', () => {
+    activeTab(button.dataset.openTab);
+    if (button.dataset.settingsPane) applySettingsPane(button.dataset.settingsPane);
+  }));
   $('#purchase-relationship-list')?.addEventListener('click', async event => {
     const button = event.target.closest('[data-relationship-status]');
     if (!button) return;
@@ -3172,7 +3303,7 @@ function init() {
       await refreshData();
     });
   });
-  $('#ecosystem-store-list')?.addEventListener('click', async event => {
+  $('#tab-credit')?.addEventListener('click', async event => {
     const voucherButton = event.target.closest('[data-registration-voucher-status]');
     if (voucherButton) {
       await withBusy(voucherButton, async () => {
@@ -3192,7 +3323,8 @@ function init() {
     }
     const button = event.target.closest('[data-ecosystem-status]');
     if (!button) return;
-    const store = (currentData().ecosystems || []).find(item => item.storeId === button.dataset.ecosystemStore);
+    const store = [...(currentData().registeredCompanies || []), ...(currentData().ecosystems || [])]
+      .find(item => item.storeId === button.dataset.ecosystemStore);
     if (!store) return;
     const status = button.dataset.ecosystemStatus;
     if (status === 'deleted' && prompt(`Escribe ELIMINAR ${store.slug} para desactivar reversiblemente:`) !== `ELIMINAR ${store.slug}`) return;
@@ -3215,6 +3347,109 @@ function init() {
       toast(button.dataset.membershipStatus === 'active'
         ? 'Membresía activada.'
         : 'Membresía desactivada.');
+    });
+  });
+  $('#registered-company-list')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-pro-report-action]');
+    if (!button) return;
+    const reason = prompt('Describe el motivo del reporte (mínimo 10 caracteres):');
+    if (reason === null) return;
+    if (reason.trim().length < 10) {
+      toast('El motivo debe tener al menos 10 caracteres.');
+      return;
+    }
+    await withBusy(button, async () => {
+      await mutate({
+        action: 'reportProAccount',
+        storeId: button.dataset.proReportStore,
+        requestedAction: button.dataset.proReportAction,
+        reason: reason.trim().slice(0, 1000)
+      });
+      await refreshData();
+      toast('Reporte enviado a la cuenta padre.');
+    });
+  });
+  $('#membership-report-list')?.addEventListener('click', async event => {
+    const button = event.target.closest('[data-pro-report-status]');
+    if (!button) return;
+    const status = button.dataset.proReportStatus;
+    let resolutionNote = '';
+    if (status === 'resolved') {
+      const response = prompt('Nota de resolución (opcional):');
+      if (response === null) return;
+      resolutionNote = response;
+    }
+    await withBusy(button, async () => {
+      await mutate({
+        action: 'setProReportStatus',
+        reportId: button.dataset.proReportId,
+        status,
+        resolutionNote: resolutionNote.trim().slice(0, 1000)
+      });
+      await refreshData();
+      toast(status === 'resolved' ? 'Reporte resuelto.' : 'Reporte tomado en revisión.');
+    });
+  });
+  const proMembershipRequestForm = $('#pro-membership-request-form');
+  proMembershipRequestForm?.elements.paymentProvider.addEventListener('change', syncProMembershipPaymentFields);
+  syncProMembershipPaymentFields();
+  proMembershipRequestForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const status = $('#pro-membership-request-status');
+    const config = currentData().config || {};
+    const billingCycle = form.elements.billingCycle.value;
+    const paymentProvider = form.elements.paymentProvider.value;
+    const paymentReference = form.elements.paymentReference.value.trim();
+    const voucher = form.elements.paymentVoucher.files?.[0];
+    if (paymentProvider === 'manual_qr') {
+      if (!voucher) {
+        status.textContent = 'Adjunta el comprobante de consignación para enviar la solicitud.';
+        return;
+      }
+      if (!state.masterProPaymentContent?.proPaymentQr && !state.masterProPaymentContent?.proPaymentInstructions) {
+        await loadMasterProPaymentPresentation();
+      }
+      if (!state.masterProPaymentContent?.proPaymentQr && !state.masterProPaymentContent?.proPaymentInstructions) {
+        status.textContent = 'La cuenta padre no ha publicado el QR ni las instrucciones de pago. Solicítalos antes de pagar.';
+        return;
+      }
+    }
+    await withBusy(button, async () => {
+      status.textContent = 'Registrando solicitud de membresía Pro…';
+      const request = await mutate({
+        action: 'startProMembershipRequest',
+        billingCycle,
+        paymentProvider,
+        paymentReference
+      });
+      if (paymentProvider === 'manual_qr') {
+        status.textContent = 'Subiendo comprobante privado…';
+        await uploadRegistrationVoucher({
+          token: state.token,
+          storeId: request.storeId,
+          file: voucher,
+          reference: paymentReference
+        });
+        await refreshData();
+        toast('Comprobante recibido. La cuenta padre debe revisarlo antes de activar Pro.');
+        status.textContent = 'Solicitud y comprobante enviados. Los beneficios Pro quedan pendientes de aprobación de la cuenta padre.';
+        return;
+      }
+      status.textContent = 'Abriendo checkout seguro de Wompi…';
+      const returnUrl = new URL('../ingreso/', location.href);
+      returnUrl.searchParams.set('acceso', 'login');
+      returnUrl.searchParams.set('tienda', config.slug || 'nico-the-world');
+      const checkout = await postAction({
+        action: 'createWompiCheckout',
+        token: state.token,
+        storeSlug: config.slug,
+        billingCycle,
+        redirectUrl: returnUrl.href
+      });
+      if (!checkout.checkoutUrl) throw new Error('Wompi no devolvió un enlace de checkout.');
+      location.assign(checkout.checkoutUrl);
     });
   });
   $('#login-form').addEventListener('submit', async event => {
@@ -4968,39 +5203,6 @@ function init() {
     const url = `https://wa.me/${phone}?text=${encodeURIComponent(supplierQuoteShareText(quote))}`;
     const opened = window.open(url, '_blank', 'noopener,noreferrer');
     if (!opened) toast('El navegador bloqueó WhatsApp; permite ventanas emergentes para compartir la cotización.');
-  });
-  $('#platform-plan-form').addEventListener('change', event => {
-    const form = event.currentTarget;
-    if (event.target.name === 'storeId') {
-      const plan = currentData().platformPlans.find(item => item.storeId === form.elements.storeId.value);
-      if (plan) {
-        form.elements.plan.value = plan.plan;
-        form.elements.expiresAt.value = calendarDate(plan.planExpiresAt);
-      }
-    } else if (event.target.name === 'plan' && event.target.value === 'pro' && !form.elements.expiresAt.value) {
-      const expires = new Date();
-      expires.setDate(expires.getDate() + 30);
-      form.elements.expiresAt.value = `${expires.getFullYear()}-${String(expires.getMonth() + 1).padStart(2, '0')}-${String(expires.getDate()).padStart(2, '0')}`;
-    }
-    syncPlanExpiryRequirement();
-  });
-  $('#platform-plan-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    await withBusy(form.querySelector('button[type=submit],button:not([type])'), async () => {
-      const plan = form.elements.plan.value;
-      const date = form.elements.expiresAt.value;
-      const expiresAt = plan === 'pro' && date ? new Date(`${date}T23:59:59.000Z`).toISOString() : null;
-      if (plan === 'pro' && !expiresAt) throw new Error('Selecciona una fecha de vencimiento para Pro.');
-      await mutate({
-        action: 'setStorePlan',
-        storeId: form.elements.storeId.value,
-        plan,
-        planExpiresAt: expiresAt
-      });
-      await refreshData();
-      toast('Plan actualizado en Supabase.');
-    });
   });
   document.querySelectorAll('[data-delivery-view]').forEach(button =>
     button.addEventListener('click', () => setDeliveryView(button.dataset.deliveryView))
