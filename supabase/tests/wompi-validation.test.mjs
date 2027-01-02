@@ -12,7 +12,7 @@ const pendingStore = {
   slug: 'demo-store',
   requested_plan: 'pro',
   plan_status: 'pending_payment',
-  payment_provider: 'wompi',
+  subscription_payment_provider: 'wompi',
   payment_provider_ref: reference,
   billing_cycle: 'monthly'
 };
