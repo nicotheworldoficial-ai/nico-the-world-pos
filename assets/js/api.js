@@ -49,6 +49,11 @@ function isPublicHomeContentConstraintError(error) {
     && (/23514|check constraint|violates/.test(message));
 }
 
+const registrationShowcaseSlots = {
+  standard: ['dashboard', 'pos', 'inventory', 'suppliers', 'crm', 'promotions', 'storefront', 'catalog'],
+  pro: ['cash', 'finances', 'team', 'deliveries', 'profile', 'settings', 'tracking']
+};
+
 async function supabaseAuth(path, body) {
   ensureSupabase();
   const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/${path}`, {
@@ -351,19 +356,22 @@ export function normalizePublicHomeContent(value) {
   const registrationSource = content.registration_showcase ?? content.registrationShowcase;
   const registrationShowcase = {};
   if (registrationSource && typeof registrationSource === 'object' && !Array.isArray(registrationSource)) {
-    for (const [plan, slots] of Object.entries(registrationSource)) {
-      if (!['standard', 'pro'].includes(plan) || !slots || typeof slots !== 'object' || Array.isArray(slots)) continue;
+    for (const [plan, allowedSlots] of Object.entries(registrationShowcaseSlots)) {
+      const slots = registrationSource[plan];
+      if (!slots || typeof slots !== 'object' || Array.isArray(slots)) continue;
       registrationShowcase[plan] = {};
-      for (const [slot, url] of Object.entries(slots)) {
-        if (typeof url === 'string' && /^https?:\/\//i.test(url.trim())) {
+      for (const slot of allowedSlots) {
+        const url = slots[slot];
+        if (typeof url === 'string' && url.trim().length <= 2048 && /^https?:\/\//i.test(url.trim())) {
           registrationShowcase[plan][slot] = normalizePublicImageUrl(url.trim()) || url.trim();
         }
       }
     }
   }
-  const proPaymentQr = normalizePublicImageUrl(
-    content.pro_payment_qr ?? content.proPaymentQr
-  ) || '';
+  const rawProPaymentQr = String(content.pro_payment_qr ?? content.proPaymentQr ?? '').trim();
+  const proPaymentQr = rawProPaymentQr.length <= 2048
+    ? normalizePublicImageUrl(rawProPaymentQr) || ''
+    : '';
   const proPaymentInstructions = String(
     content.pro_payment_instructions ?? content.proPaymentInstructions ?? ''
   ).trim().slice(0, 500);
@@ -2909,16 +2917,14 @@ async function supabasePostAction(payload) {
       }
       const source = payload.showcase && typeof payload.showcase === 'object' ? payload.showcase : {};
       const showcase = { standard: {}, pro: {} };
-      const allowedSlots = {
-        standard: ['dashboard','pos','inventory','suppliers','crm','promotions','storefront','catalog'],
-        pro: ['cash','finances','team','deliveries','profile','settings','tracking']
-      };
       for (const plan of ['standard', 'pro']) {
         const slots = source[plan] && typeof source[plan] === 'object' ? source[plan] : {};
-        for (const slot of allowedSlots[plan]) {
+        for (const slot of registrationShowcaseSlots[plan]) {
           const url = slots[slot] == null ? '' : String(slots[slot]).trim();
           if (url && !/^https?:\/\//i.test(url)) throw new Error(`La URL de ${plan}/${slot} debe comenzar por http:// o https://.`);
-          showcase[plan][slot] = url ? (normalizePublicImageUrl(url) || url) : '';
+          const normalizedUrl = url ? (normalizePublicImageUrl(url) || url) : '';
+          if (normalizedUrl.length > 2048) throw new Error(`La URL de ${plan}/${slot} supera el máximo de 2048 caracteres.`);
+          showcase[plan][slot] = normalizedUrl;
         }
       }
       const content = normalizePublicHomeContent(context.store.public_home_content);
@@ -2928,13 +2934,24 @@ async function supabasePostAction(payload) {
         throw new Error('La URL del QR debe comenzar por http:// o https://.');
       }
       content.proPaymentQr = qrUrl ? (normalizePublicImageUrl(qrUrl) || qrUrl) : '';
+      if (content.proPaymentQr.length > 2048) {
+        throw new Error('La URL del QR supera el máximo de 2048 caracteres.');
+      }
       content.proPaymentInstructions = String(payload.proPaymentInstructions || '').trim().slice(0, 500);
-      const rows = await supabaseRequest(`stores?id=eq.${storeId}&select=id`, {
-        method: 'PATCH',
-        token: payload.token,
-        headersExtra: { Prefer: 'return=representation' },
-        body: { public_home_content: serializePublicHomeContent(content) }
-      });
+      let rows;
+      try {
+        rows = await supabaseRequest(`stores?id=eq.${storeId}&select=id`, {
+          method: 'PATCH',
+          token: payload.token,
+          headersExtra: { Prefer: 'return=representation' },
+          body: { public_home_content: serializePublicHomeContent(content) }
+        });
+      } catch (error) {
+        if (isPublicHomeContentConstraintError(error)) {
+          throw new Error('La validación de public_home_content en Supabase está desactualizada. Aplica la migración 20270104000000_allow_registration_showcase_public_home_content.sql y vuelve a guardar.');
+        }
+        throw error;
+      }
       if (rows?.length !== 1) throw new Error('Supabase no confirmó el guardado de las imágenes de registro.');
       return { saved: true, showcase };
     }
@@ -3054,10 +3071,8 @@ async function supabasePostAction(payload) {
             heroImageSaved = false;
             continue;
           }
-          if (dynamicHomeContentSaved && isPublicHomeContentConstraintError(error)) {
-            body.public_home_content = serializePublicHomeContent(config.publicHomeContent, { includeDynamic: false });
-            dynamicHomeContentSaved = false;
-            continue;
+          if (isPublicHomeContentConstraintError(error)) {
+            throw new Error('La validación de public_home_content en Supabase rechazó la configuración. Verifica que estén aplicadas las migraciones de contenido público y de carrusel de registro.');
           }
           throw error;
         }

@@ -1,4 +1,4 @@
-import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20270103r54';
+import { applyBrandContrast, getHeroMediaType, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, getPublicDeliveryZones, getPublicPickupPoints, getPublicPromotions, getCustomerDeliveryOrders, updateCustomerDeliveryLocation, normalizePublicHomeContent, normalizePromotionMediaUrl, normalizePublicImageUrl, normalizePublicLink, postAction } from './api.js?v=20270104r55';
 import { initAudienceUI } from './audience.js?v=20261231r51';
 import { applySeasonalPresentation, getActivePromotions, getSeasonalExperience } from './seasonal.js?v=20261228r9';
 

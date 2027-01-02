@@ -1,4 +1,4 @@
-import { getPublicData, postAction } from './api.js?v=20270103r54';
+import { getPublicData, postAction } from './api.js?v=20270104r55';
 import { loadStoreTheme } from './store-theme.js?v=20261231r51';
 
 const params = new URLSearchParams(location.search);

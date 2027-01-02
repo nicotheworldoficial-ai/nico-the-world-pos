@@ -1,4 +1,4 @@
-import { applyBrandContrast, getPublicData } from './api.js?v=20270103r54';
+import { applyBrandContrast, getPublicData } from './api.js?v=20270104r55';
 
 export async function loadStoreTheme(storeSlug = 'nico-the-world') {
   const slug = String(storeSlug || 'nico-the-world').trim().toLowerCase();
