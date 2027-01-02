@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20270101r52">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20270101r55">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20270101r54"></script>
+  <script type="module" src="../assets/js/admin.js?v=20270101r55"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -25,7 +25,7 @@
   </header>
   <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · SISTEMA PRIVADO">NTW POS · SISTEMA PRIVADO</span></div>
   <main class="admin-main">
-    <section class="login-card admin-auth-skeleton" id="auth-loading" role="status"><div class="eyebrow">SISTEMA PRIVADO</div><h1 id="auth-loading-title">Preparando el panel…</h1><p class="login-note hidden" id="auth-loading-note" aria-live="polite"></p><div class="hidden" id="auth-loading-actions"><button class="button button-lime full-button" id="auth-loading-retry" type="button">Reintentar carga</button><button class="text-button full-button" id="auth-loading-login" type="button">Volver al inicio de sesión</button></div><div class="admin-skeleton-grid" aria-hidden="true"><span></span><span></span><span></span><span></span></div></section>
+    <section class="login-card admin-auth-skeleton" id="auth-loading" role="status"><div class="eyebrow">SISTEMA PRIVADO</div><h1 id="auth-loading-title">Preparando el panel…</h1><p class="login-note hidden" id="auth-loading-note" aria-live="polite"></p><details class="admin-startup-details hidden" id="auth-loading-details"><summary>Ver detalles técnicos</summary><pre id="auth-loading-stack"></pre></details><div class="hidden" id="auth-loading-actions"><button class="button button-lime full-button" id="auth-loading-retry" type="button">Reintentar carga</button><button class="text-button full-button" id="auth-loading-login" type="button">Volver al inicio de sesión</button></div><div class="admin-skeleton-grid" aria-hidden="true"><span></span><span></span><span></span><span></span></div></section>
     <section class="login-card hidden" id="login-panel">
       <div class="login-mark has-logo-image" data-admin-login-mark><img src="https://zvibqgmwpcjvikruhqwb.supabase.co/storage/v1/object/public/product-images/cb5ca1a4-7c40-4f92-8c09-1f3f25c90447/logos/1798476896170-WhatsApp-Image-2026-12-26-at-7.06.22-PM.png" alt="Logo de Nico the World"></div><div class="eyebrow">ACCESO RESTRINGIDO</div><h1>Panel de administración</h1><p>Ingresa con el correo autorizado para gestionar inventario, ventas y cartera.</p>
       <form id="login-form"><label>Correo administrador<input id="login-email" type="email" autocomplete="username" required></label><label>Contraseña<input id="login-password" type="password" minlength="12" maxlength="256" autocomplete="current-password" required></label><button class="button button-lime full-button">Ingresar →</button></form>

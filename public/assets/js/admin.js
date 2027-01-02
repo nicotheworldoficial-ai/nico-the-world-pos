@@ -2589,6 +2589,9 @@ function showStartupError(error) {
   $('#auth-loading-title').textContent = 'No se pudo cargar el panel';
   $('#auth-loading-note').textContent = `${error?.message || error} La sesión se conserva; puedes reintentar o volver al inicio de sesión.`;
   $('#auth-loading-note').classList.remove('hidden');
+  const stack = typeof error?.stack === 'string' ? error.stack.split('\n').slice(0, 8).join('\n') : '';
+  $('#auth-loading-stack').textContent = stack;
+  $('#auth-loading-details').classList.toggle('hidden', !stack);
   $('#auth-loading-actions').classList.remove('hidden');
   panel.querySelector('.admin-skeleton-grid')?.classList.add('hidden');
 }
@@ -2875,6 +2878,7 @@ function init() {
     button.disabled = true;
     $('#auth-loading-title').textContent = 'Reintentando…';
     $('#auth-loading-note').classList.add('hidden');
+    $('#auth-loading-details').classList.add('hidden');
     $('#auth-loading-actions').classList.add('hidden');
     $('#auth-loading').classList.add('admin-auth-skeleton');
     $('#auth-loading .admin-skeleton-grid')?.classList.remove('hidden');

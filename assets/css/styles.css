@@ -437,6 +437,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .admin-auth-resolving #admin-guest-actions,
 .admin-auth-resolving #logout { display:none!important; }
 .admin-auth-skeleton { min-height:220px; }
+.admin-startup-details { margin:12px 0; text-align:left; }
+.admin-startup-details pre { max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; }
 .admin-skeleton-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:18px; }
 .admin-skeleton-grid span { height:74px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(90deg,var(--panel2),color-mix(in srgb,var(--panel2) 60%,var(--brand-accent) 10%),var(--panel2)); background-size:200% 100%; animation:admin-skeleton-pulse 1.2s linear infinite; }
 @keyframes admin-skeleton-pulse { to { background-position:-200% 0; } }
