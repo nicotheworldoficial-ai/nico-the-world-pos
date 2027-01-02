@@ -1,4 +1,4 @@
-import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20261231r51';
+import { getPlatformSubscriptionSettings, postAction, uploadRegistrationVoucher } from './api.js?v=20270101r53';
 
 function $(selector) { return document.querySelector(selector); }
 
@@ -697,6 +697,10 @@ export function initAudienceUI({ storeSlug, adminHref, homeHref, defaultAudience
     const requestedAccess = params.get('acceso');
     if (requestedAccess === 'login' || requestedAccess === 'registro') {
       openAccount(requestedAccess === 'registro' ? 'register' : 'login');
+      const redirectNotice = params.get('nota');
+      if (redirectNotice && requestedAccess === 'login') {
+        $('#account-auth-note').textContent = `No se pudo abrir el panel: ${redirectNotice.slice(0, 600)}`;
+      }
     }
   }
   return { setAudience, getAudience: () => audience, openAccount, setAccountSession, sessionReady };
