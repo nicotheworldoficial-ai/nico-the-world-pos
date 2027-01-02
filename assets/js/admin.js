@@ -1,13 +1,14 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher, uploadRegistrationVoucher } from './api.js?v=20270105r1';
-import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20270105r1';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher, uploadRegistrationVoucher } from './api.js?v=20270105r2';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20270105r2';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261231r46';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
-import { loadStoreTheme } from './store-theme.js?v=20261231r51';
+import { loadStoreTheme } from './store-theme.js?v=20270105r2';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
 const REFRESH_TOKEN_KEY = 'ntw-admin-refresh-v1';
 const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, registrationVouchers: [], masterProPaymentContent: null, demo: false, posItems: [], posCategory: 'all', posSoundEnabled: true, receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
+let sessionRedirectStarted = false;
 let recoveryToken = '';
 let settingsPreviewFile = null;
 let settingsPreviewLogoUrl = '';
@@ -175,6 +176,10 @@ function localDateTime(value) {
 function getToken() { return state.token; }
 window.addEventListener('ntw-admin-session-refreshed', event => {
   state.token = event.detail.token;
+});
+window.addEventListener('ntw-admin-session-expired', event => {
+  state.token = '';
+  showLogin(event.detail.message);
 });
 async function mutate(payload) {
   return postAction({ ...payload, token: getToken() });
@@ -2656,7 +2661,7 @@ async function withBusy(button, action) {
       $('#settings-note').textContent = `${error.message} Los cambios siguen en el formulario; puedes pegar una URL HTTPS pública o enlace compatible, o comprimir el archivo antes de reintentar.`;
       $('#hero-image-settings-status').textContent = error.message;
       $('#hero-image-settings-status').classList.add('warning');
-      if (error.category === 'authentication') {
+      if (error.category === 'authentication' || error.category === 'auth_access_denied') {
         const note = $('#settings-note');
         const loginButton = document.createElement('button');
         loginButton.type = 'button';
@@ -2853,6 +2858,8 @@ async function login(email, password) {
   showAdmin();
 }
 function showLogin(message = '') {
+  if (sessionRedirectStarted) return;
+  sessionRedirectStarted = true;
   document.body.classList.remove('admin-auth-resolving');
   state.token = '';
   sessionStorage.removeItem(TOKEN_KEY);
@@ -2869,8 +2876,21 @@ function showStartupError(error) {
   document.body.classList.remove('admin-auth-resolving');
   const panel = $('#auth-loading');
   panel.classList.remove('admin-auth-skeleton');
-  $('#auth-loading-title').textContent = 'No se pudo cargar el panel';
-  $('#auth-loading-note').textContent = `${error?.message || error} La sesión se conserva; puedes reintentar o volver al inicio de sesión.`;
+  $('#auth-loading-title').textContent = error?.category === 'membership'
+    ? 'No hay acceso a una tienda activa'
+    : error?.category === 'auth_access_denied'
+      ? 'Supabase Auth rechazó la sesión'
+      : error?.category === 'authorization'
+        ? 'Permisos insuficientes para la tienda'
+        : 'No se pudo cargar el panel';
+  const guidance = error?.category === 'membership'
+    ? 'La sesión es válida; no se borró. Revisa la membresía y la tienda activa.'
+    : error?.category === 'auth_access_denied'
+      ? 'Este 403 ocurrió en Supabase Auth, antes de consultar RLS. Reingresa o revisa el estado de la cuenta.'
+      : error?.category === 'authorization'
+        ? 'La sesión sigue activa; verifica que la cuenta tenga rol owner/admin en esta tienda y sus políticas RLS.'
+        : 'La sesión se conserva; puedes reintentar o volver al inicio de sesión.';
+  $('#auth-loading-note').textContent = `${error?.message || error} ${guidance}`;
   $('#auth-loading-note').classList.remove('hidden');
   const stack = typeof error?.stack === 'string' ? error.stack.split('\n').slice(0, 8).join('\n') : '';
   $('#auth-loading-stack').textContent = stack;
@@ -3154,6 +3174,10 @@ function init() {
     try {
       await startAdminSession(params.get('registro') === 'negocio');
     } catch (error) {
+      if (error?.category === 'authentication' && error.status === 401) {
+        showLogin(error.message);
+        return;
+      }
       console.error('No se pudo cargar el panel de administración.', error);
       showStartupError(error);
     } finally {
@@ -5633,6 +5657,10 @@ function init() {
       }
       await startAdminSession(queryParams.get('registro') === 'negocio');
     } catch (error) {
+      if (error?.category === 'authentication' && error.status === 401) {
+        showLogin(error.message);
+        return;
+      }
       console.error('No se pudo iniciar el panel de administración.', error);
       if (state.token) showStartupError(error);
       else showLogin(error.message);

@@ -7,6 +7,13 @@ const refreshedAdminTokens = new Map();
 let adminRefreshPromise = null;
 let adminRefreshSourceToken = '';
 
+function clearExpiredAdminSession(token, message) {
+  if (typeof sessionStorage === 'undefined' || sessionStorage.getItem(ADMIN_TOKEN_KEY) !== token) return;
+  sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  sessionStorage.removeItem(ADMIN_REFRESH_TOKEN_KEY);
+  window.dispatchEvent(new CustomEvent('ntw-admin-session-expired', { detail: { message } }));
+}
+
 function ensureSupabase() {
   if (!SUPABASE_CONFIG.enabled || !SUPABASE_CONFIG.url || !SUPABASE_CONFIG.anonKey) {
     throw new Error('Supabase no está configurado.');
@@ -40,10 +47,18 @@ async function refreshAdminSession(token) {
       return session.access_token;
     } catch (error) {
       if (error?.status === 400 || error?.status === 401) {
-        const expired = new Error('Tu sesión venció. Vuelve a ingresar para guardar la configuración.');
+        const message = 'Tu sesión venció o el refresh token ya no es válido. Vuelve a ingresar.';
+        clearExpiredAdminSession(token, message);
+        const expired = new Error(message);
         expired.category = 'authentication';
         expired.status = 401;
         throw expired;
+      }
+      if (error?.status === 403) {
+        const denied = new Error('Supabase Auth rechazó la renovación de esta cuenta (HTTP 403). Vuelve a ingresar o revisa el estado de la cuenta.');
+        denied.category = 'auth_access_denied';
+        denied.status = 403;
+        throw denied;
       }
       const unavailable = new Error('No se pudo renovar la sesión por un problema de conexión. Intenta de nuevo.');
       unavailable.category = 'session_refresh';
@@ -69,10 +84,13 @@ async function supabaseRequest(path, options = {}) {
   let response = await request(token);
   if (response.status === 401 && token && typeof sessionStorage !== 'undefined'
     && sessionStorage.getItem(ADMIN_TOKEN_KEY) === token) {
+    const expiredToken = token;
     token = await refreshAdminSession(token);
     if (token) response = await request(token);
     else {
-      const error = new Error('Tu sesión venció. Vuelve a ingresar para guardar la configuración.');
+      const message = 'Tu sesión venció. Vuelve a ingresar para guardar la configuración.';
+      clearExpiredAdminSession(expiredToken, message);
+      const error = new Error(message);
       error.category = 'authentication';
       error.status = 401;
       throw error;
@@ -80,11 +98,19 @@ async function supabaseRequest(path, options = {}) {
   }
   if (!response.ok) {
     const detail = await response.text();
+    if (response.status === 401) {
+      const message = 'Tu sesión venció. Vuelve a ingresar para continuar.';
+      clearExpiredAdminSession(token, message);
+      const error = new Error(message);
+      error.status = 401;
+      error.category = 'authentication';
+      throw error;
+    }
     const error = new Error(response.status === 403
       ? 'No tienes permisos para modificar esta tienda o este ajuste (RLS).'
       : detail || `Error Supabase (${response.status}).`);
     error.status = response.status;
-    error.category = response.status === 401 ? 'authentication' : response.status === 403 ? 'authorization' : 'request';
+    error.category = response.status === 403 ? 'authorization' : 'request';
     throw error;
   }
   if (response.status === 204) return null;
@@ -152,13 +178,15 @@ async function supabaseUser(token) {
     }
   }
   if (!response.ok) {
-    const error = new Error(response.status === 401
+    const message = response.status === 401
       ? 'Tu sesión venció. Vuelve a ingresar para continuar.'
       : response.status === 403
-        ? 'Supabase rechazó el acceso de esta cuenta.'
-        : `No se pudo validar la sesión (HTTP ${response.status}).`);
+        ? 'Supabase Auth rechazó el token de esta cuenta (HTTP 403). La validación falló antes de consultar RLS o la membresía de la tienda.'
+        : `No se pudo validar la sesión (HTTP ${response.status}).`;
+    if (response.status === 401) clearExpiredAdminSession(refreshedAdminTokens.get(token) || token, message);
+    const error = new Error(message);
     error.status = response.status;
-    error.category = response.status === 401 ? 'authentication' : response.status === 403 ? 'authorization' : 'request';
+    error.category = response.status === 401 ? 'authentication' : response.status === 403 ? 'auth_access_denied' : 'request';
     throw error;
   }
   return response.json();
@@ -189,8 +217,17 @@ async function supabaseStoreContext(token) {
     body: {}
   });
   const activeContext = Array.isArray(contexts) ? contexts[0] : contexts;
-  if (!activeContext?.active_store_id) throw new Error('No hay una tienda operativa asociada a esta cuenta.');
-  const membership = { store_id: activeContext.active_store_id, role: activeContext.membership_role };
+  if (!activeContext?.active_store_id) {
+    const error = new Error('La sesión es válida, pero esta cuenta no tiene una tienda/membresía activa disponible.');
+    error.category = 'membership';
+    error.status = 403;
+    throw error;
+  }
+  const isRoot = activeContext.is_root === true;
+  const membership = {
+    store_id: activeContext.active_store_id,
+    role: isRoot ? activeContext.membership_role || 'owner' : activeContext.membership_role
+  };
   const storeFields = 'id,slug,name,brand_initials,whatsapp,currency,logo_url,theme,primary_color,accent_color,footer,catalog_layout,store_layout,banner_title,banner_subtitle,require_customer_details,brand_heading_font,brand_texture_url,instagram_url,tiktok_url,facebook_url,youtube_url,onboarding_complete,plan,plan_expires_at,active_until,payment_provider,payment_config,public_payment_link';
   const optionalStoreFields = ['public_home_content', 'hero_image_url', 'pickup_address', 'pickup_lat', 'pickup_lng', 'business_description', 'business_address', 'catalog_public_published', 'receipt_settings', 'allow_retail_sales', 'allow_wholesale_boxes', 'show_wholesale_in_storefront', 'plan_status', 'requested_plan', 'billing_cycle', 'trial_ends_at', 'current_period_end', 'grace_until', 'subscription_payment_provider', 'ecosystem_status', 'active', 'payment_provider_ref', 'subscription_updated_at', 'was_pro', 'tax_id_type', 'tax_id', 'main_address'];
   const missingStoreFields = new Set();
@@ -207,12 +244,17 @@ async function supabaseStoreContext(token) {
       missingStoreFields.add(missingField);
     }
   }
-  if (!stores?.length) throw new Error('No se encontró la tienda vinculada.');
+  if (!stores?.length) {
+    const error = new Error('La cuenta está autenticada, pero RLS no permitió leer su tienda activa. Verifica la membresía de la tienda y la policy stores_select_member.');
+    error.category = 'membership';
+    error.status = 403;
+    throw error;
+  }
   return {
     user,
     membership,
     store: stores[0],
-    isRoot: activeContext.is_root === true,
+    isRoot,
     publicHomeContentAvailable: !missingStoreFields.has('public_home_content'),
     heroImageAvailable: !missingStoreFields.has('hero_image_url'),
     pickupLocationAvailable: ['pickup_address', 'pickup_lat', 'pickup_lng'].every(field => !missingStoreFields.has(field)),

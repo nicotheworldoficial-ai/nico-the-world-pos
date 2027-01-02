@@ -1,5 +1,5 @@
-import { acceptCourierInvitation, applyBrandContrast, getCourierData, getCourierEarnings, getCourierProfile, getPublicData, getPublicPromotions, resetCourierPassword, signInCourier, signUpCourier, updateCourierPassword, updateCourierDelivery, updateCourierProfile, stopCourierDeliveryLocation, setCourierPresenceLocation } from './api.js?v=20270105r1';
-import { applySeasonalPresentation, getSeasonalExperience } from './seasonal.js?v=20270105r1';
+import { acceptCourierInvitation, applyBrandContrast, getCourierData, getCourierEarnings, getCourierProfile, getPublicData, getPublicPromotions, resetCourierPassword, signInCourier, signUpCourier, updateCourierPassword, updateCourierDelivery, updateCourierProfile, stopCourierDeliveryLocation, setCourierPresenceLocation } from './api.js?v=20270105r2';
+import { applySeasonalPresentation, getSeasonalExperience } from './seasonal.js?v=20270105r2';
 
 const $ = selector => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
