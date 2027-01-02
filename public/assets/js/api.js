@@ -3044,29 +3044,40 @@ async function supabasePostAction(payload) {
         || context.store.slug !== 'nico-the-world') {
         throw new Error('Solo la cuenta padre Nico the World puede modificar las imágenes de registro.');
       }
-      const source = payload.showcase && typeof payload.showcase === 'object' ? payload.showcase : {};
-      const showcase = { standard: {}, pro: {} };
-      for (const plan of ['standard', 'pro']) {
-        const slots = source[plan] && typeof source[plan] === 'object' ? source[plan] : {};
-        for (const slot of registrationShowcaseSlots[plan]) {
-          const url = slots[slot] == null ? '' : String(slots[slot]).trim();
-          if (url && !/^https?:\/\//i.test(url)) throw new Error(`La URL de ${plan}/${slot} debe comenzar por http:// o https://.`);
-          const normalizedUrl = url ? (normalizePublicImageUrl(url) || url) : '';
-          if (normalizedUrl.length > 2048) throw new Error(`La URL de ${plan}/${slot} supera el máximo de 2048 caracteres.`);
-          showcase[plan][slot] = normalizedUrl;
-        }
+      if (!Object.hasOwn(payload, 'showcase')
+        && !Object.hasOwn(payload, 'proPaymentQr')
+        && !Object.hasOwn(payload, 'proPaymentInstructions')) {
+        throw new Error('No se recibieron ajustes de imágenes o de pago Pro.');
       }
       const content = normalizePublicHomeContent(context.store.public_home_content);
-      content.registrationShowcase = showcase;
-      const qrUrl = String(payload.proPaymentQr || '').trim();
-      if (qrUrl && !/^https?:\/\//i.test(qrUrl)) {
-        throw new Error('La URL del QR debe comenzar por http:// o https://.');
+      if (Object.hasOwn(payload, 'showcase')) {
+        const source = payload.showcase && typeof payload.showcase === 'object' ? payload.showcase : {};
+        const showcase = { standard: {}, pro: {} };
+        for (const plan of ['standard', 'pro']) {
+          const slots = source[plan] && typeof source[plan] === 'object' ? source[plan] : {};
+          for (const slot of registrationShowcaseSlots[plan]) {
+            const url = slots[slot] == null ? '' : String(slots[slot]).trim();
+            if (url && !/^https?:\/\//i.test(url)) throw new Error(`La URL de ${plan}/${slot} debe comenzar por http:// o https://.`);
+            const normalizedUrl = url ? (normalizePublicImageUrl(url) || url) : '';
+            if (normalizedUrl.length > 2048) throw new Error(`La URL de ${plan}/${slot} supera el máximo de 2048 caracteres.`);
+            showcase[plan][slot] = normalizedUrl;
+          }
+        }
+        content.registrationShowcase = showcase;
       }
-      content.proPaymentQr = qrUrl ? (normalizePublicImageUrl(qrUrl) || qrUrl) : '';
-      if (content.proPaymentQr.length > 2048) {
-        throw new Error('La URL del QR supera el máximo de 2048 caracteres.');
+      if (Object.hasOwn(payload, 'proPaymentQr')) {
+        const qrUrl = String(payload.proPaymentQr || '').trim();
+        if (qrUrl && !/^https?:\/\//i.test(qrUrl)) {
+          throw new Error('La URL del QR debe comenzar por http:// o https://.');
+        }
+        content.proPaymentQr = qrUrl ? (normalizePublicImageUrl(qrUrl) || qrUrl) : '';
+        if (content.proPaymentQr.length > 2048) {
+          throw new Error('La URL del QR supera el máximo de 2048 caracteres.');
+        }
       }
-      content.proPaymentInstructions = String(payload.proPaymentInstructions || '').trim().slice(0, 500);
+      if (Object.hasOwn(payload, 'proPaymentInstructions')) {
+        content.proPaymentInstructions = String(payload.proPaymentInstructions || '').trim().slice(0, 500);
+      }
       let rows;
       try {
         rows = await supabaseRequest(`stores?id=eq.${storeId}&select=id`, {
@@ -3082,7 +3093,12 @@ async function supabasePostAction(payload) {
         throw error;
       }
       if (rows?.length !== 1) throw new Error('Supabase no confirmó el guardado de las imágenes de registro.');
-      return { saved: true, showcase };
+      return {
+        saved: true,
+        registrationShowcase: content.registrationShowcase,
+        proPaymentQr: content.proPaymentQr,
+        proPaymentInstructions: content.proPaymentInstructions
+      };
     }
     case 'saveConfig': {
       const config = payload.config || {};

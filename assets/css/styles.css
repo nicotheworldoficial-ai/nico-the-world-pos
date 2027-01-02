@@ -3120,3 +3120,71 @@ html[data-theme="claro"] .pos-cash-guard p{color:#8a5a10}
 .supplier-quote-block{display:grid;gap:12px;padding-top:16px;border-top:1px solid var(--line)}
 .supplier-quote-block h3{margin:0;font:700 18px var(--display)}
 #supplier-quote-schema-note{padding:10px 12px;border-left:3px solid #d59a3a;background:color-mix(in srgb,#d59a3a 10%,transparent)}
+.admin-sidebar .admin-tab.active {
+  border: 1px solid var(--brand-primary);
+  background: var(--brand-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-primary) 22%, transparent);
+  color: var(--brand-primary-ink);
+  font-weight: 800;
+}
+.admin-sidebar .admin-tab.active .nav-number { color: inherit; }
+.settings-accordion {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.settings-form > .settings-accordion { grid-column: 1 / -1; margin: 0; }
+.settings-accordion-card { display: block; margin: 0 0 12px; }
+.settings-accordion > summary {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+  list-style: none;
+}
+.settings-accordion > summary::-webkit-details-marker { display: none; }
+.settings-accordion > summary::after {
+  flex: 0 0 auto;
+  color: var(--brand-accent-text);
+  content: '+';
+  font: 16px var(--mono);
+}
+.settings-accordion[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.settings-accordion[open] > summary::after { content: '−'; }
+.settings-accordion > summary:focus-visible {
+  outline: 2px solid var(--brand-accent-text);
+  outline-offset: -3px;
+}
+.settings-accordion-content {
+  min-width: 0;
+  padding: 12px 14px 14px;
+}
+.settings-accordion-content.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.settings-accordion-card > section { margin: 0 12px 12px; }
+.settings-accordion-card > .settings-accordion-content > form { margin: 0; }
+.home-content-editor > legend { padding: 0 8px; color: var(--text); font: 700 15px var(--display); }
+.registration-showcase-plan > summary {
+  margin: -4px 0 12px;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+}
+@media (max-width: 680px) {
+  .settings-accordion-content.form-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .settings-form > .settings-accordion { grid-column: auto; }
+}

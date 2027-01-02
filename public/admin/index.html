@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20270105r2">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20270105r3">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20270105r2"></script>
+  <script type="module" src="../assets/js/admin.js?v=20270105r3"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -90,7 +90,7 @@
       <nav class="admin-sidebar" aria-label="Navegación principal del panel">
         <div class="eyebrow">GESTIÓN</div>
         <button class="admin-tab active" data-tab="dashboard" data-short="Resumen" aria-controls="tab-dashboard" aria-pressed="true">Resumen</button>
-        <details class="admin-nav-group" open>
+        <details class="admin-nav-group">
           <summary>Utilidades</summary>
           <div class="admin-nav-items">
             <button class="admin-tab admin-nav-item" data-tab="pos" data-short="Punto de Venta" aria-controls="tab-pos" aria-pressed="false">Punto de Venta</button>
@@ -99,7 +99,7 @@
             <button class="admin-tab admin-nav-item" data-tab="deliveries" data-short="Domicilios" aria-controls="tab-deliveries" aria-pressed="false">Domicilios</button>
           </div>
         </details>
-        <details class="admin-nav-group" open>
+        <details class="admin-nav-group">
           <summary>Datos</summary>
           <div class="admin-nav-items">
             <button class="admin-tab admin-nav-item" data-tab="credit" data-short="Clientes / CRM" aria-controls="tab-credit" aria-pressed="false">Clientes / CRM</button>
@@ -497,13 +497,15 @@
           </section>
         </section>
         <section class="admin-section" id="tab-settings">
-          <div class="section-heading"><div><div class="eyebrow">PREFERENCIAS DE ESTA TIENDA</div><h1>Configuración<span class="lime-period">.</span></h1></div></div>
+          <div class="section-heading"><div><div class="eyebrow">PREFERENCIAS DE ESTA TIENDA</div><h1 tabindex="-1">Configuración<span class="lime-period">.</span></h1></div></div>
           <nav class="settings-tabs" aria-label="Secciones de configuración">
             <button type="button" class="active" data-settings-pane="visual">Imagen / Estilo</button>
             <button type="button" data-settings-pane="interface">Interfaz</button>
             <button type="button" data-settings-pane="payments">Medios de pago</button>
           </nav>
-          <section class="panel-card receipt-settings-panel" data-settings-pane="interface" aria-labelledby="receipt-settings-title">
+          <details class="settings-accordion settings-accordion-card" data-settings-pane="interface">
+            <summary>Impresión y mensajes</summary>
+          <section class="panel-card receipt-settings-panel" aria-labelledby="receipt-settings-title">
             <div class="panel-title"><div><div class="eyebrow">IMPRESIÓN Y MENSAJES</div><h2 id="receipt-settings-title">Mi Recibo</h2></div></div>
             <form class="form-grid" id="receipt-settings-form">
               <label>Encabezado<input name="header" maxlength="160" placeholder="Nico The World"></label>
@@ -515,8 +517,14 @@
               <button class="button button-lime span-two" type="submit">Guardar recibo</button>
             </form>
           </section>
-          <section class="panel-card" data-settings-pane="interface" aria-labelledby="upcoming-items-title"><div class="panel-title"><div><div class="eyebrow">NO VENDE NI DESCUENTA STOCK</div><h2 id="upcoming-items-title">Próximos ingresos</h2></div></div><form id="upcoming-item-form" class="settings-form"><input type="hidden" name="id"><label>Nombre<input name="name" maxlength="160" required></label><label>Marca<input name="brand" maxlength="120"></label><label>Categoría<input name="category" maxlength="120"></label><label>Media<select name="mediaType"><option value="image">Imagen / poster</option><option value="video">Video</option></select></label><label>URL HTTPS<input name="mediaUrl" type="url" maxlength="1000"></label><label>Poster / imagen fallback (HTTPS)<input name="posterUrl" type="url" maxlength="1000"></label><label>Fecha estimada<input name="expectedDate" type="date"></label><label>Sede destino<select name="destinationLocation"></select></label><label class="check-label"><input name="active" type="checkbox" checked> Activo</label><label class="check-label"><input name="showInStorefront" type="checkbox"> Mostrar en la tienda pública</label><button class="button button-outline span-two" type="submit">Guardar próximo ingreso</button><p class="form-note span-two" id="upcoming-item-status" role="status"></p></form><div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / media</th><th>Fecha prevista</th><th>Sede destino</th><th>Estado público</th><th>Acciones</th></tr></thead><tbody id="upcoming-item-rows"></tbody></table></div></section>
-          <section class="panel-card plan-overview" data-settings-pane="interface" aria-labelledby="plan-title">
+          </details>
+          <details class="settings-accordion settings-accordion-card" data-settings-pane="interface">
+            <summary>Próximos ingresos y contenido público</summary>
+          <section class="panel-card" aria-labelledby="upcoming-items-title"><div class="panel-title"><div><div class="eyebrow">NO VENDE NI DESCUENTA STOCK</div><h2 id="upcoming-items-title">Próximos ingresos</h2></div></div><form id="upcoming-item-form" class="settings-form"><input type="hidden" name="id"><label>Nombre<input name="name" maxlength="160" required></label><label>Marca<input name="brand" maxlength="120"></label><label>Categoría<input name="category" maxlength="120"></label><label>Media<select name="mediaType"><option value="image">Imagen / poster</option><option value="video">Video</option></select></label><label>URL HTTPS<input name="mediaUrl" type="url" maxlength="1000"></label><label>Poster / imagen fallback (HTTPS)<input name="posterUrl" type="url" maxlength="1000"></label><label>Fecha estimada<input name="expectedDate" type="date"></label><label>Sede destino<select name="destinationLocation"></select></label><label class="check-label"><input name="active" type="checkbox" checked> Activo</label><label class="check-label"><input name="showInStorefront" type="checkbox"> Mostrar en la tienda pública</label><button class="button button-outline span-two" type="submit">Guardar próximo ingreso</button><p class="form-note span-two" id="upcoming-item-status" role="status"></p></form><div class="table-scroll"><table class="data-table"><thead><tr><th>Producto / media</th><th>Fecha prevista</th><th>Sede destino</th><th>Estado público</th><th>Acciones</th></tr></thead><tbody id="upcoming-item-rows"></tbody></table></div></section>
+          </details>
+          <details class="settings-accordion settings-accordion-card" data-settings-pane="interface">
+            <summary>Planes Estándar vs. Pro</summary>
+          <section class="panel-card plan-overview" aria-labelledby="plan-title">
             <div class="panel-title"><div><div class="eyebrow">NTW POS · PLANES EN COP</div><h2 id="plan-title">Estándar vs. Pro</h2></div><span class="plan-badge" id="current-plan-badge">Estándar</span></div>
             <p id="current-plan-summary">El plan aplica límites desde Supabase; no depende de ocultar controles en esta página.</p>
             <section class="panel-card hidden" id="pro-membership-request" aria-labelledby="pro-membership-request-title">
@@ -540,7 +548,8 @@
               <details class="plan-card plan-card-pro"><summary><span class="plan-label">PRO</span><h3>Operación ampliada</h3><span class="plan-disclosure">beneficios</span></summary><ul><li>Hasta 5.000 productos y 1.000 proveedores</li><li>Promociones programadas y sin límite práctico</li><li>Identidad avanzada y roles de equipo</li><li>Hasta 50 zonas y 20 domiciliarios activos</li><li>Enlaces de pago externos, sin claves en el cliente</li></ul></details>
             </div>
           </section>
-          <form id="settings-form" class="panel-card settings-form" data-settings-pane="visual interface">
+          </details>
+          <form id="settings-form" class="panel-card settings-form" data-settings-pane="visual interface payments">
             <div class="hidden" aria-hidden="true">
               <input name="storeName"><input name="initials"><input name="adminEmail" type="email">
               <input name="whatsapp"><input name="pickupAddress"><input name="pickupLatitude"><input name="pickupLongitude">
@@ -550,6 +559,9 @@
               <small id="pickup-capture-note"></small><p id="logo-preview-status"></p>
             </div>
             <p class="login-note span-two" id="settings-note" role="status"></p>
+            <details class="settings-accordion span-two" data-settings-content="visual">
+              <summary>Personalización de inicio de tienda</summary>
+              <div class="settings-accordion-content form-grid">
             <div class="public-home-settings-heading span-two"><div class="eyebrow">PRESENTACIÓN PÚBLICA</div><h2>Personaliza el inicio de tu tienda</h2><p>Configura el nombre, logo, colores, título, descripción, tarjetas y acceso principal que se muestran antes de iniciar sesión. La comparativa de planes es informativa de NTW POS; las capacidades operativas dependen del plan activo.</p></div>
             <section class="store-preview span-two" id="store-preview-frame" aria-label="Vista previa de la marca">
               <div class="store-preview-heading"><span class="eyebrow">VISTA PREVIA DEL INICIO PÚBLICO</span><span class="preview-chip">Visible antes del inicio de sesión</span></div>
@@ -572,9 +584,19 @@
             <div class="logo-palette-tools span-two"><div><strong>Paleta suave con contraste protegido</strong><small id="logo-palette-status" role="status" aria-live="polite">Elige un logo o fondo para sugerir colores derivados.</small></div><button class="small-action" id="apply-logo-palette" type="button" disabled>Aplicar paleta sugerida</button></div>
             <label data-pro-feature="advanced-branding">Textura decorativa PNG (URL)<input name="textureUrl" type="url" placeholder="https://…/textura.png"><small>Opcional. Una textura suave se muestra con baja opacidad · Pro.</small></label>            <label data-pro-feature="advanced-branding">Subir textura PNG<input name="textureFile" type="file" accept="image/png"><small>PNG. El límite efectivo lo aplica Storage, no el formulario.</small></label>
             <label>Título principal del inicio<input name="bannerTitle" maxlength="100" placeholder="Tu tienda, a tu estilo."></label><label>Descripción del inicio<textarea name="bannerSubtitle" maxlength="240" placeholder="Productos seleccionados, precios claros y disponibilidad actualizada."></textarea></label>
+            <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
+            <label data-pro-feature="advanced-branding">Tipografía de encabezados<select name="headingFont"><option value="sans">Clásica</option><option value="rounded">Redondeada</option></select><small>Personalización avanzada · Pro</small></label>
+            <div class="palette-presets span-two" role="group" aria-label="Paletas suaves con contraste validado"><span>Paletas legibles</span><button class="small-action" data-palette="soft-blue" type="button">Azul</button><button class="small-action" data-palette="soft-magenta" type="button">Magenta</button><button class="small-action" data-palette="soft-red" type="button">Rojo</button><button class="small-action" data-palette="soft-smoke" type="button">Humo</button><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button><button class="small-action" data-palette="high-contrast" type="button">Alto contraste</button></div>
+            <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
+            <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
+              </div>
+            </details>
+            <details class="settings-accordion span-two" data-settings-content="visual">
+              <summary>Tarjetas plus y acceso principal</summary>
+              <div class="settings-accordion-content">
             <fieldset class="home-content-editor span-two" id="public-home-content-editor">
-              <legend>Tarjetas plus y acceso principal</legend>
-              <p class="form-note" id="public-home-content-status">Edita la información pública que aparece antes del inicio de sesión.</p>
+              <legend>Contenido público</legend>
+              <p class="form-note" id="public-home-content-status">Estas cuatro tarjetas se renderizan en la portada pública antes de iniciar sesión; el botón principal usa la acción elegida aquí.</p>
               <div class="home-content-fields">
                 <article class="home-feature-editor-card"><strong>Tarjeta 1 · Catálogo</strong><label>Título<input name="homeFeatureTitle1" data-home-content maxlength="60" required></label><label>Descripción<textarea name="homeFeatureDescription1" data-home-content maxlength="180" required></textarea></label></article>
                 <article class="home-feature-editor-card"><strong>Tarjeta 2 · Domicilios</strong><label>Título<input name="homeFeatureTitle2" data-home-content maxlength="60" required></label><label>Descripción<textarea name="homeFeatureDescription2" data-home-content maxlength="180" required></textarea></label></article>
@@ -582,8 +604,14 @@
                 <article class="home-feature-editor-card"><strong>Tarjeta 4 · Escalas y promociones</strong><label>Título<input name="homeFeatureTitle4" data-home-content maxlength="60" required></label><label>Descripción<textarea name="homeFeatureDescription4" data-home-content maxlength="180" required></textarea></label></article>
               </div>
               <div class="home-content-cta-fields"><label>Texto del botón principal<input name="homeCtaLabel" data-home-content maxlength="60" required></label><label>Acción del botón<select name="homeCtaAction" data-home-content><option value="products">Explorar productos</option><option value="login">Iniciar sesión</option><option value="register-business">Registrar un negocio</option></select></label></div>
+            </fieldset>
+              </div>
+            </details>
+            <details class="settings-accordion span-two" data-settings-content="visual">
+              <summary>Secciones dinámicas de tienda y catálogo</summary>
+              <div class="settings-accordion-content">
               <fieldset class="dynamic-home-editor" id="dynamic-home-editor">
-                <legend>Secciones dinámicas de tienda y catálogo</legend>
+                <legend>Contenido dinámico</legend>
                 <p class="form-note" id="dynamic-home-content-status" role="status">Configura qué bloques se muestran antes de guardar.</p>
                 <div class="dynamic-home-grid">
                   <label class="check-label"><input name="showUpcoming" data-dynamic-home-content type="checkbox"> Mostrar próximos ingresos</label>
@@ -594,10 +622,13 @@
                   <label>Canva externo (opcional)<input name="canvaCatalogUrl" data-dynamic-home-content type="url" placeholder="https://www.canva.com/design/…/view"><small>Herramienta secundaria: el catálogo nativo sigue siendo el centro. Solo enlaces públicos HTTPS de canva.com.</small></label>
                   <label>Presentación de Canva<select name="canvaCatalogMode" data-dynamic-home-content><option value="link">Abrir enlace seguro</option><option value="embed">Vista insertada (solo enlace view)</option></select></label>
                 </div>
+                <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
               </fieldset>
-            </fieldset>
-            <label class="span-two">Mensaje al pie del catálogo<textarea name="footer"></textarea></label>
-            <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
+              </div>
+            </details>
+            <details class="settings-accordion span-two" data-settings-content="visual">
+              <summary>Banner / Temporada</summary>
+              <div class="settings-accordion-content form-grid">
             <label>Temporada de la tienda<select name="seasonalMode"><option value="automatic">Automático · calendario Colombia</option><option value="paused">Pausar temporada</option></select><small>Usa America/Bogota. Pausar conserva tu paleta y las promociones. Viernes Negro solo se activa con ofertas vigentes.</small></label>
             <p class="form-note span-two" id="seasonal-mode-status" role="status" aria-live="polite"></p>
             <label>Banner estacional personalizado<input name="bannerImageUrl" type="url" placeholder="https://…/banner.png o video.mp4"><small>El calendario sugiere la campaña; no reemplaza tu arte.</small></label>
@@ -615,14 +646,27 @@
             <label>O subir adorno lateral<input name="sideImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>JPG, PNG, WebP o GIF; se guarda en store-media.</small></label>
             <label class="check-label"><input name="sideMirror" type="checkbox" checked> Reflejar adorno en el lado opuesto</label>
             <label class="check-label"><input name="bannerFixed" type="checkbox"> Mantener el banner fijo arriba</label>
-            <label data-pro-feature="advanced-branding">Tipografía de encabezados<select name="headingFont"><option value="sans">Clásica</option><option value="rounded">Redondeada</option></select><small>Personalización avanzada · Pro</small></label>
-            <div class="form-grid span-two" data-settings-content="interface"><div class="public-home-settings-heading span-two"><div class="eyebrow">COMPORTAMIENTO DEL PANEL Y CATÁLOGO</div><h2>Interfaz</h2><p>Define cómo se presentan los productos y qué datos se solicitan en la tienda.</p></div>
+              </div>
+            </details>
+            <details class="settings-accordion span-two" data-settings-content="interface">
+              <summary>Comportamiento de panel y catálogo</summary>
+              <div class="settings-accordion-content form-grid">
+            <div class="public-home-settings-heading span-two"><div class="eyebrow">COMPORTAMIENTO DEL PANEL Y CATÁLOGO</div><h2>Interfaz</h2><p>Define cómo se presentan los productos y qué datos se solicitan en la tienda.</p></div>
             <label>Plantilla predeterminada del catálogo<select name="catalogLayout"><option value="tarjetas-ntw">Tarjetas NTW</option><option value="tabla-mayorista">Tabla mayorista</option><option value="impresion">Impresión / PDF</option></select><small>Se guarda por tienda y se usa como plantilla inicial.</small></label>
             <label>Presentación de productos<select name="storeLayout"><option value="cards">Tarjetas</option><option value="list">Lista</option><option value="compact">Cuadrícula compacta</option></select></label>
-            <label class="check-label"><input name="requireCustomerDetails" type="checkbox"> Exigir nombre y WhatsApp para cotizar</label></div>
-            <div class="palette-presets span-two" role="group" aria-label="Paletas suaves con contraste validado"><span>Paletas legibles</span><button class="small-action" data-palette="soft-blue" type="button">Azul</button><button class="small-action" data-palette="soft-magenta" type="button">Magenta</button><button class="small-action" data-palette="soft-red" type="button">Rojo</button><button class="small-action" data-palette="soft-smoke" type="button">Humo</button><button class="small-action" data-palette="graphite-lime" type="button">Grafito + lima</button><button class="small-action" data-palette="black-cyan" type="button">Negro + cian</button><button class="small-action" data-palette="black-amber" type="button">Negro + ámbar</button><button class="small-action" data-palette="high-contrast" type="button">Alto contraste</button></div>
-            <p class="contrast-status span-two" id="palette-contrast-status" role="status" aria-live="polite"></p>
-            <label>Color principal<input name="primaryColor" type="color"></label><label>Color de acento<input name="accentColor" type="color"></label>
+            <label class="check-label"><input name="requireCustomerDetails" type="checkbox"> Exigir nombre y WhatsApp para cotizar</label>
+              </div>
+            </details>
+            <details class="settings-accordion span-two" data-settings-content="interface">
+              <summary>Nequi POS</summary>
+              <div class="settings-accordion-content">
+                <p class="form-note">Nequi se registra como método manual en Punto de Venta. La cuenta, el QR y las instrucciones para cobrar pedidos de esta tienda se administran en Medios de pago; no hay una pasarela Nequi conectada ni comparte el cobro de membresías Pro.</p>
+                <button class="button button-outline" type="button" data-open-tab="settings" data-settings-pane="payments">Configurar medios de pago de la tienda</button>
+              </div>
+            </details>
+            <details class="settings-accordion span-two" data-settings-content="payments">
+              <summary>Medios de pago de la tienda</summary>
+              <div class="settings-accordion-content form-grid">
             <label data-settings-content="payments">Método para cobrar productos de esta tienda<select name="paymentProvider"><option value="manual">QR / Nequi / transferencia manual</option><option value="wompi">Wompi · checkout virtual propio</option><option value="bold">Bold · enlace externo con verificación manual</option></select><small>Esta pasarela es independiente de la mensualidad Pro de NTW. Wompi ofrece solo los medios habilitados en la cuenta de esta tienda.</small></label>
             <p class="form-note span-two payment-gateway-status" id="wompi-config-status" data-settings-content="payments" role="status" aria-live="polite">Transferencia y QR manual quedan pendientes hasta que la tienda confirme el ingreso. La prueba gratis y los cobros recurrentes no están habilitados.</p>
             <label data-settings-content="payments">Cuenta / referencia para transferencias<input name="paymentAccount" placeholder="Nequi, Bancolombia, cuenta y titular"></label>
@@ -641,9 +685,13 @@
               <p class="form-note span-two">Configura esta URL como webhook en el panel Wompi: <code id="store-wompi-webhook-url">Se mostrará al validar la configuración.</code> No se activan pagos recurrentes ni cobros de membresía.</p>
               <button class="button button-outline" id="save-store-wompi-credentials" type="button">Guardar credenciales Wompi</button>
             </section>
+              </div>
+            </details>
             <button class="button button-lime">Guardar configuración</button>
           </form>
-          <section class="panel-card subscription-status-panel" id="subscription-status-panel" data-settings-pane="interface" aria-labelledby="subscription-status-title">
+          <details class="settings-accordion settings-accordion-card" data-settings-pane="interface" data-master-settings>
+            <summary>Membresía Pro · cuenta maestra</summary>
+          <section class="panel-card subscription-status-panel" id="subscription-status-panel" aria-labelledby="subscription-status-title">
             <div class="panel-title"><div><div class="eyebrow">CUENTA MAESTRA · SUSCRIPCIÓN</div><h2 id="subscription-status-title">Plan y vencimiento</h2></div><span class="status-pill" id="subscription-plan-status">Cargando</span></div>
             <div class="subscription-status-grid">
               <article><span>Plan activo</span><strong id="subscription-plan-name">—</strong></article>
@@ -653,6 +701,7 @@
             </div>
             <p class="form-note" id="subscription-status-note">El cobro automático se habilita cuando el proveedor de pagos esté conectado y verificado.</p>
           </section>
+          </details>
         </section>
       </div>
     </div>

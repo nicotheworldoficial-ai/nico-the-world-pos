@@ -1,8 +1,8 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher, uploadRegistrationVoucher } from './api.js?v=20270105r2';
-import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20270105r2';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher, uploadRegistrationVoucher } from './api.js?v=20270105r3';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20270105r3';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261231r46';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
-import { loadStoreTheme } from './store-theme.js?v=20270105r2';
+import { loadStoreTheme } from './store-theme.js?v=20270105r3';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
@@ -565,6 +565,7 @@ async function renderSubscriptionStatus() {
   if (!panel) return;
   const data = currentData();
   const isMaster = data.masterAccount === true;
+  panel.closest('[data-master-settings]')?.classList.toggle('hidden', !isMaster);
   panel.classList.toggle('hidden', !isMaster);
   if (!isMaster) return;
   try {
@@ -2922,49 +2923,57 @@ function ensureRegistrationShowcaseEditor() {
     ]
   };
   const showcase = data.config?.publicHomeContent?.registrationShowcase || {};
-  const section = document.createElement('section');
-  section.className = 'panel-card';
-  section.id = 'registration-showcase-settings';
-  section.dataset.settingsPane = 'visual';
-  section.innerHTML = `
-    <div class="section-heading"><div><div class="eyebrow">EXCLUSIVO DE CUENTA PADRE</div><h1>Imágenes de registro<span class="lime-period">.</span></h1></div></div>
-    <section class="panel-card registration-showcase-editor" aria-labelledby="registration-showcase-title">
-      <div class="panel-title"><div><h2 id="registration-showcase-title">Carrusel Estándar y Pro</h2><p class="form-note">Solo la cuenta maestra puede sustituir estas imágenes. Las demás cuentas no reciben este módulo ni acceso de escritura.</p></div></div>
+  const showcaseSection = document.createElement('details');
+  showcaseSection.className = 'settings-accordion settings-accordion-card';
+  showcaseSection.id = 'registration-showcase-settings';
+  showcaseSection.dataset.settingsPane = 'visual';
+  showcaseSection.innerHTML = `
+    <summary>Imágenes de registro · cuenta maestra</summary>
+    <div class="settings-accordion-content">
+      <p class="form-note">El carrusel Standard y Pro aparece en el registro público. Solo la cuenta padre puede cambiar estas imágenes.</p>
       <form id="registration-showcase-form" class="settings-form">
-        <fieldset class="registration-showcase-plan span-two"><legend>Pago Pro por QR / consignación manual</legend>
-          <div class="registration-showcase-grid">
-            <article class="registration-showcase-slot">
-              <label>URL del QR (opcional)<input name="proPaymentQrUrl" type="url" placeholder="https://…/qr.png" value="${esc(data.config?.publicHomeContent?.proPaymentQr || '')}"></label>
-              <label>Reemplazar QR<input name="proPaymentQrFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
-              <label>Instrucciones, banco, titular o llave<textarea name="proPaymentInstructions" maxlength="500" rows="4">${esc(data.config?.publicHomeContent?.proPaymentInstructions || '')}</textarea></label>
-              <div class="registration-showcase-preview"><img name="proPaymentQrPreview" alt="Vista previa del QR" src="${esc(data.config?.publicHomeContent?.proPaymentQr || '')}"></div>
-              <button class="small-action" type="button" id="remove-pro-payment-qr">Quitar QR</button>
-            </article>
-          </div>
-        </fieldset>
         ${['standard','pro'].map(plan => `
-          <fieldset class="registration-showcase-plan span-two"><legend>${plan === 'standard' ? 'Estándar · básica' : 'Pro · facturación'}</legend>
-          <div class="registration-showcase-grid">
-            ${slots[plan].map(([slot,label]) => `
-              <article class="registration-showcase-slot" data-showcase-slot="${plan}:${slot}">
-                <label>${label}<input name="${plan}_${slot}_url" type="url" placeholder="https://…/imagen.png" value="${esc(showcase[plan]?.[slot] || '')}"></label>
-                <label>Reemplazar archivo<input name="${plan}_${slot}_file" type="file" accept="image/png,image/jpeg,image/webp"></label>
-                <div class="registration-showcase-preview"><img alt="Vista previa ${esc(label)}" src="${esc(showcase[plan]?.[slot] || `../assets/img/showcase/${slot}.png`)}"></div>
-              </article>`).join('')}
-          </div></fieldset>`).join('')}
+          <details class="registration-showcase-plan span-two">
+            <summary>${plan === 'standard' ? 'Estándar · básica' : 'Pro · facturación'}</summary>
+            <div class="registration-showcase-grid">
+              ${slots[plan].map(([slot,label]) => `
+                <article class="registration-showcase-slot" data-showcase-slot="${plan}:${slot}">
+                  <label>${label}<input name="${plan}_${slot}_url" type="url" placeholder="https://…/imagen.png" value="${esc(showcase[plan]?.[slot] || '')}"></label>
+                  <label>Reemplazar archivo<input name="${plan}_${slot}_file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+                  <div class="registration-showcase-preview"><img alt="Vista previa ${esc(label)}" src="${esc(showcase[plan]?.[slot] || `../assets/img/showcase/${slot}.png`)}"></div>
+                </article>`).join('')}
+            </div>
+          </details>`).join('')}
         <p class="form-note span-two" id="registration-showcase-status" role="status" aria-live="polite"></p>
         <button class="button button-lime span-two" type="submit">Guardar imágenes de registro</button>
       </form>
-    </section>`;
-  $('#settings-form')?.before(section);
+    </div>`;
+  const paymentSection = document.createElement('details');
+  paymentSection.className = 'settings-accordion settings-accordion-card';
+  paymentSection.id = 'master-pro-payment-settings';
+  paymentSection.dataset.settingsPane = 'payments';
+  paymentSection.innerHTML = `
+    <summary>Membresías Pro · QR y consignación manual</summary>
+    <div class="settings-accordion-content">
+      <p class="form-note">Este QR y estas instrucciones son solo para membresías Pro cobradas por la cuenta padre. No configuran los medios de pago POS de ninguna tienda.</p>
+      <form id="master-pro-payment-form" class="settings-form">
+        <label class="span-two">URL del QR (opcional)<input name="proPaymentQrUrl" type="url" placeholder="https://…/qr.png" value="${esc(data.config?.publicHomeContent?.proPaymentQr || '')}"></label>
+        <label class="span-two">Reemplazar QR<input name="proPaymentQrFile" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <label class="span-two">Instrucciones, banco, titular o llave<textarea name="proPaymentInstructions" maxlength="500" rows="4">${esc(data.config?.publicHomeContent?.proPaymentInstructions || '')}</textarea></label>
+        <div class="registration-showcase-preview span-two"><img name="proPaymentQrPreview" alt="Vista previa del QR" src="${esc(data.config?.publicHomeContent?.proPaymentQr || '')}" ${data.config?.publicHomeContent?.proPaymentQr ? '' : 'hidden'}></div>
+        <p class="form-note span-two" id="master-pro-payment-status" role="status" aria-live="polite"></p>
+        <button class="button button-lime span-two" type="submit">Guardar pago Pro por QR</button>
+      </form>
+    </div>`;
+  $('#settings-form')?.before(showcaseSection, paymentSection);
 
-  section.querySelectorAll('.registration-showcase-slot input[type="url"]').forEach(input => {
+  showcaseSection.querySelectorAll('.registration-showcase-slot input[type="url"]').forEach(input => {
     input.addEventListener('input', () => {
       const preview = input.closest('.registration-showcase-slot')?.querySelector('img');
       if (preview && input.value.trim()) preview.src = input.value.trim();
     });
   });
-  section.querySelectorAll('.registration-showcase-slot input[type="file"]').forEach(input => {
+  showcaseSection.querySelectorAll('.registration-showcase-slot input[type="file"]').forEach(input => {
     input.addEventListener('change', () => {
       const file = input.files?.[0];
       if (!file) return;
@@ -2972,35 +2981,12 @@ function ensureRegistrationShowcaseEditor() {
       if (preview) preview.src = URL.createObjectURL(file);
     });
   });
-  const qrUrlInput = section.querySelector('[name="proPaymentQrUrl"]');
-  const qrFileInput = section.querySelector('[name="proPaymentQrFile"]');
-  const qrPreview = section.querySelector('[name="proPaymentQrPreview"]');
-  qrUrlInput?.addEventListener('input', () => {
-    if (qrUrlInput.value.trim()) qrPreview.src = qrUrlInput.value.trim();
-  });
-  qrFileInput?.addEventListener('change', () => {
-    const file = qrFileInput.files?.[0];
-    if (file) qrPreview.src = URL.createObjectURL(file);
-  });
-  section.querySelector('#remove-pro-payment-qr')?.addEventListener('click', () => {
-    qrUrlInput.value = '';
-    qrFileInput.value = '';
-    qrPreview.removeAttribute('src');
-  });
-  section.querySelector('#registration-showcase-form')?.addEventListener('submit', async event => {
+  showcaseSection.querySelector('#registration-showcase-form')?.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const status = section.querySelector('#registration-showcase-status');
+    const status = showcaseSection.querySelector('#registration-showcase-status');
     const showcasePayload = { standard: {}, pro: {} };
     try {
-      let proPaymentQr = qrUrlInput?.value.trim() || '';
-      if (qrFileInput?.files?.[0]) {
-        status.textContent = 'Subiendo QR de pago Pro…';
-        proPaymentQr = await uploadImage(qrFileInput.files[0], 'pro-payment-qr');
-        qrUrlInput.value = proPaymentQr;
-        qrFileInput.value = '';
-      }
-      const proPaymentInstructions = form.elements.proPaymentInstructions?.value.trim() || '';
       for (const plan of ['standard','pro']) {
         for (const [slot] of slots[plan]) {
           const urlInput = form.elements[`${plan}_${slot}_url`];
@@ -3018,9 +3004,7 @@ function ensureRegistrationShowcaseEditor() {
       status.textContent = 'Guardando imágenes exclusivas…';
       await mutate({
         action: 'saveRegistrationShowcase',
-        showcase: showcasePayload,
-        proPaymentQr,
-        proPaymentInstructions
+        showcase: showcasePayload
       });
       await refreshData();
       status.textContent = 'Imágenes de registro guardadas y visibles en el carrusel.';
@@ -3029,6 +3013,55 @@ function ensureRegistrationShowcaseEditor() {
       status.textContent = error.message || 'No se pudieron guardar las imágenes.';
       toast(status.textContent);
     }
+  });
+  const paymentForm = paymentSection.querySelector('#master-pro-payment-form');
+  const paymentQrUrl = paymentForm.elements.proPaymentQrUrl;
+  const paymentQrFile = paymentForm.elements.proPaymentQrFile;
+  const paymentQrPreview = paymentForm.elements.proPaymentQrPreview;
+  paymentQrUrl.addEventListener('input', () => {
+    paymentQrFile.value = '';
+    paymentQrPreview.hidden = !paymentQrUrl.value.trim();
+    if (paymentQrUrl.value.trim()) paymentQrPreview.src = paymentQrUrl.value.trim();
+    else paymentQrPreview.removeAttribute('src');
+  });
+  paymentQrFile.addEventListener('change', () => {
+    const file = paymentQrFile.files?.[0];
+    if (!file) return;
+    paymentQrUrl.value = '';
+    paymentQrPreview.hidden = false;
+    paymentQrPreview.src = URL.createObjectURL(file);
+  });
+  paymentForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = paymentSection.querySelector('#master-pro-payment-status');
+    const button = paymentForm.querySelector('button[type="submit"]');
+    await withBusy(button, async () => {
+      try {
+        let proPaymentQr = paymentQrUrl.value.trim();
+        if (paymentQrFile.files?.[0]) {
+          status.textContent = 'Subiendo QR para Membresías Pro…';
+          proPaymentQr = await uploadImage(paymentQrFile.files[0], 'pro-payment-qr');
+        }
+        status.textContent = 'Guardando el medio de pago de Membresías Pro…';
+        await mutate({
+          action: 'saveRegistrationShowcase',
+          proPaymentQr,
+          proPaymentInstructions: paymentForm.elements.proPaymentInstructions.value.trim()
+        });
+        await refreshData();
+        paymentQrUrl.value = currentData().config?.publicHomeContent?.proPaymentQr || '';
+        paymentQrFile.value = '';
+        paymentForm.elements.proPaymentInstructions.value = currentData().config?.publicHomeContent?.proPaymentInstructions || '';
+        paymentQrPreview.hidden = !paymentQrUrl.value;
+        if (paymentQrUrl.value) paymentQrPreview.src = paymentQrUrl.value;
+        else paymentQrPreview.removeAttribute('src');
+        status.textContent = 'Medio de pago de Membresías Pro guardado correctamente.';
+        toast('Pago Pro actualizado.');
+      } catch (error) {
+        status.textContent = error.message || 'No se pudo guardar el medio de pago de Membresías Pro.';
+        toast(status.textContent);
+      }
+    });
   });
 }
 
@@ -3110,6 +3143,7 @@ function showAdmin() {
   $('#crm-memberships-tab')?.classList.toggle('hidden', config.masterAccount !== true);
   $('#crm-reports-tab')?.classList.toggle('hidden', config.masterAccount !== true);
   ensureRegistrationShowcaseEditor();
+  applySettingsPane(document.querySelector('.settings-tabs [data-settings-pane].active')?.dataset.settingsPane || 'visual');
   if (config.masterAccount === true) {
     postAction({ action: 'getRegistrationVouchers', token: state.token })
       .then(result => {
@@ -3160,7 +3194,7 @@ function init() {
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   const compactNavigation = window.matchMedia('(max-width: 680px)').matches;
   document.querySelectorAll('.admin-nav-group').forEach(group => {
-    group.open = !compactNavigation;
+    group.open = false;
   });
   $('#auth-loading-retry')?.addEventListener('click', async event => {
     const button = event.currentTarget;
@@ -5581,6 +5615,10 @@ function init() {
         : 'Configuración y medios guardados correctamente.';
       $('#settings-note').textContent = savedMessage;
       toast(pendingFeatures.length ? 'Configuración guardada con elementos pendientes.' : 'Configuración guardada.');
+      applySettingsPane('visual');
+      const settingsHeading = $('#tab-settings .section-heading h1');
+      settingsHeading?.focus({ preventScroll: true });
+      settingsHeading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
   $('#settings-form').addEventListener('input', event => {
