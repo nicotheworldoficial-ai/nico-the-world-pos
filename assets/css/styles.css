@@ -3188,3 +3188,131 @@ html[data-theme="claro"] .pos-cash-guard p{color:#8a5a10}
   .settings-accordion-content.form-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .settings-form > .settings-accordion { grid-column: auto; }
 }
+
+html:has(body.admin-page) {
+  color-scheme: dark;
+  --bg: #0b1425;
+  --panel: rgb(18 32 54 / 82%);
+  --panel2: rgb(29 48 75 / 88%);
+  --text: #f3f7ff;
+  --muted: #b7c8df;
+  --line: rgb(148 185 225 / 24%);
+  --brand-primary: #7dd3fc;
+  --brand-accent: #7dd3fc;
+  --lime: #7dd3fc;
+}
+html:has(body.admin-page) body,
+.admin-page {
+  --bg: #0b1425;
+  --panel: rgb(18 32 54 / 82%);
+  --panel2: rgb(29 48 75 / 88%);
+  --text: #f3f7ff;
+  --muted: #b7c8df;
+  --line: rgb(148 185 225 / 24%);
+  --brand-primary: #7dd3fc;
+  --brand-accent: #7dd3fc;
+  --lime: #7dd3fc;
+  background: var(--bg) !important;
+  color: var(--text);
+}
+.admin-page .app-loading-screen { background: #0b1425 !important; }
+html:has(body.admin-page) .site-header {
+  z-index: 50 !important;
+  position: sticky !important;
+  top: 0 !important;
+  border-bottom-color: var(--line);
+  background: rgb(9 17 31 / 96%);
+  box-shadow: 0 8px 24px rgb(3 8 18 / 20%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+html:has(body.admin-page) #seasonal-ribbon,
+html:has(body.admin-page) #seasonal-ribbon[data-season],
+html:has(body.admin-page) #seasonal-ribbon[data-season].is-fixed {
+  position: relative !important;
+  inset: auto !important;
+  z-index: 0 !important;
+  margin-top: 0;
+}
+.admin-page .admin-main,
+.admin-page .admin-content,
+.admin-page .admin-section {
+  position: relative;
+  z-index: 2;
+}
+html:has(body.admin-page) .admin-sidebar,
+html:has(body.admin-page) .metric-card,
+html:has(body.admin-page) .panel-card,
+html:has(body.admin-page) .login-card,
+html:has(body.admin-page) .settings-accordion,
+html:has(body.admin-page) .registration-showcase-plan {
+  border-color: var(--line);
+  background: rgb(17 31 53 / 76%);
+  box-shadow: 0 14px 36px rgb(2 8 20 / 24%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+html:has(body.admin-page) .site-footer {
+  border-color: var(--line);
+  background: var(--bg);
+  color: var(--muted);
+}
+html:has(body.admin-page) .admin-sidebar {
+  color: var(--text);
+}
+.admin-page .admin-nav-group > summary {
+  color: var(--muted);
+}
+.admin-page .admin-nav-group > summary::after {
+  color: #7dd3fc;
+}
+.admin-page .admin-nav-group > summary:hover,
+.admin-page .admin-nav-group > summary:focus-visible {
+  background: rgb(125 211 252 / 12%);
+  color: #e7f7ff;
+}
+.admin-page .admin-tab {
+  color: #c3d2e6;
+}
+.admin-page .admin-tab:hover,
+.admin-page .admin-tab.active {
+  background: rgb(125 211 252 / 17%);
+  color: #e7f7ff;
+}
+.admin-page .admin-tab.active {
+  box-shadow: inset 3px 0 #7dd3fc;
+}
+.admin-page .admin-section,
+.admin-page .admin-section p,
+.admin-page .admin-section label,
+.admin-page .admin-section .panel-card,
+.admin-page .admin-section .metric-card {
+  color: var(--text);
+}
+.admin-page .admin-section .form-note,
+.admin-page .admin-section small,
+.admin-page .admin-section .eyebrow {
+  color: var(--muted);
+}
+.admin-page .login-card label,
+.admin-page .settings-form label,
+.admin-page .pos-checkout label,
+.admin-page .form-grid label {
+  color: #d3e1f3;
+}
+html:has(body.admin-page) .login-card input,
+html:has(body.admin-page) .settings-form input,
+html:has(body.admin-page) .settings-form textarea,
+html:has(body.admin-page) .pos-checkout input,
+html:has(body.admin-page) .pos-checkout select,
+html:has(body.admin-page) .form-grid input,
+html:has(body.admin-page) .form-grid select,
+html:has(body.admin-page) .form-grid textarea {
+  border-color: rgb(148 185 225 / 30%);
+  background: rgb(7 16 31 / 76%) !important;
+  color: var(--text) !important;
+}
+.admin-page .data-table td,
+.admin-page .product-cell b {
+  color: #e3edf9;
+}

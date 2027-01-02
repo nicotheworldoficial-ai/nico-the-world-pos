@@ -1,5 +1,5 @@
-import { getCustomerDeliveryOrders, postAction } from './api.js?v=20270105r3';
-import { loadStoreTheme } from './store-theme.js?v=20270105r3';
+import { getCustomerDeliveryOrders, postAction } from './api.js?v=20270105r4';
+import { loadStoreTheme } from './store-theme.js?v=20270105r4';
 
 const params = new URLSearchParams(location.search);
 const storeSlug = params.get('tienda') || 'nico-the-world';
