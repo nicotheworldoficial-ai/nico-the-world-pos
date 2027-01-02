@@ -197,6 +197,12 @@ function activeTab(name) {
   }, 120);
 }
 function currentData() { return state.data || { products: [], sales: [], clients: [], leads: [], quotes: [], supplierMappings: [], supplierQuoteSnapshotsReady: false, payments: [], movements: [], cashMovements: [], promotions: [], deliveryZones: [], pickupPoints: [], locations: [], locationInventory: {}, transfers: [], couriers: [], deliveries: [], suppliers: [], platformPlans: [], ecosystems: [], memberships: [], purchaseRelationships: [], ecosystemNotifications: [], config: {} }; }
+function currentRegistrationVouchers() {
+  if (Array.isArray(state.registrationVouchers)) return state.registrationVouchers;
+  console.error('La lista de comprobantes de registro no está disponible; se volverá a cargar.');
+  state.registrationVouchers = [];
+  return state.registrationVouchers;
+}
 function renderCashSession() {
   const locations = (currentData().locations || []).filter(location => location.active);
   if (!locations.some(location => location.id === state.selectedLocationId)) {
@@ -1299,7 +1305,7 @@ function renderEcosystemStores() {
             : 'Operativa sin vencimiento';
     const statusClass = store.status === 'active' ? 'active' : store.status === 'pending' ? 'hidden-status' : 'inactive';
     const vouchers = isRootAccount
-      ? state.registrationVouchers.filter(voucher => voucher.storeId === store.storeId)
+      ? currentRegistrationVouchers().filter(voucher => voucher.storeId === store.storeId)
       : [];
     const voucherMarkup = vouchers.length
       ? vouchers.map(voucher => `<small>Comprobante: ${esc(voucher.originalName || voucher.reference || 'voucher')} · ${esc(voucher.status)} ${voucher.url ? `· <a href="${esc(voucher.url)}" target="_blank" rel="noopener">Abrir</a>` : ''}${voucher.status === 'pending_approval' ? ` · <button class="text-button" type="button" data-registration-voucher-status="approved" data-voucher-id="${esc(voucher.id)}">Aprobar comprobante</button><button class="text-button" type="button" data-registration-voucher-status="rejected" data-voucher-id="${esc(voucher.id)}">Rechazar</button>` : ''}</small>`).join('')
