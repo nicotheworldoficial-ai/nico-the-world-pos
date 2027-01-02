@@ -2582,6 +2582,23 @@ function showLogin(message = '') {
   if (message) entry.searchParams.set('nota', message);
   location.replace(entry.href);
 }
+function showStartupError(error) {
+  document.body.classList.remove('admin-auth-resolving');
+  const panel = $('#auth-loading');
+  panel.classList.remove('admin-auth-skeleton');
+  $('#auth-loading-title').textContent = 'No se pudo cargar el panel';
+  $('#auth-loading-note').textContent = `${error?.message || error} La sesión se conserva; puedes reintentar o volver al inicio de sesión.`;
+  $('#auth-loading-note').classList.remove('hidden');
+  $('#auth-loading-actions').classList.remove('hidden');
+  panel.querySelector('.admin-skeleton-grid')?.classList.add('hidden');
+}
+async function startAdminSession(businessRegistrationRequested = false) {
+  await loadPublicConfig(businessRegistrationRequested);
+  if (state.token) {
+    await refreshData();
+    showAdmin();
+  }
+}
 function ensureRegistrationShowcaseEditor() {
   const data = currentData();
   if (data.config?.masterAccount !== true) return;
@@ -2853,6 +2870,24 @@ async function loadPublicConfig(businessRegistrationRequested = false) {
 function init() {
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
+  $('#auth-loading-retry')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    $('#auth-loading-title').textContent = 'Reintentando…';
+    $('#auth-loading-note').classList.add('hidden');
+    $('#auth-loading-actions').classList.add('hidden');
+    $('#auth-loading').classList.add('admin-auth-skeleton');
+    $('#auth-loading .admin-skeleton-grid')?.classList.remove('hidden');
+    try {
+      await startAdminSession(params.get('registro') === 'negocio');
+    } catch (error) {
+      console.error('No se pudo cargar el panel de administración.', error);
+      showStartupError(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $('#auth-loading-login')?.addEventListener('click', () => showLogin());
   try {
     state.posSoundEnabled = localStorage.getItem('ntw-pos-sound') !== 'off';
   } catch (error) {
@@ -5313,13 +5348,11 @@ function init() {
         showPasswordReset();
         return;
       }
-      await loadPublicConfig(queryParams.get('registro') === 'negocio');
-      if (state.token) {
-        await refreshData();
-        showAdmin();
-      }
+      await startAdminSession(queryParams.get('registro') === 'negocio');
     } catch (error) {
-      showLogin(error.message);
+      console.error('No se pudo iniciar el panel de administración.', error);
+      if (state.token) showStartupError(error);
+      else showLogin(error.message);
     }
   })();
   void finishCriticalLoading(startupPromise).catch(error => {
