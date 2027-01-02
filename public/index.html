@@ -13,9 +13,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261231r51">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20270105r1">
   <script type="module" src="assets/js/pwa.js?v=20261228r9"></script>
-  <script type="module" src="assets/js/tienda.js?v=20261231r51"></script>
+  <script type="module" src="assets/js/tienda.js?v=20270105r1"></script>
 </head>
 <body class="storefront-page app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Cargando tienda…</small></div>
@@ -27,7 +27,7 @@
     </div>
     <button class="cart-button hidden" id="open-cart" aria-label="Abrir carrito de compras">Carrito de compras <span class="hidden" id="cart-count">0</span> <b>↗</b></button>
   </header>
-  <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD</span></div>
+  <div class="age-banner" id="seasonal-ribbon"><span class="seasonal-ribbon-text" id="seasonal-ribbon-text" data-ribbon-default="NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD">NTW POS · VENTA EXCLUSIVA PARA MAYORES DE EDAD</span></div>
   <section class="catalog-toolbar" id="catalog-toolbar" aria-label="Buscar productos">
     <label class="catalog-search" id="catalog-search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Busca producto, marca o sabor…" autocomplete="off" aria-label="Buscar producto, marca o sabor"></label>
     <label class="catalog-select">Marca<select id="brand"><option value="">Todas</option></select></label>

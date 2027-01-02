@@ -4,9 +4,17 @@ const PAUSED_THEME_SUFFIX = '|ntw-season=paused';
 const PRESENTATION_THEME_MARKER = '|ntw-ui=';
 const DEFAULT_PRESENTATION = {
   bannerUrl: '',
+  bannerMediaType: 'image',
   sideUrl: '',
   sideMirror: true,
-  bannerFixed: false
+  bannerFixed: false,
+  textMode: 'automatic',
+  text: '',
+  textColor: '#ffffff',
+  textStyle: 'serif',
+  textBold: false,
+  textUnderline: false,
+  overlayOpacity: 0
 };
 
 export function normalizeSeasonalMode(value) {
@@ -14,11 +22,37 @@ export function normalizeSeasonalMode(value) {
 }
 export function normalizeSeasonalPresentation(value) {
   const source = value && typeof value === 'object' ? value : {};
+  const rawBannerUrl = String(source.bannerUrl || '').trim().slice(0, 1000);
+  const normalizeMediaUrl = raw => {
+    if (!raw) return '';
+    try {
+      const url = new URL(raw, typeof location === 'undefined' ? 'https://ntw.invalid/' : location.href);
+      if (url.protocol === 'https:' || url.protocol === 'blob:'
+        || (typeof location !== 'undefined' && url.origin === location.origin)) return url.href;
+    } catch { return ''; }
+    return '';
+  };
+  const bannerUrl = normalizeMediaUrl(rawBannerUrl);
+  const inferredMediaType = /\.(mp4|webm)(?:[?#].*)?$/i.test(bannerUrl) ? 'video' : 'image';
   return {
-    bannerUrl: String(source.bannerUrl || '').trim(),
-    sideUrl: String(source.sideUrl || '').trim(),
+    bannerUrl,
+    bannerMediaType: source.bannerMediaType === 'video' || source.bannerMediaType === 'image'
+      ? source.bannerMediaType
+      : inferredMediaType,
+    sideUrl: normalizeMediaUrl(String(source.sideUrl || '').trim().slice(0, 1000)),
     sideMirror: source.sideMirror !== false,
-    bannerFixed: source.bannerFixed === true
+    bannerFixed: source.bannerFixed === true,
+    textMode: ['none', 'custom', 'automatic'].includes(source.textMode)
+      ? source.textMode
+      : bannerUrl ? 'none' : 'automatic',
+    text: String(source.text || '').replace(/[<>]/g, '').trim().slice(0, 80),
+    textColor: /^#[0-9a-f]{6}$/i.test(String(source.textColor || '')) ? source.textColor : '#ffffff',
+    textStyle: source.textStyle === 'sans' ? 'sans' : 'serif',
+    textBold: source.textBold === true,
+    textUnderline: source.textUnderline === true,
+    overlayOpacity: Number.isFinite(Number(source.overlayOpacity))
+      ? Math.min(70, Math.max(0, Number(source.overlayOpacity)))
+      : 0
   };
 }
 export function parseStoreTheme(value) {
@@ -50,7 +84,14 @@ export function serializeStoreTheme(theme, seasonalMode, seasonalPresentation = 
   const hasPresentation = normalizedPresentation.bannerUrl
     || normalizedPresentation.sideUrl
     || normalizedPresentation.bannerFixed
-    || normalizedPresentation.sideMirror !== true;
+    || normalizedPresentation.sideMirror !== true
+    || normalizedPresentation.textMode !== (normalizedPresentation.bannerUrl ? 'none' : 'automatic')
+    || normalizedPresentation.text
+    || normalizedPresentation.textColor !== '#ffffff'
+    || normalizedPresentation.textStyle !== 'serif'
+    || normalizedPresentation.textBold
+    || normalizedPresentation.textUnderline
+    || normalizedPresentation.overlayOpacity;
   const presentation = hasPresentation
     ? `${PRESENTATION_THEME_MARKER}${encodeURIComponent(JSON.stringify(normalizedPresentation))}`
     : '';
@@ -59,14 +100,48 @@ export function serializeStoreTheme(theme, seasonalMode, seasonalPresentation = 
 
 export function applySeasonalPresentation(presentation = DEFAULT_PRESENTATION) {
   const normalized = normalizeSeasonalPresentation(presentation);
-  const ribbon = document.querySelector('#seasonal-ribbon');
   const body = document.body;
-  if (!ribbon || !body) return;
-  ribbon.classList.toggle('has-custom-banner', Boolean(normalized.bannerUrl));
-  ribbon.classList.toggle('is-fixed', normalized.bannerFixed);
-  ribbon.style.setProperty('--seasonal-banner-image', normalized.bannerUrl
-    ? `url(${JSON.stringify(normalized.bannerUrl)})`
-    : 'none');
+  if (!body) return;
+  document.querySelectorAll('#seasonal-ribbon, #seasonal-preview').forEach(ribbon => {
+    ribbon.classList.toggle('has-custom-banner', Boolean(normalized.bannerUrl));
+    ribbon.classList.toggle('is-fixed', ribbon.id === 'seasonal-ribbon' && normalized.bannerFixed);
+    ribbon.classList.toggle('has-seasonal-text', normalized.textMode !== 'none');
+    ribbon.dataset.bannerMediaType = normalized.bannerMediaType;
+    const text = ribbon.querySelector('.seasonal-ribbon-text');
+    if (text) {
+      text.hidden = normalized.textMode === 'none';
+      if (normalized.textMode === 'custom') text.textContent = normalized.text;
+      text.style.color = normalized.textColor;
+      text.style.fontFamily = normalized.textStyle === 'sans' ? 'var(--font, sans-serif)' : "var(--season-title-font, 'DM Serif Display', serif)";
+      text.style.fontWeight = normalized.textBold ? '700' : '400';
+      text.style.textDecoration = normalized.textUnderline ? 'underline' : 'none';
+    }
+    ribbon.style.setProperty('--seasonal-overlay-opacity', String(normalized.overlayOpacity / 100));
+    ribbon.style.setProperty('--seasonal-banner-image', normalized.bannerUrl
+      ? `url(${JSON.stringify(normalized.bannerUrl)})`
+      : 'none');
+    let video = ribbon.querySelector(':scope > video[data-seasonal-banner-video]');
+    if (normalized.bannerUrl && normalized.bannerMediaType === 'video') {
+      if (!video) {
+        video = document.createElement('video');
+        video.dataset.seasonalBannerVideo = '';
+        video.muted = true;
+        video.loop = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.setAttribute('aria-hidden', 'true');
+        ribbon.prepend(video);
+      }
+      if (video.src !== normalized.bannerUrl) video.src = normalized.bannerUrl;
+      video.hidden = false;
+      void video.play().catch(() => {});
+    } else if (video) {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      video.hidden = true;
+    }
+  });
   body.classList.toggle('has-custom-side', Boolean(normalized.sideUrl));
   body.style.setProperty('--seasonal-side-image', normalized.sideUrl
     ? `url(${JSON.stringify(normalized.sideUrl)})`

@@ -1,11 +1,12 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher, uploadRegistrationVoucher } from './api.js?v=20270104r55';
-import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher, uploadRegistrationVoucher } from './api.js?v=20270105r1';
+import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20270105r1';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261231r46';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
 import { loadStoreTheme } from './store-theme.js?v=20261231r51';
 
 const $ = selector => document.querySelector(selector);
 const TOKEN_KEY = 'ntw-admin-session-v3';
+const REFRESH_TOKEN_KEY = 'ntw-admin-refresh-v1';
 const state = { token: sessionStorage.getItem(TOKEN_KEY) || '', data: null, registrationVouchers: [], masterProPaymentContent: null, demo: false, posItems: [], posCategory: 'all', posSoundEnabled: true, receipt: null, cashSessionId: '', selectedLocationId: sessionStorage.getItem('ntw-pos-location') || '', fulfillmentLocationId: sessionStorage.getItem('ntw-pos-fulfillment-location') || '', privateVisible: true, barcodeLabelCategory: 'all', barcodeLabelQuery: '', barcodeLabelSelected: new Set(), barcodeLabelCopies: new Map(), receptionCart: [] };
 let recoveryToken = '';
 let settingsPreviewFile = null;
@@ -172,6 +173,9 @@ function localDateTime(value) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 function getToken() { return state.token; }
+window.addEventListener('ntw-admin-session-refreshed', event => {
+  state.token = event.detail.token;
+});
 async function mutate(payload) {
   return postAction({ ...payload, token: getToken() });
 }
@@ -1104,6 +1108,14 @@ function renderSettings() {
   const seasonalPresentation = normalizeSeasonalPresentation(config.seasonalPresentation);
   form.elements.bannerImageUrl.value = seasonalPresentation.bannerUrl;
   form.elements.bannerImageFile.value = '';
+  form.elements.seasonalTextMode.value = seasonalPresentation.textMode;
+  form.elements.seasonalText.value = seasonalPresentation.text;
+  form.elements.seasonalTextColor.value = seasonalPresentation.textColor;
+  form.elements.seasonalTextStyle.value = seasonalPresentation.textStyle;
+  form.elements.seasonalTextBold.checked = seasonalPresentation.textBold;
+  form.elements.seasonalTextUnderline.checked = seasonalPresentation.textUnderline;
+  form.elements.seasonalOverlayOpacity.value = String(seasonalPresentation.overlayOpacity);
+  $('#seasonal-overlay-value').textContent = `${seasonalPresentation.overlayOpacity}%`;
   form.elements.sideImageUrl.value = seasonalPresentation.sideUrl;
   form.elements.sideImageFile.value = '';
   form.elements.sideMirror.checked = seasonalPresentation.sideMirror;
@@ -2270,12 +2282,21 @@ function syncSettingsPreview() {
     settingsPreviewSideFile = sideFile;
     settingsPreviewSideUrl = sideFile ? URL.createObjectURL(sideFile) : '';
   }
-  applySeasonalPresentation({
+  const seasonalPresentation = normalizeSeasonalPresentation({
     bannerUrl: settingsPreviewBannerUrl || normalizePublicImageUrl(form.elements.bannerImageUrl.value),
+    bannerMediaType: bannerFile?.type.startsWith('video/') ? 'video' : (/\.(mp4|webm)(?:[?#].*)?$/i.test(form.elements.bannerImageUrl.value) ? 'video' : 'image'),
     sideUrl: settingsPreviewSideUrl || normalizePublicImageUrl(form.elements.sideImageUrl.value),
     sideMirror: form.elements.sideMirror.checked,
-    bannerFixed: form.elements.bannerFixed.checked
+    bannerFixed: form.elements.bannerFixed.checked,
+    textMode: form.elements.seasonalTextMode.value,
+    text: form.elements.seasonalText.value,
+    textColor: form.elements.seasonalTextColor.value,
+    textStyle: form.elements.seasonalTextStyle.value,
+    textBold: form.elements.seasonalTextBold.checked,
+    textUnderline: form.elements.seasonalTextUnderline.checked,
+    overlayOpacity: Number(form.elements.seasonalOverlayOpacity.value)
   });
+  applySeasonalPresentation(seasonalPresentation);
   const textureFile = form.elements.textureFile.files[0] || null;
   if (textureFile !== settingsPreviewTextureFile) {
     if (settingsPreviewTextureUrl) URL.revokeObjectURL(settingsPreviewTextureUrl);
@@ -2320,9 +2341,15 @@ function syncSettingsPreview() {
   if (seasonal.motif) document.body.dataset.motif = seasonal.motif;
   else delete document.body.dataset.motif;
   const ribbonText = $('#seasonal-ribbon-text');
-  ribbonText.textContent = seasonal.title || ribbonText.dataset.defaultText;
+  if (seasonalPresentation.textMode === 'automatic') {
+    document.querySelectorAll('#seasonal-ribbon-text, #seasonal-preview .seasonal-ribbon-text').forEach(node => {
+      node.textContent = seasonal.title || ribbonText.dataset.defaultText;
+    });
+  }
   if (seasonal.id) $('#seasonal-ribbon').dataset.season = seasonal.id;
   else delete $('#seasonal-ribbon').dataset.season;
+  if (seasonal.id) $('#seasonal-preview').dataset.season = seasonal.id;
+  else delete $('#seasonal-preview').dataset.season;
   const adminRibbon = $('#admin-seasonal-ribbon');
   adminRibbon.textContent = seasonal.title || '';
   adminRibbon.hidden = !seasonal.title;
@@ -2629,6 +2656,20 @@ async function withBusy(button, action) {
       $('#settings-note').textContent = `${error.message} Los cambios siguen en el formulario; puedes pegar una URL HTTPS pública o enlace compatible, o comprimir el archivo antes de reintentar.`;
       $('#hero-image-settings-status').textContent = error.message;
       $('#hero-image-settings-status').classList.add('warning');
+      if (error.category === 'authentication') {
+        const note = $('#settings-note');
+        const loginButton = document.createElement('button');
+        loginButton.type = 'button';
+        loginButton.className = 'text-button';
+        loginButton.textContent = 'Volver a iniciar sesión';
+        loginButton.addEventListener('click', () => {
+          const entry = new URL('../ingreso/', location.href);
+          entry.searchParams.set('acceso', 'login');
+          entry.searchParams.set('tienda', currentData().config?.slug || 'nico-the-world');
+          location.assign(entry.href);
+        });
+        note.append(' ', loginButton);
+      }
     }
     if (button.closest('#store-profile-form')) $('#store-profile-note').textContent = error.message;
     if (button.closest('#pickup-point-form')) $('#pickup-point-note').textContent = error.message;
@@ -2665,8 +2706,15 @@ async function filePayload(file, kind = 'product') {
   if (kind === 'hero' && !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'].includes(file.type)) {
     throw new Error('La portada admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.');
   }
-  if (['season-banner', 'season-side'].includes(kind) && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+  if (kind === 'season-banner' && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)
+    && !['video/mp4', 'video/webm'].includes(file.type)) {
+    throw new Error('El banner admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.');
+  }
+  if (kind === 'season-side' && !/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
     throw new Error('El banner/adornos estacionales admiten JPG, PNG, WebP o GIF.');
+  }
+  if (kind === 'season-banner' && file.type.startsWith('video/') && file.size > 25 * 1024 * 1024) {
+    throw new Error('El video del banner no puede superar 25 MiB.');
   }
   if (kind === 'product' && !/^image\/(jpeg|png|webp)$/.test(file.type)) {
     throw new Error('La foto del producto debe ser JPG, PNG o WebP.');
@@ -2799,6 +2847,8 @@ async function login(email, password) {
   }
   state.token = result.token;
   sessionStorage.setItem(TOKEN_KEY, state.token);
+  sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+  if (result.refreshToken) sessionStorage.setItem(REFRESH_TOKEN_KEY, result.refreshToken);
   await refreshData();
   showAdmin();
 }
@@ -2806,6 +2856,7 @@ function showLogin(message = '') {
   document.body.classList.remove('admin-auth-resolving');
   state.token = '';
   sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(REFRESH_TOKEN_KEY);
   const params = new URLSearchParams(location.search);
   const storeSlug = params.get('tienda') || params.get('store') || 'nico-the-world';
   const entry = new URL('../ingreso/', location.href);
@@ -2965,6 +3016,7 @@ function showPasswordReset() {
   document.body.classList.remove('admin-auth-resolving');
   state.token = '';
   sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(REFRESH_TOKEN_KEY);
   $('#auth-loading').classList.add('hidden');
   $('#login-panel').classList.add('hidden');
   $('#password-recovery-panel').classList.remove('hidden');
@@ -3536,6 +3588,8 @@ function init() {
       const result = await postAction({ action: 'onboard', config });
       state.token = result.token;
       sessionStorage.setItem(TOKEN_KEY, state.token);
+      sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+      if (result.refreshToken) sessionStorage.setItem(REFRESH_TOKEN_KEY, result.refreshToken);
       form.reset();
       form.elements.storeName.value = 'Mi negocio';
       form.elements.initials.value = 'NTW';
@@ -5345,9 +5399,19 @@ function init() {
       config.seasonalMode = normalizeSeasonalMode(form.elements.seasonalMode.value);
       config.seasonalPresentation = normalizeSeasonalPresentation({
         bannerUrl: normalizePublicImageUrl(String(config.bannerImageUrl || '').trim()),
+        bannerMediaType: form.elements.bannerImageFile.files[0]?.type.startsWith('video/')
+          ? 'video'
+          : (/\.(mp4|webm)(?:[?#].*)?$/i.test(String(config.bannerImageUrl || '').trim()) ? 'video' : 'image'),
         sideUrl: normalizePublicImageUrl(String(config.sideImageUrl || '').trim()),
         sideMirror: form.elements.sideMirror.checked,
-        bannerFixed: form.elements.bannerFixed.checked
+        bannerFixed: form.elements.bannerFixed.checked,
+        textMode: form.elements.seasonalTextMode.value,
+        text: form.elements.seasonalText.value,
+        textColor: form.elements.seasonalTextColor.value,
+        textStyle: form.elements.seasonalTextStyle.value,
+        textBold: form.elements.seasonalTextBold.checked,
+        textUnderline: form.elements.seasonalTextUnderline.checked,
+        overlayOpacity: Number(form.elements.seasonalOverlayOpacity.value)
       });
       config.paymentAccount = String(config.paymentAccount || '').trim();
       config.paymentInstructions = String(config.paymentInstructions || '').trim().slice(0, 500);
@@ -5419,6 +5483,7 @@ function init() {
       if (bannerImageFile) {
         $('#settings-note').textContent = 'Subiendo banner estacional a Storage…';
         config.seasonalPresentation.bannerUrl = await uploadImage(bannerImageFile, 'season-banner');
+        config.seasonalPresentation.bannerMediaType = bannerImageFile.type.startsWith('video/') ? 'video' : 'image';
         form.elements.bannerImageUrl.value = config.seasonalPresentation.bannerUrl;
         form.elements.bannerImageFile.value = '';
       }
@@ -5513,6 +5578,12 @@ function init() {
       settingsPreviewBannerFile = null;
       if (settingsPreviewBannerUrl) URL.revokeObjectURL(settingsPreviewBannerUrl);
       settingsPreviewBannerUrl = '';
+    }
+    if (event.target.name === 'seasonalOverlayOpacity') {
+      $('#seasonal-overlay-value').textContent = `${event.target.value}%`;
+    }
+    if (event.target.name === 'bannerImageFile' && event.target.files[0]) {
+      $('#settings-form').elements.bannerImageUrl.value = '';
     }
     if (event.target.name === 'sideImageUrl') {
       const form = $('#settings-form');

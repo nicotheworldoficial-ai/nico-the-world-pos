@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20270104r59">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20270105r1">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20270104r59"></script>
+  <script type="module" src="../assets/js/admin.js?v=20270105r1"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -23,7 +23,7 @@
     <div class="account-actions" id="admin-guest-actions"><a class="account-action" href="#login-panel">Iniciar sesión</a><button class="account-action account-action-primary" type="button" id="header-register">Registrarse</button></div>
     <button class="cart-button hidden" id="logout" type="button">Cerrar sesión ↗</button>
   </header>
-  <div class="age-banner" id="seasonal-ribbon"><span id="seasonal-ribbon-text" data-ribbon-default="NTW POS · SISTEMA PRIVADO">NTW POS · SISTEMA PRIVADO</span></div>
+  <div class="age-banner" id="seasonal-ribbon"><span class="seasonal-ribbon-text" id="seasonal-ribbon-text" data-ribbon-default="NTW POS · SISTEMA PRIVADO">NTW POS · SISTEMA PRIVADO</span></div>
   <main class="admin-main">
     <section class="login-card admin-auth-skeleton" id="auth-loading" role="status"><div class="eyebrow">SISTEMA PRIVADO</div><h1 id="auth-loading-title">Preparando el panel…</h1><p class="login-note hidden" id="auth-loading-note" aria-live="polite"></p><details class="admin-startup-details hidden" id="auth-loading-details"><summary>Ver detalles técnicos</summary><pre id="auth-loading-stack"></pre></details><div class="hidden" id="auth-loading-actions"><button class="button button-lime full-button" id="auth-loading-retry" type="button">Reintentar carga</button><button class="text-button full-button" id="auth-loading-login" type="button">Volver al inicio de sesión</button></div><div class="admin-skeleton-grid" aria-hidden="true"><span></span><span></span><span></span><span></span></div></section>
     <section class="login-card hidden" id="login-panel">
@@ -600,8 +600,17 @@
             <label>Preferencia de diseño<select name="theme"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="minimal">Minimal</option></select></label>
             <label>Temporada de la tienda<select name="seasonalMode"><option value="automatic">Automático · calendario Colombia</option><option value="paused">Pausar temporada</option></select><small>Usa America/Bogota. Pausar conserva tu paleta y las promociones. Viernes Negro solo se activa con ofertas vigentes.</small></label>
             <p class="form-note span-two" id="seasonal-mode-status" role="status" aria-live="polite"></p>
-            <label>Banner estacional personalizado<input name="bannerImageUrl" type="url" placeholder="https://…/banner.png"><small>Opcional. Si queda vacío, usa el banner predeterminado de la campaña.</small></label>
-            <label>O subir banner<input name="bannerImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>JPG, PNG, WebP o GIF; se guarda en store-media.</small></label>
+            <label>Banner estacional personalizado<input name="bannerImageUrl" type="url" placeholder="https://…/banner.png o video.mp4"><small>El calendario sugiere la campaña; no reemplaza tu arte.</small></label>
+            <label>O subir banner<input name="bannerImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"><small>Imagen JPG/PNG/WebP/GIF o video MP4/WebM.</small></label>
+            <label>Texto del banner<select name="seasonalTextMode"><option value="none">Sin texto · solo imagen o video</option><option value="automatic">Sugerencia automática del calendario</option><option value="custom">Texto editable</option></select></label>
+            <label>Texto editable<input name="seasonalText" maxlength="80" placeholder="Texto sobre el arte"></label>
+            <label>Color del texto<input name="seasonalTextColor" type="color" value="#ffffff"></label>
+            <label>Tipografía<select name="seasonalTextStyle"><option value="serif">Serif clásica</option><option value="sans">Sans moderna</option></select></label>
+            <label class="check-label"><input name="seasonalTextBold" type="checkbox"> Texto en negrilla</label>
+            <label class="check-label"><input name="seasonalTextUnderline" type="checkbox"> Texto subrayado</label>
+            <label>Velo oscuro del banner <output id="seasonal-overlay-value">0%</output><input name="seasonalOverlayOpacity" type="range" min="0" max="70" step="1" value="0"></label>
+            <div class="seasonal-banner-preview-wrap span-two"><span class="eyebrow">VISTA PREVIA EN VIVO</span><div id="seasonal-preview" class="seasonal-banner-preview"><span class="seasonal-ribbon-text"></span></div></div>
+            <p class="form-note span-two">La vista previa refleja cómo aparecerá el banner público. El velo puede quedar en 0% y “Sin texto” respeta el texto que ya venga dentro de tu imagen.</p>
             <label>Adorno lateral personalizado<input name="sideImageUrl" type="url" placeholder="https://…/adorno.png"><small>Una sola imagen; el lado opuesto se refleja automáticamente.</small></label>
             <label>O subir adorno lateral<input name="sideImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>JPG, PNG, WebP o GIF; se guarda en store-media.</small></label>
             <label class="check-label"><input name="sideMirror" type="checkbox" checked> Reflejar adorno en el lado opuesto</label>

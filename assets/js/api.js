@@ -1,6 +1,12 @@
 import { SUPABASE_CONFIG } from './supabase-config.js';
 import { parseStoreTheme, serializeStoreTheme } from './seasonal.js';
 
+const ADMIN_TOKEN_KEY = 'ntw-admin-session-v3';
+const ADMIN_REFRESH_TOKEN_KEY = 'ntw-admin-refresh-v1';
+const refreshedAdminTokens = new Map();
+let adminRefreshPromise = null;
+let adminRefreshSourceToken = '';
+
 function ensureSupabase() {
   if (!SUPABASE_CONFIG.enabled || !SUPABASE_CONFIG.url || !SUPABASE_CONFIG.anonKey) {
     throw new Error('Supabase no está configurado.');
@@ -15,16 +21,71 @@ function supabaseHeaders(token) {
   };
 }
 
+async function refreshAdminSession(token) {
+  if (refreshedAdminTokens.has(token)) return refreshedAdminTokens.get(token);
+  if (adminRefreshPromise && adminRefreshSourceToken === token) return adminRefreshPromise;
+  if (typeof sessionStorage === 'undefined'
+    || sessionStorage.getItem(ADMIN_TOKEN_KEY) !== token) return '';
+  const refreshToken = sessionStorage.getItem(ADMIN_REFRESH_TOKEN_KEY) || '';
+  if (!refreshToken) return '';
+  adminRefreshSourceToken = token;
+  adminRefreshPromise = (async () => {
+    try {
+      const session = await supabaseAuth('token?grant_type=refresh_token', { refresh_token: refreshToken });
+      if (!session.access_token || !session.refresh_token) return '';
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, session.access_token);
+      sessionStorage.setItem(ADMIN_REFRESH_TOKEN_KEY, session.refresh_token);
+      refreshedAdminTokens.set(token, session.access_token);
+      window.dispatchEvent(new CustomEvent('ntw-admin-session-refreshed', { detail: { token: session.access_token } }));
+      return session.access_token;
+    } catch (error) {
+      if (error?.status === 400 || error?.status === 401) {
+        const expired = new Error('Tu sesión venció. Vuelve a ingresar para guardar la configuración.');
+        expired.category = 'authentication';
+        expired.status = 401;
+        throw expired;
+      }
+      const unavailable = new Error('No se pudo renovar la sesión por un problema de conexión. Intenta de nuevo.');
+      unavailable.category = 'session_refresh';
+      throw unavailable;
+    }
+  })();
+  try {
+    return await adminRefreshPromise;
+  } finally {
+    adminRefreshPromise = null;
+    adminRefreshSourceToken = '';
+  }
+}
+
 async function supabaseRequest(path, options = {}) {
   ensureSupabase();
-  const response = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${path}`, {
+  const request = token => fetch(`${SUPABASE_CONFIG.url}/rest/v1/${path}`, {
     method: options.method || 'GET',
-    headers: { ...supabaseHeaders(options.token), ...(options.headersExtra || {}) },
+    headers: { ...supabaseHeaders(token), ...(options.headersExtra || {}) },
     body: options.body === undefined ? undefined : JSON.stringify(options.body)
   });
+  let token = refreshedAdminTokens.get(options.token || '') || options.token || '';
+  let response = await request(token);
+  if (response.status === 401 && token && typeof sessionStorage !== 'undefined'
+    && sessionStorage.getItem(ADMIN_TOKEN_KEY) === token) {
+    token = await refreshAdminSession(token);
+    if (token) response = await request(token);
+    else {
+      const error = new Error('Tu sesión venció. Vuelve a ingresar para guardar la configuración.');
+      error.category = 'authentication';
+      error.status = 401;
+      throw error;
+    }
+  }
   if (!response.ok) {
     const detail = await response.text();
-    throw new Error(detail || `Error Supabase (${response.status}).`);
+    const error = new Error(response.status === 403
+      ? 'No tienes permisos para modificar esta tienda o este ajuste (RLS).'
+      : detail || `Error Supabase (${response.status}).`);
+    error.status = response.status;
+    error.category = response.status === 401 ? 'authentication' : response.status === 403 ? 'authorization' : 'request';
+    throw error;
   }
   if (response.status === 204) return null;
   const text = await response.text();
@@ -67,20 +128,39 @@ async function supabaseAuth(path, body) {
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    throw new Error(detail.error_description || detail.msg || detail.error || `Error de autenticación (${response.status}).`);
+    const error = new Error(detail.error_description || detail.msg || detail.error || `Error de autenticación (${response.status}).`);
+    error.status = response.status;
+    throw error;
   }
   return response.json();
 }
 
 async function supabaseUser(token) {
   ensureSupabase();
-  const response = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/user`, {
+  const request = accessToken => fetch(`${SUPABASE_CONFIG.url}/auth/v1/user`, {
     headers: {
       apikey: SUPABASE_CONFIG.anonKey,
-      Authorization: `Bearer ${token}`
+      Authorization: `Bearer ${accessToken}`
     }
   });
-  if (!response.ok) throw new Error('Sesión de Supabase vencida o no autorizada.');
+  let response = await request(token);
+  if (response.status === 401) {
+    const refreshedToken = await refreshAdminSession(token);
+    if (refreshedToken) {
+      refreshedAdminTokens.set(token, refreshedToken);
+      response = await request(refreshedToken);
+    }
+  }
+  if (!response.ok) {
+    const error = new Error(response.status === 401
+      ? 'Tu sesión venció. Vuelve a ingresar para continuar.'
+      : response.status === 403
+        ? 'Supabase rechazó el acceso de esta cuenta.'
+        : `No se pudo validar la sesión (HTTP ${response.status}).`);
+    error.status = response.status;
+    error.category = response.status === 401 ? 'authentication' : response.status === 403 ? 'authorization' : 'request';
+    throw error;
+  }
   return response.json();
 }
 
@@ -1576,14 +1656,19 @@ async function supabaseUploadImage(token, storeId, image) {
   const imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   const productImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
   const heroTypes = [...imageTypes, 'video/mp4', 'video/webm'];
+  const seasonalBannerTypes = [...imageTypes, 'video/mp4', 'video/webm'];
   const allowedTypes = image.kind === 'hero'
     ? heroTypes
+    : image.kind === 'season-banner'
+    ? seasonalBannerTypes
     : image.kind === 'product'
       ? productImageTypes
       : imageTypes;
   if (!allowedTypes.includes(file.type)) {
     throw new Error(image.kind === 'hero'
       ? 'La portada admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.'
+      : image.kind === 'season-banner'
+        ? 'El banner admite imágenes JPG, PNG, WebP o GIF y videos MP4/WebM.'
       : 'Formato de imagen no permitido.');
   }
   if (['logo', 'texture'].includes(image.kind) && file.type !== 'image/png') {
@@ -1948,6 +2033,7 @@ async function supabasePostAction(payload) {
       const subscription = await supabaseAccountSubscriptionState(session.access_token, context);
       return {
         token: session.access_token,
+        refreshToken: session.refresh_token || '',
         email: session.user?.email || payload.email,
         accountType: 'business',
         isRoot: context.isRoot === true,
@@ -2028,7 +2114,7 @@ async function supabasePostAction(payload) {
     }
     const profile = Array.isArray(rows) ? rows[0] : rows;
     if (!profile?.display_name) throw new Error('La cuenta se creó, pero no se confirmó el perfil de cliente.');
-    return { token: session.access_token, profile: { name: profile.display_name, phone: profile.phone || '' } };
+    return { token: session.access_token, refreshToken: session.refresh_token || '', profile: { name: profile.display_name, phone: profile.phone || '' } };
   }
 
   if (payload.action === 'customerLogin') {
@@ -2044,7 +2130,7 @@ async function supabasePostAction(payload) {
     });
     const profile = Array.isArray(rows) ? rows[0] : rows;
     if (!profile?.display_name) throw new Error('Esta cuenta no tiene perfil de Persona para esta tienda.');
-    return { token: session.access_token, profile: { name: profile.display_name, phone: profile.phone || '' } };
+    return { token: session.access_token, refreshToken: session.refresh_token || '', profile: { name: profile.display_name, phone: profile.phone || '' } };
   }
 
   if (payload.action === 'customerSession') {
@@ -2186,6 +2272,7 @@ async function supabasePostAction(payload) {
     return {
       configured: true,
       token: session.access_token,
+      refreshToken: session.refresh_token || '',
       storeId: context.store.id,
       storeSlug: context.store.slug,
       ecosystemStatus: context.store.ecosystem_status || '',

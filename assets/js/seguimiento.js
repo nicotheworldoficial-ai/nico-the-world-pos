@@ -1,5 +1,5 @@
-import { getDeliveryTracking, getPublicData, getPublicPromotions } from './api.js';
-import { applySeasonalPresentation as applySeasonalPresentationLayer, getSeasonalExperience } from './seasonal.js';
+import { getDeliveryTracking, getPublicData, getPublicPromotions } from './api.js?v=20270105r1';
+import { applySeasonalPresentation as applySeasonalPresentationLayer, getSeasonalExperience } from './seasonal.js?v=20270105r1';
 
 const $ = selector => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
