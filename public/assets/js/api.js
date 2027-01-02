@@ -828,7 +828,9 @@ async function supabaseAdminData(token) {
   const canManageSuppliers = ['owner', 'admin'].includes(context.membership.role);
   const canManageStoreProfile = ['owner', 'admin'].includes(context.membership.role);
   const canManageFinance = ['owner', 'admin'].includes(context.membership.role);
-  const isMasterAccount = String(context.user.email || '').toLowerCase() === 'ncodeworldoficial@gmail.com';
+  const isMasterAccount = String(context.user.email || '').toLowerCase() === 'nicotheworldoficial@gmail.com';
+  let membershipError = '';
+  let ecosystemError = '';
   let supplierQuoteSnapshotsReady = true;
   const [products, sales, saleItems, customers, payments, movements, cashSessions, cashMovements, leads, quotes, promotions, zones, couriers, deliveries, pickupPoints, suppliers, platformPlans, ecosystems, membershipRows, purchaseRelationships, ecosystemNotifications, expenses, purchases, team, locations, transfers, transferItems, upcomingItems, locationMovements, supplierMappings, supplierQuoteSnapshots] = await Promise.all([
     supabaseRequest(`products?select=*&store_id=eq.${storeId}&order=name.asc`, { token }),
@@ -868,14 +870,25 @@ async function supabaseAdminData(token) {
       : Promise.resolve([]),
     canManageSuppliers
       ? supabaseRequest('rpc/get_ecosystem_registration_queue', { method: 'POST', token, body: {} }).catch(error => {
-          if (!isMissingFunctionError(error, 'get_ecosystem_registration_queue')) throw error;
-          return supabaseRequest('rpc/get_ecosystem_stores', { method: 'POST', token, body: {} });
+          if (!isMissingFunctionError(error, 'get_ecosystem_registration_queue')) {
+            ecosystemError = error.message || String(error);
+            console.error('No se pudo consultar el registro de empresas:', error);
+            return [];
+          }
+          return supabaseRequest('rpc/get_ecosystem_stores', { method: 'POST', token, body: {} }).catch(fallbackError => {
+            ecosystemError = fallbackError.message || String(fallbackError);
+            console.error('No se pudo consultar el registro alternativo de empresas:', fallbackError);
+            return [];
+          });
         })
       : Promise.resolve([]),
     isMasterAccount
       ? supabaseRequest('rpc/get_master_memberships', { method: 'POST', token, body: {} }).catch(error => {
-          if (!isMissingFunctionError(error, 'get_master_memberships')) throw error;
-          console.warn('Aplica la migración 20261231104000_master_memberships_and_registration_vouchers.sql para habilitar la vista privada de membresías.');
+          membershipError = error.message || String(error);
+          console.error('No se pudieron cargar las membresías maestras:', error);
+          if (isMissingFunctionError(error, 'get_master_memberships')) {
+            membershipError = 'La RPC get_master_memberships aún no está disponible. Aplica la migración maestra de CRM.';
+          }
           return [];
         })
       : Promise.resolve([]),
@@ -1334,7 +1347,11 @@ async function supabaseAdminData(token) {
       planExpiresAt: row.plan_expires_at || '',
       currentPeriodEnd: row.current_period_end || '',
       subscriptionUpdatedAt: row.subscription_updated_at || '',
-      wasPro: row.was_pro === true
+      wasPro: row.was_pro === true,
+      paymentProvider: row.payment_provider || '',
+      paymentReference: row.payment_reference || '',
+      paymentStatus: row.payment_status || '',
+      voucherStatus: row.voucher_status || ''
     })),
     purchaseRelationships: (purchaseRelationships || []).map(row => ({
       id: row.relationship_id,
@@ -1447,6 +1464,10 @@ async function supabaseAdminData(token) {
       ? ''
       : (staffProfile?.role_key || (['owner', 'admin'].includes(context.membership.role) ? 'admin' : 'cajero')),
     permissions: Array.isArray(staffProfile?.permissions) ? staffProfile.permissions : [],
+    crmErrors: {
+      memberships: membershipError,
+      ecosystems: ecosystemError
+    },
     demo: false
   };
 }
@@ -1883,7 +1904,7 @@ async function supabasePostAction(payload) {
     if (!email.includes('@') || password.length < 12 || !name) {
       throw new Error('Ingresa nombre, correo válido y contraseña de al menos 12 caracteres.');
     }
-    if (email === 'ncodeworldoficial@gmail.com') {
+    if (email === 'nicotheworldoficial@gmail.com') {
       throw new Error('La cuenta maestra debe registrarse desde el acceso de Negocios.');
     }
     if (payload.consentAccepted !== true) throw new Error('Acepta términos y aviso de privacidad para continuar.');
@@ -2015,7 +2036,7 @@ async function supabasePostAction(payload) {
       };
     }
     const context = await supabaseStoreContext(session.access_token);
-    const isMasterAccount = String(config.adminEmail || '').trim().toLowerCase() === 'ncodeworldoficial@gmail.com';
+    const isMasterAccount = String(config.adminEmail || '').trim().toLowerCase() === 'nicotheworldoficial@gmail.com';
     const logoUrl = config.logoImage
       ? (await supabaseUploadImage(session.access_token, context.store.id, config.logoImage)).imageUrl
       : (normalizePublicImageUrl(config.logo) || null);
@@ -2107,7 +2128,7 @@ async function supabasePostAction(payload) {
   const storeId = context.store.id;
   switch (payload.action) {
     case 'setMembershipStatus': {
-      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'ncodeworldoficial@gmail.com') {
+      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'nicotheworldoficial@gmail.com') {
         throw new Error('Solo la cuenta padre puede cambiar membresías.');
       }
       const rows = await supabaseRequest('rpc/set_master_membership_status', {
@@ -2119,7 +2140,7 @@ async function supabasePostAction(payload) {
       return { updated: true, membership: rows[0] };
     }
     case 'reviewRegistrationVoucher': {
-      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'ncodeworldoficial@gmail.com') {
+      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'nicotheworldoficial@gmail.com') {
         throw new Error('Solo la cuenta padre puede revisar comprobantes de registro.');
       }
       const rows = await supabaseRequest('rpc/review_subscription_registration_voucher', {
@@ -2132,7 +2153,7 @@ async function supabasePostAction(payload) {
       return { updated: true, voucherId: voucher.voucher_id, status: voucher.status };
     }
     case 'getRegistrationVouchers': {
-      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'ncodeworldoficial@gmail.com') {
+      if (!context.is_root || String(context.user.email || '').toLowerCase() !== 'nicotheworldoficial@gmail.com') {
         throw new Error('Solo la cuenta padre puede consultar comprobantes de registro.');
       }
       const rows = await supabaseRequest('subscription_registration_vouchers?select=*&order=created_at.desc', {
@@ -2784,7 +2805,7 @@ async function supabasePostAction(payload) {
     }
     case 'saveRegistrationShowcase': {
       if (context.is_root !== true
-        || String(context.user.email || '').trim().toLowerCase() !== 'ncodeworldoficial@gmail.com'
+        || String(context.user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com'
         || context.store.slug !== 'nico-the-world') {
         throw new Error('Solo la cuenta padre Nico the World puede modificar las imágenes de registro.');
       }
@@ -2848,7 +2869,7 @@ async function supabasePostAction(payload) {
           || Object.hasOwn(config.publicHomeContent, 'proPaymentInstructions'));
       if ((registrationShowcaseRequested || proQrRequested)
         && (context.is_root !== true
-          || String(context.user.email || '').trim().toLowerCase() !== 'ncodeworldoficial@gmail.com'
+          || String(context.user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com'
           || context.store.slug !== 'nico-the-world')) {
         throw new Error('Solo la cuenta padre puede modificar las imágenes exclusivas de registro.');
       }

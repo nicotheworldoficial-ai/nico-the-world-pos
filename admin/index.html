@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="manifest" href="../manifest.webmanifest">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../assets/css/styles.css?v=20261231r51">
+  <link rel="stylesheet" href="../assets/css/styles.css?v=20270101r52">
   <script type="module" src="../assets/js/pwa.js?v=20261228r12"></script>
-  <script type="module" src="../assets/js/admin.js?v=20261231r51"></script>
+  <script type="module" src="../assets/js/admin.js?v=20270101r52"></script>
 </head>
 <body class="admin-page admin-auth-resolving app-loading">
   <div class="app-loading-screen" role="status" aria-live="polite"><span></span><b>NTW POS</b><small>Verificando sesión…</small></div>
@@ -263,6 +263,7 @@
           <div class="section-heading"><div><div class="eyebrow">RELACIÓN CON TUS CLIENTES</div><h1>Clientes / CRM<span class="lime-period">.</span></h1></div><button class="button button-lime" id="new-client">+ Nuevo cliente</button></div>
           <nav class="settings-tabs crm-subnav" aria-label="Secciones de CRM">
             <button type="button" class="active" data-crm-pane="customers">Clientes</button>
+            <button type="button" data-crm-pane="companies">Empresas registradas</button>
             <button type="button" data-crm-pane="memberships" id="crm-memberships-tab" class="hidden">Membresías</button>
             <button type="button" data-crm-pane="ecosystem">Tiendas hijas</button>
             <button type="button" data-crm-pane="relationships">Vínculos mayoristas</button>
@@ -273,6 +274,13 @@
             <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">CONTACTOS DE LA VITRINA</div><h2>Leads y consultas</h2></div></div><table class="data-table"><thead><tr><th>Nombre</th><th>WhatsApp</th><th>Referencia</th><th>Origen</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="lead-rows"></tbody></table></div>
             <div class="panel-card table-scroll"><div class="panel-title"><div><div class="eyebrow">COTIZACIONES RECIBIDAS</div><h2>Cotizaciones de la tienda</h2></div></div><table class="data-table"><thead><tr><th>Cotización</th><th>Cliente</th><th>Tipo</th><th>Productos</th><th>Total</th><th>Estado</th><th>Fecha</th></tr></thead><tbody id="quote-rows"></tbody></table></div>
             <div class="panel-card table-scroll"><div class="panel-title"><h2>Abonos y pagos manuales</h2></div><table class="data-table"><thead><tr><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Método / referencia</th><th>Saldo restante</th><th>Estado / conciliación</th></tr></thead><tbody id="payment-rows"></tbody></table></div>
+          </div>
+          <div data-crm-pane="companies" class="crm-pane hidden">
+            <section class="panel-card">
+              <div class="panel-title"><div><div class="eyebrow">ALTA DE NEGOCIOS</div><h2>Empresas registradas</h2></div></div>
+              <p class="form-note" id="registered-company-error" role="alert" aria-live="polite"></p>
+              <div class="ecosystem-store-list" id="registered-company-list"></div>
+            </section>
           </div>
           <div data-crm-pane="memberships" class="crm-pane hidden">
             <section class="panel-card">

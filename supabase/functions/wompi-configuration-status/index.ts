@@ -30,7 +30,7 @@ Deno.serve(async req => {
   });
   if (!userResponse.ok) return json({ error: 'Sesión vencida.' }, 401);
   const user = await userResponse.json();
-  if (String(user.email || '').trim().toLowerCase() !== 'ncodeworldoficial@gmail.com') {
+  if (String(user.email || '').trim().toLowerCase() !== 'nicotheworldoficial@gmail.com') {
     return json({ error: 'Solo la cuenta maestra puede consultar este estado.' }, 403);
   }
 

@@ -1,4 +1,4 @@
-import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20261231r51';
+import { applyBrandContrast, bindPrivatePaymentVoucher, DEFAULT_PUBLIC_HOME_CONTENT, getAdminData, getContrastSafeColor, getContrastText, getHeroMediaType, getPlatformSubscriptionSettings, getPromotionVideoEmbedUrl, getPromotionVideoFileUrl, getPublicData, normalizeCanvaCatalogUrl, normalizeHeroMediaUrl, normalizePromotionMediaUrl, normalizePublicHomeContent, normalizePublicImageUrl, normalizePublicLink, postAction, sendCourierInvitationEmail, uploadPrivatePaymentVoucher } from './api.js?v=20270101r52';
 import { applySeasonalPresentation, getSeasonalExperience, normalizeSeasonalMode, normalizeSeasonalPresentation } from './seasonal.js?v=20261228r12';
 import { requestLocalCashDrawer, tryPrintViaLocalBridge } from './hardware-bridge.js?v=20261231r46';
 import { isValidEan13, renderEan13Svg } from './barcode-labels.mjs?v=20261228r12';
@@ -1192,8 +1192,40 @@ function renderPlanOverview() {
   }
   renderEcosystemStores();
   renderMemberships();
+  renderRegisteredCompanies();
   renderPurchaseRelationships();
   renderEcosystemNotifications();
+}
+function renderRegisteredCompanies() {
+  const list = $('#registered-company-list');
+  const errorNode = $('#registered-company-error');
+  if (!list) return;
+  const data = currentData();
+  const storeId = data.config?.storeId || '';
+  const isMaster = data.config?.masterAccount === true;
+  const crmError = data.crmErrors?.ecosystems || '';
+  if (errorNode) {
+    errorNode.textContent = crmError ? `Error al consultar empresas registradas: ${crmError}` : '';
+  }
+  if (crmError) {
+    console.error('No se pudieron cargar las empresas registradas:', crmError);
+    list.innerHTML = '<p class="form-note text-debt">No se pudo consultar el registro de empresas.</p>';
+    return;
+  }
+  const companies = (data.ecosystems || []).filter(store =>
+    isMaster
+      ? store.status !== 'deleted'
+      : store.sourceStoreId === storeId || store.parentStoreId === storeId
+  );
+  list.innerHTML = companies.length ? companies.map(store => {
+    const status = store.status === 'active' ? 'Activa'
+      : store.status === 'pending' ? 'Pendiente'
+        : store.status === 'suspended' ? 'Suspendida'
+          : store.status === 'deleted' ? 'Eliminada' : 'Sin estado';
+    const source = store.sourceStoreSlug ? ` · Origen: ${store.sourceStoreSlug}` : '';
+    const plan = store.plan === 'pro' ? `Plan Pro · ${store.billingCycle === 'annual' ? 'Anual' : 'Mensual'}` : 'Plan Estándar';
+    return `<article class="ecosystem-store-card"><div><strong>${esc(store.name || store.slug)}</strong><small>${esc(store.slug)}${esc(source)} · ${esc(store.ownerEmail || 'Correo pendiente')}</small><small>${plan} · Estado: ${status}</small></div><span class="status-pill ${status === 'Activa' ? 'active' : 'inactive'}">${status}</span></article>`;
+  }).join('') : '<p class="form-note">No hay empresas registradas vinculadas a esta tienda.</p>';
 }
 function renderEcosystemStores() {
   const stores = currentData().ecosystems || [];
@@ -1302,6 +1334,12 @@ function renderMemberships() {
   const rows = $('#membership-rows');
   if (!rows) return;
   const stores = currentData().memberships || [];
+  const crmError = currentData().crmErrors?.memberships || '';
+  if (crmError) {
+    console.error('No se pudieron cargar las membresías maestras:', crmError);
+    rows.innerHTML = `<tr><td colspan="5"><span class="text-debt">Error al consultar membresías:</span> ${esc(crmError)}</td></tr>`;
+    return;
+  }
   rows.innerHTML = stores.map(store => {
     const status = store.planStatus || (store.plan === 'pro' ? 'active' : 'standard');
     const expires = store.planExpiresAt ? fmtDate(store.planExpiresAt) : 'Sin vencimiento';
@@ -1317,7 +1355,13 @@ function renderMemberships() {
         : status === 'pending_payment'
           ? 'Esperando pago conciliado'
           : 'Requiere una nueva solicitud de pago';
-    return `<tr><td><b>${esc(store.companyName)}</b>${esc(wasPro)}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}</td><td>${esc(status)} · ${esc(store.plan || 'standard')}</td><td>${esc(expires)}</td><td>${action}</td></tr>`;
+    const payment = [
+      store.paymentProvider ? `Pago: ${esc(store.paymentProvider)}` : '',
+      store.paymentReference ? `Ref: ${esc(store.paymentReference)}` : '',
+      store.paymentStatus ? `Estado: ${esc(store.paymentStatus)}` : '',
+      store.voucherStatus ? `Comprobante: ${esc(store.voucherStatus)}` : ''
+    ].filter(Boolean).join(' · ');
+    return `<tr><td><b>${esc(store.companyName)}</b>${esc(wasPro)}</td><td>${esc(store.ownerEmail || 'Sin correo visible')}${payment ? `<br><small>${payment}</small>` : ''}</td><td>${esc(status)} · ${esc(store.plan || 'standard')}</td><td>${esc(expires)}</td><td>${action}</td></tr>`;
   }).join('') || '<tr><td colspan="5">No hay membresías registradas.</td></tr>';
 }
 function renderPurchaseRelationships() {
@@ -2343,6 +2387,7 @@ async function refreshData() {
   renderProductShareOptions();
   renderLocationTransfers();
   renderUpcomingItems();
+  renderRegisteredCompanies();
 }
 function openProduct(product) {
   const form = $('#product-form');
